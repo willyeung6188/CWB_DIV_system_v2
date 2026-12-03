@@ -1,9 +1,9 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // ===============================================================
-    // 0. Global Safety Net
+    // 0. Global Safety Net (Default Deny)
     // ===============================================================
     match /{document=**} {
       allow read, write: if false;
@@ -12,29 +12,51 @@ service cloud.firestore {
     // ===============================================================
     // Global Helpers
     // ===============================================================
-    
+
     function isSignedIn() {
       return request.auth != null;
     }
-    
-    function emailVerified() {
-      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com');
+
+    function isEmailVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'google.com'
+      );
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isBootstrapAdmin() {
+      return isEmailVerified() &&
+             request.auth.token.email == "yklam121159@gmail.com";
     }
 
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == "yklam121159@gmail.com" ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+        isBootstrapAdmin() ||
+        (exists(userDocPath(request.auth.uid)) &&
+         get(userDocPath(request.auth.uid)).data.role == 'admin' &&
+         get(userDocPath(request.auth.uid)).data.get('disabled', false) != true)
       );
     }
-    
+
+    // Active registered user (blocks disabled accounts even in Firestore-only disable mode)
+    function isActiveUser() {
+      return isSignedIn() && (
+        isBootstrapAdmin() ||
+        (exists(userDocPath(request.auth.uid)) &&
+         get(userDocPath(request.auth.uid)).data.get('disabled', false) != true)
+      );
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -45,46 +67,60 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function optionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
     // ===============================================================
     // 1. User Profiles
     // ===============================================================
-    
+
     function isValidUser(data) {
       let requiredFields = ['uid', 'email', 'role', 'displayName', 'rank', 'memberNumber'];
+      let allowedFields = ['uid', 'email', 'role', 'displayName', 'rank', 'memberNumber', 'disabled', 'createdAt'];
       return data.keys().hasAll(requiredFields) &&
-             data.uid is string && data.uid.size() <= 128 &&
-             data.email is string && data.email.size() <= 255 &&
+             data.keys().hasOnly(allowedFields) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 255 &&
              data.role in ['admin', 'user'] &&
              data.displayName is string && data.displayName.size() <= 100 &&
              data.rank is string && data.rank.size() <= 20 &&
              data.memberNumber is string && data.memberNumber.size() <= 20 &&
              (!('disabled' in data) || data.disabled is bool) &&
-             (!('createdAt' in data) || data.createdAt is timestamp);
+             (!('createdAt' in data) || data.createdAt is timestamp || data.createdAt == null);
     }
 
     match /users/{userId} {
-      allow get: if isSignedIn();
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      
-      // Allow unauthenticated list for very specific login lookup if needed, 
-      // but restricted to limit 1 and specific fields.
-      // Actually, the app seems to query by email during login or first time use.
-      // Better to allow search by email for authenticated users.
-      allow list: if isSignedIn();
+      // Strictly protect PII: only admins or the profile owner can read a user profile
+      allow get: if isAdmin() || isOwner(userId);
+      allow list: if isAdmin();
 
-      allow create: if (isOwner(userId) || isAdmin()) && isValidUser(incoming());
-      
-      allow update: if (isAdmin() || isOwner(userId)) && 
-                      isValidUser(incoming()) && (
-                        isAdmin() || (
-                          // Non-admins cannot change their own role or UID
-                          incoming().role == existing().role &&
-                          incoming().uid == existing().uid &&
-                          incoming().email == existing().email &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'rank', 'memberNumber'])
-                        )
-                      );
-      
+      // Prevent privilege escalation on self-registration:
+      // Non-admins can ONLY create their own profile with role == 'user', matching email/uid, and disabled == false
+      allow create: if isValidId(userId) && isValidUser(incoming()) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          incoming().uid == request.auth.uid &&
+          incoming().email == request.auth.token.email &&
+          incoming().role == 'user' &&
+          incoming().get('disabled', false) == false &&
+          (!('createdAt' in incoming()) || incoming().createdAt == request.time)
+        )
+      );
+
+      allow update: if isValidUser(incoming()) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          existing().get('disabled', false) != true &&
+          // Non-admins cannot change their own role, UID, email, disabled flag, or createdAt
+          incoming().role == existing().role &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().get('disabled', false) == existing().get('disabled', false) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'rank', 'memberNumber'])
+        )
+      );
+
       allow delete: if isAdmin();
     }
 
@@ -94,41 +130,71 @@ service cloud.firestore {
 
     function isValidEquipment(data) {
       let required = ['name', 'status', 'lastUpdated'];
+      let allowed = [
+        'id', 'name', 'category', 'equipmentCode', 'purchaseDate', 'accessories',
+        'status', 'currentBorrowerId', 'currentBorrowerName', 'currentBorrowerRank',
+        'currentBorrowerMemberNumber', 'currentBorrowerDutyDate', 'currentBorrowerDutyMatter',
+        'lastUpdated'
+      ];
       return data.keys().hasAll(required) &&
-             data.name is string && data.name.size() <= 100 &&
-             (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
-             (!('equipmentCode' in data) || (data.equipmentCode is string && data.equipmentCode.size() <= 50)) &&
+             data.keys().hasOnly(allowed) &&
+             optionalString(data, 'id', 128) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             optionalString(data, 'category', 50) &&
+             optionalString(data, 'equipmentCode', 50) &&
              data.status in ['available', 'borrowed', 'maintenance'] &&
-             (!('purchaseDate' in data) || data.purchaseDate is string || data.purchaseDate == null) &&
-             (!('accessories' in data) || data.accessories is list || data.accessories == null) &&
-             (!('currentBorrowerId' in data) || data.currentBorrowerId is string || data.currentBorrowerId == null) &&
-             (!('currentBorrowerName' in data) || data.currentBorrowerName is string || data.currentBorrowerName == null) &&
-             (!('currentBorrowerRank' in data) || data.currentBorrowerRank is string || data.currentBorrowerRank == null) &&
-             (!('currentBorrowerMemberNumber' in data) || data.currentBorrowerMemberNumber is string || data.currentBorrowerMemberNumber == null) &&
-             (!('currentBorrowerDutyDate' in data) || data.currentBorrowerDutyDate is string || data.currentBorrowerDutyDate == null) &&
-             (!('currentBorrowerDutyMatter' in data) || data.currentBorrowerDutyMatter is string || data.currentBorrowerDutyMatter == null) &&
+             optionalString(data, 'purchaseDate', 50) &&
+             (!('accessories' in data) || data.accessories == null || (data.accessories is list && data.accessories.size() <= 50)) &&
+             optionalString(data, 'currentBorrowerId', 128) &&
+             optionalString(data, 'currentBorrowerName', 100) &&
+             optionalString(data, 'currentBorrowerRank', 20) &&
+             optionalString(data, 'currentBorrowerMemberNumber', 20) &&
+             optionalString(data, 'currentBorrowerDutyDate', 50) &&
+             optionalString(data, 'currentBorrowerDutyMatter', 250) &&
              (data.lastUpdated is timestamp || data.lastUpdated is string);
     }
 
+    function isValidNonAdminEquipmentTransition() {
+      let isBorrowing =
+        existing().status == 'available' &&
+        incoming().status == 'borrowed' &&
+        incoming().currentBorrowerId == request.auth.uid;
+
+      let isReturningOwn =
+        existing().status == 'borrowed' &&
+        existing().currentBorrowerId == request.auth.uid &&
+        incoming().status in ['available', 'maintenance'] &&
+        incoming().currentBorrowerId == null;
+
+      let isExtendingOrExchangingOwn =
+        existing().status == 'borrowed' &&
+        existing().currentBorrowerId == request.auth.uid &&
+        incoming().status == 'borrowed' &&
+        incoming().currentBorrowerId is string &&
+        isValidId(incoming().currentBorrowerId);
+
+      return isBorrowing || isReturningOwn || isExtendingOrExchangingOwn;
+    }
+
     match /equipment/{equipmentId} {
-      allow read: if isSignedIn();
-      allow create: if isAdmin() && isValidEquipment(incoming());
+      allow read: if isActiveUser();
+      allow create: if isAdmin() && isValidId(equipmentId) && isValidEquipment(incoming());
       allow delete: if isAdmin();
-      
-      allow update: if (isAdmin() || isSignedIn()) && 
-                    isValidEquipment(incoming()) && (
-                      isAdmin() || (
-                        // Standard users can only update status and borrower info during borrow/return
-                        incoming().diff(existing()).affectedKeys().hasOnly([
-                          'status', 'currentBorrowerId', 'currentBorrowerName', 'currentBorrowerRank', 
-                          'currentBorrowerMemberNumber', 'currentBorrowerDutyDate', 
-                          'currentBorrowerDutyMatter', 'lastUpdated'
-                        ]) &&
-                        // Immortals
-                        incoming().get('name', '') == existing().get('name', '') &&
-                        incoming().get('equipmentCode', '') == existing().get('equipmentCode', '')
-                      )
-                    );
+
+      allow update: if isValidEquipment(incoming()) && (
+        isAdmin() || (
+          isActiveUser() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'currentBorrowerId', 'currentBorrowerName', 'currentBorrowerRank',
+            'currentBorrowerMemberNumber', 'currentBorrowerDutyDate',
+            'currentBorrowerDutyMatter', 'lastUpdated'
+          ]) &&
+          incoming().lastUpdated == request.time &&
+          incoming().get('name', '') == existing().get('name', '') &&
+          incoming().get('equipmentCode', '') == existing().get('equipmentCode', '') &&
+          isValidNonAdminEquipmentTransition()
+        )
+      );
     }
 
     // ===============================================================
@@ -137,27 +203,62 @@ service cloud.firestore {
 
     function isValidRecord(data) {
       let required = ['equipmentId', 'borrowerId', 'borrowDate', 'status'];
+      let allowed = [
+        'equipmentId', 'equipmentName', 'borrowerId', 'borrowerName',
+        'borrowDate', 'returnDate', 'status', 'rank', 'memberNumber',
+        'dutyDate', 'dutyMatter', 'isExtension', 'isExchange',
+        'originalRecordId', 'lastUpdated'
+      ];
       return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
              data.equipmentId is string && isValidId(data.equipmentId) &&
              data.borrowerId is string && isValidId(data.borrowerId) &&
+             optionalString(data, 'equipmentName', 150) &&
+             optionalString(data, 'borrowerName', 100) &&
+             (data.borrowDate is timestamp || data.borrowDate is string) &&
+             (!('returnDate' in data) || data.returnDate == null || data.returnDate is timestamp || data.returnDate is string) &&
              data.status in ['borrowed', 'returned', 'extended'] &&
+             optionalString(data, 'rank', 20) &&
+             optionalString(data, 'memberNumber', 20) &&
+             optionalString(data, 'dutyDate', 50) &&
+             optionalString(data, 'dutyMatter', 250) &&
              (!('isExtension' in data) || data.isExtension is bool) &&
-             (!('originalRecordId' in data) || data.originalRecordId is string || data.originalRecordId == null);
+             (!('isExchange' in data) || data.isExchange is bool) &&
+             optionalString(data, 'originalRecordId', 128) &&
+             (!('lastUpdated' in data) || data.lastUpdated == null || data.lastUpdated is timestamp || data.lastUpdated is string);
     }
 
     match /records/{recordId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidRecord(incoming());
-      
-      allow update: if (isAdmin() || isSignedIn()) &&
-                      isValidRecord(incoming()) && (
-                        isAdmin() || (
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'dutyDate', 'dutyMatter', 'lastUpdated']) &&
-                          incoming().get('equipmentId', '') == existing().get('equipmentId', '') &&
-                          incoming().get('borrowerId', '') == existing().get('borrowerId', '')
-                        )
-                      );
-      
+      allow read: if isAdmin() || (
+        isActiveUser() &&
+        (resource.data.borrowerId == request.auth.uid || resource.data.status == 'borrowed')
+      );
+
+      allow create: if isActiveUser() &&
+                    isValidId(recordId) &&
+                    isValidRecord(incoming()) &&
+                    exists(/databases/$(database)/documents/equipment/$(incoming().equipmentId)) &&
+                    incoming().borrowDate == request.time &&
+                    (
+                      isAdmin() ||
+                      incoming().borrowerId == request.auth.uid ||
+                      (
+                        incoming().get('isExchange', false) == true &&
+                        get(/databases/$(database)/documents/equipment/$(incoming().equipmentId)).data.currentBorrowerId == request.auth.uid
+                      )
+                    );
+
+      allow update: if isValidRecord(incoming()) && (
+        isAdmin() || (
+          isActiveUser() &&
+          existing().borrowerId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnDate', 'dutyDate', 'dutyMatter', 'lastUpdated']) &&
+          incoming().equipmentId == existing().equipmentId &&
+          incoming().borrowerId == existing().borrowerId &&
+          (!('lastUpdated' in incoming().diff(existing()).affectedKeys()) || incoming().lastUpdated == request.time)
+        )
+      );
+
       allow delete: if isAdmin();
     }
 
@@ -166,12 +267,12 @@ service cloud.firestore {
     // ===============================================================
 
     match /uniform_inventory/{itemId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser();
       allow write: if isAdmin();
     }
 
     match /uniform_records/{recordId} {
-      allow read: if isSignedIn();
+      allow read: if isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid);
       allow write: if isAdmin();
     }
 
@@ -179,10 +280,24 @@ service cloud.firestore {
     // 5. Audit Logs
     // ===============================================================
 
+    function isValidAuditLog(data) {
+      let required = ['timestamp', 'userId', 'userName', 'action'];
+      let allowed = ['id', 'timestamp', 'userId', 'userName', 'action', 'targetId', 'targetName', 'details'];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             optionalString(data, 'id', 128) &&
+             data.timestamp == request.time &&
+             data.userId == request.auth.uid &&
+             data.userName is string && data.userName.size() <= 150 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 100 &&
+             optionalString(data, 'targetId', 128) &&
+             optionalString(data, 'targetName', 150) &&
+             optionalString(data, 'details', 500);
+    }
+
     match /audit_logs/{logId} {
       allow read: if isAdmin();
-      allow create: if isSignedIn() && 
-                    incoming().userId == request.auth.uid;
+      allow create: if isActiveUser() && isValidId(logId) && isValidAuditLog(incoming());
       allow update, delete: if false;
     }
 
@@ -190,12 +305,34 @@ service cloud.firestore {
     // 6. Issues / Feedback
     // ===============================================================
 
+    function isValidIssue(data) {
+      let required = ['id', 'userId', 'category', 'title', 'description', 'status', 'createdAt'];
+      let allowed = [
+        'id', 'userId', 'category', 'title', 'description',
+        'displayName', 'email', 'memberNumber', 'rank', 'status', 'createdAt'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             data.id is string && isValidId(data.id) &&
+             data.userId == request.auth.uid &&
+             data.category in ['bug', 'suggest', 'other'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 3000 &&
+             optionalString(data, 'displayName', 100) &&
+             optionalString(data, 'email', 255) &&
+             optionalString(data, 'memberNumber', 20) &&
+             optionalString(data, 'rank', 20) &&
+             data.status == 'pending' &&
+             data.createdAt == request.time;
+    }
+
     match /issues/{issueId} {
-      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid);
       allow list: if isAdmin();
-      allow create: if isSignedIn() && 
-                    issueId == incoming().id &&
-                    incoming().userId == request.auth.uid;
+      allow create: if isActiveUser() &&
+                    isValidId(issueId) &&
+                    isValidIssue(incoming()) &&
+                    issueId == incoming().id;
       allow update, delete: if isAdmin();
     }
   }

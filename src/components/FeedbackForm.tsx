@@ -4,7 +4,6 @@ import { UserProfile } from "../types";
 import { cn } from "../lib/utils";
 import { db, auth } from "../firebase";
 import { doc, setDoc, serverTimestamp, collection } from "firebase/firestore";
-import { sendTelegramNotification } from "../lib/telegram";
 
 enum OperationType {
   CREATE = 'create',
@@ -15,42 +14,10 @@ enum OperationType {
   WRITE = 'write',
 }
 
-interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  }
-}
-
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
-    },
-    operationType,
-    path
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const safeMessage = error instanceof Error ? error.message : String(error);
+  console.error(`Firestore ${operationType} error at ${path || 'unknown'}:`, safeMessage);
+  throw new Error(`[Firestore ${operationType.toUpperCase()} Error] ${safeMessage}`);
 }
 
 interface FeedbackFormProps {
@@ -106,31 +73,26 @@ export default function FeedbackForm({ user, userProfile, t }: FeedbackFormProps
         handleFirestoreError(firestoreErr, OperationType.WRITE, `issues/${issueId}`);
       }
 
-      // 3. Send Telegram Notification directly from Client-Side (Prevents 404/API error)
-      const timeStr = new Date().toLocaleString("zh-HK", { timeZone: "Asia/Hong_Kong" });
-      const categoryNames = {
-        bug: "🐞 系統故障 (Bug)",
-        suggest: "💡 改善建議 (Suggestion)",
-        other: "❓ 其他問題 (Other)"
-      };
-
-      const telegramMsg =
-        `<b>📢 新增問題回報 (Issue Report)</b>\n\n` +
-        `<b>📝 類別:</b> ${categoryNames[category] || category}\n` +
-        `<b>📌 主題:</b> ${title.trim()}\n` +
-        `<b>💬 內容:</b>\n${description.trim()}\n\n` +
-        `<b>👤 回報人資訊:</b>\n` +
-        `• 姓名: <code>${userProfile?.displayName || "Anonymous"}</code>\n` +
-        `• 階級: <code>${userProfile?.rank || "N/A"}</code>\n` +
-        `• 編號: <code>${userProfile?.memberNumber || "N/A"}</code>\n` +
-        `• 電郵: <code>${userProfile?.email || user?.email || "N/A"}</code>\n\n` +
-        `<b>⏰ 提交時間:</b> ${timeStr}\n` +
-        `<b>🆔 Document ID:</b> <code>${issueId}</code>`;
-
+      // 3. Dispatch Telegram notification via authenticated backend API (server-side token + HTML escaping)
       try {
-        await sendTelegramNotification(telegramMsg);
+        const idToken = await auth.currentUser?.getIdToken();
+        if (idToken) {
+          await fetch("/api/report-issue", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+              issueId,
+              category: category || "other",
+              title: title.trim(),
+              description: description.trim(),
+            }),
+          });
+        }
       } catch (tgErr) {
-        console.warn("Issue submitted but Telegram notification failed to send:", tgErr);
+        console.warn("Issue submitted but server notification failed:", tgErr);
       }
 
       setSuccess(true);

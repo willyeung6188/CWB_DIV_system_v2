@@ -3,6 +3,17 @@ build/
 dist/
 coverage/
 .DS_Store
+Thumbs.db
 *.log
+*.tmp
+*.bak
 .env*
 !.env.example
+*.pem
+*.key
+*service-account*.json
+grep_out.txt
+*non_ascii*.txt
+chinese_strings.txt
+lines.txt
+next_lines.txt

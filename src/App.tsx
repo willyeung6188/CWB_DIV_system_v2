@@ -4,10 +4,9 @@
  */
 
 import * as React from "react";
-import { useState, useEffect, Component, useRef } from "react";
-import SignatureCanvas from "react-signature-canvas";
-import { jsPDF } from "jspdf";
-import html2canvas from "html2canvas";
+import { useState, useEffect, useRef, lazy, Suspense, useMemo } from "react";
+import type SignatureCanvasType from "react-signature-canvas";
+import type { Html5QrcodeScanner as Html5QrcodeScannerType } from "html5-qrcode";
 
 import {
   collection,
@@ -57,13 +56,21 @@ import {
   AuditLog,
 } from "./types";
 import { cn } from "./lib/utils";
-import {
-  printSingleRecordVoucher,
-  printMemberHistoryVoucher,
-  createSingleRecordPDF,
-} from "./utils/uniformPdfTemplates";
+import { escapeHtml, isValidGasWebhookUrl } from "./lib/sanitize";
+import { sendTelegramEvent } from "./lib/telegram";
 import { StatusBadge } from "./components/StatusBadge";
-import * as XLSX from "xlsx";
+import { ErrorBoundary, LoadingFallback } from "./components/ErrorBoundary";
+import { createTranslator, Language } from "./i18n/translations";
+import {
+  CLOTHING_SIZES,
+  SHOE_SIZES,
+  BERET_SIZES,
+  RANKS,
+  INITIAL_UNIFORM_ITEMS,
+  getUniformRankGroup,
+  getCategoryByRank,
+} from "./data/uniformCatalog";
+import { formatDateTime, checkMaintenanceNeeded } from "./utils/equipmentHelpers";
 import Papa from "papaparse";
 import {
   Package,
@@ -118,7 +125,6 @@ import {
   Send,
   Loader2,
 } from "lucide-react";
-import { Html5QrcodeScanner } from "html5-qrcode";
 import {
   format,
   addDays,
@@ -130,9 +136,10 @@ import {
 } from "date-fns";
 import { QRCodeSVG } from "qrcode.react";
 
-import AdminPanel from "./components/AdminPanel";
-import UniformHistory from "./components/UniformHistory";
-import FeedbackForm from "./components/FeedbackForm";
+const AdminPanel = lazy(() => import("./components/AdminPanel"));
+const UniformHistory = lazy(() => import("./components/UniformHistory"));
+const FeedbackForm = lazy(() => import("./components/FeedbackForm"));
+const SignatureCanvas = lazy(() => import("react-signature-canvas"));
 
 enum OperationType {
   CREATE = "create",
@@ -143,149 +150,15 @@ enum OperationType {
   WRITE = "write",
 }
 
-interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId: string | undefined;
-    email: string | null | undefined;
-    emailVerified: boolean | undefined;
-    isAnonymous: boolean | undefined;
-    tenantId: string | null | undefined;
-    providerInfo: {
-      providerId: string;
-      displayName: string | null;
-      email: string | null;
-      photoUrl: string | null;
-    }[];
-  };
-}
-
 function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
 ) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData.map((provider) => ({
-          providerId: provider.providerId,
-          displayName: provider.displayName,
-          email: provider.email,
-          photoUrl: provider.photoURL,
-        })) || [],
-    },
-    operationType,
-    path,
-  };
-  console.error("Firestore Error: ", JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const safeMessage = error instanceof Error ? error.message : String(error);
+  console.error(`Firestore ${operationType} error at ${path || "unknown"}:`, safeMessage);
+  throw new Error(`[Firestore ${operationType.toUpperCase()} Error] ${safeMessage}`);
 }
-
-class ErrorBoundary extends Component<
-  { children: React.ReactNode },
-  { hasError: boolean; error: any }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-
-  static getDerivedStateFromError(error: any) {
-    return { hasError: true, error };
-  }
-
-  render() {
-    if (this.state.hasError) {
-      let message = "發生了一些錯誤 An unexpected error occurred.";
-      if (this.state.error && this.state.error.message) {
-        try {
-          const parsed = JSON.parse(this.state.error.message);
-          if (parsed.error && parsed.error.includes("insufficient permissions")) {
-            message = "權限不足，無法執行此操作 Insufficient permissions to perform this action.";
-          }
-        } catch (e) {
-          // Not a JSON error
-        }
-      }
-      return (
-        <div className="min-h-screen bg-m3-surface flex items-center justify-center p-6 font-sans">
-          <div className="max-w-md w-full bg-m3-surface-container rounded-[32px] p-8 shadow-2xl border border-m3-outline/10 text-center">
-            <div className="flex flex-col items-center gap-4 mb-6">
-              <div className="w-16 h-16 bg-m3-error-container text-m3-on-error-container rounded-full flex items-center justify-center shadow-inner">
-                <AlertCircle size={32} />
-              </div>
-              <h2 className="text-2xl font-bold text-m3-on-surface">
-                系統錯誤 System Error
-              </h2>
-            </div>
-            <p className="text-m3-on-surface-variant mb-8 font-medium">
-              {message}
-            </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="m3-button-primary w-full py-4 text-sm font-bold uppercase tracking-widest shadow-lg"
-            >
-              重新整理 Reload
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-// Helper to check if equipment needs maintenance based on accessories
-const formatDateTime = (date: any): string => {
-  if (!date) return "-";
-  try {
-    let d: Date;
-    if (date instanceof Timestamp) {
-      d = date.toDate();
-    } else if (date && typeof date.toDate === "function") {
-      d = date.toDate();
-    } else if (typeof date === "string" || typeof date === "number") {
-      d = new Date(date);
-    } else if (date instanceof Date) {
-      d = date;
-    } else if (date && typeof date.seconds === "number") {
-      d = new Date(date.seconds * 1000);
-    } else {
-      d = new Date(date);
-    }
-
-    if (isNaN(d.getTime())) return String(date);
-    return format(d, "yyyy-MM-dd HH:mm:ss");
-  } catch (e) {
-    return String(date);
-  }
-};
-
-const checkMaintenanceNeeded = (
-  accessories: Accessory[] | undefined | null,
-): boolean => {
-  if (!accessories || accessories.length === 0) return false;
-
-  const today = startOfDay(new Date());
-  return accessories.some((acc) => {
-    if (!acc.expiryDate) return false;
-    try {
-      const expiryDate = parseISO(acc.expiryDate);
-      return isBefore(expiryDate, today) || isSameDay(expiryDate, today);
-    } catch (e) {
-      return false;
-    }
-  });
-};
 
 export default function App() {
   return (
@@ -295,987 +168,10 @@ export default function App() {
   );
 }
 
-const CLOTHING_SIZES = [
-  "XXXS",
-  "XXS",
-  "XS",
-  "S",
-  "M",
-  "L",
-  "XL",
-  "XXL",
-  "XXXL",
-];
-const SHOE_SIZES = [
-  "US 5",
-  "US 5.5",
-  "US 6",
-  "US 6.5",
-  "US 7",
-  "US 7.5",
-  "US 8",
-  "US 8.5",
-  "US 9",
-  "US 9.5",
-  "US 10",
-  "US 10.5",
-  "US 11",
-  "US 12",
-  "US 13",
-];
-const BERET_SIZES = [
-  "54",
-  "55",
-  "56",
-  "57",
-  "58",
-  "59",
-  "60",
-  "61",
-  "62",
-  "63",
-];
-const RANKS = [
-  "DP",
-  "DSVP",
-  "DVP",
-  "ASUPT",
-  "ASUPT(M)",
-  "ASUPT(N)",
-  "SAO",
-  "AO",
-  "SGT",
-  "CPL",
-  "M",
-];
-
-// i18n Dictionary
-const translations = {
-  zh: {
-    menu: "選單",
-    new_receiver: "新借用人",
-    extension_process: "延期流程",
-    borrow_process: "借用流程",
-    returner: "歸還人",
-    nav_cwb: "銅鑼灣支隊",
-    nav_ops: "系統操作",
-    nav_borrow: "借用裝備",
-    nav_return: "歸還裝備",
-    nav_exchange: "交換裝備",
-    nav_extend: "延長借用",
-    nav_qr: "QR 掃描",
-    nav_feedback: "問題回報",
-    feedback_title: "問題回報",
-    feedback_subtitle: "Report an Issue / Submit Feedback",
-    feedback_category: "問題類型",
-    feedback_category_bug: "系統故障",
-    feedback_category_suggest: "改善建議",
-    feedback_category_other: "其他問題",
-    feedback_desc_label: "問題詳情",
-    feedback_desc_placeholder: "請詳細描述您遇到的問題、操作步驟或改善建議...",
-    feedback_submit_btn: "提交回報 Submission",
-    feedback_submitting: "正在提交...",
-    feedback_success_title: "提交成功",
-    feedback_success_msg: "感謝您的回報！我們已收到您的寶貴意見，並會盡快處理並以 Telegram 傳送給管理員。",
-    feedback_error_title: "提交失敗",
-    feedback_error_msg: "提交失敗，請稍後再試。原因: ",
-    feedback_fill_fields: "請填寫所有欄位。",
-    feedback_title_placeholder: "請輸入簡短主題...",
-    nav_mgmt: "系統管理",
-    nav_inventory: "庫存清單",
-    nav_uniforms: "制服管理",
-    nav_records: "借用紀錄",
-    nav_uniform_records: "制服紀錄",
-    nav_audit: "審核日誌",
-    nav_users: "使用者管理",
-    nav_logout: "登出",
-    system_title: "銅鑼灣支隊",
-    system_subtitle: "裝備追蹤系統",
-    home: "主頁",
-    confirm_borrow: "確認借用裝備",
-    confirm_return: "確認歸還裝備",
-    confirm_exchange: "確認交換裝備",
-    search_placeholder: "搜尋裝備或類別...",
-    all_status: "所有狀態",
-    available: "可借用",
-    borrowed: "借用中",
-    maintenance: "維修中",
-    equipment_code: "裝備編號",
-    purchase_date: "購買日期",
-    accessories: "配件及到期日",
-    verify_identity: "驗證身份",
-    rank: "職級",
-    member_number: "隊員編號",
-    change_password: "更改密碼",
-    current_password: "原有密碼",
-    new_password: "新密碼",
-    confirm_new_password: "確認新密碼",
-    password_min_length: "至少 6 位",
-    updating: "更新中...",
-    update: "更新",
-    applicant: "申請人",
-    equipment: "借用裝備",
-    submit_success: "提交成功",
-    record_written_success: "記錄已成功寫入系統。",
-    login_success: "登入成功",
-    logout_system: "登出系統",
-    identity_verification: "身份驗證",
-    verify_identity_to_borrow: "驗證身份以借用裝備",
-    verify_identity_to_extend: "驗證身份以延長借用",
-    duty_date: "值勤日期",
-    duty_matter: "值勤事項",
-    new_duty_date: "新值勤日期",
-    new_duty_matter: "新值勤事項",
-    start_scanning: "開始掃描",
-    stop_scanning: "停止掃描",
-    scan_qr_code: "掃描裝備 QR Code",
-    inventory_management: "庫存管理",
-    confirm_submit: "確認提交",
-    confirm: "確認",
-    reset_password: "重設密碼",
-    resetting: "正在重設...",
-    confirm_reset: "確認重設密碼",
-    delete_confirmation: "刪除確認",
-    import_confirmation: "導入確認",
-    rank_required: "職級及編號為必填",
-    invalid_user: "這職級及隊員編號組合無效",
-    duty_required: "值勤日期及事項為必填",
-    accessories_expiry: "配件及到期日",
-    borrow_confirmation: "借用確認",
-    date_and_matter: "日期與事項",
-    verified: "驗證成功",
-    available_list: "可借用清單",
-    return_process: "歸還流程",
-    no_expiry: "無到期日",
-    accessories_and_expiry: "配件及到期日",
-    select_to_borrow: "選取借用",
-    select_to_return: "選取歸還",
-    borrowed_by: "借用中: {name}",
-    duty_date_label: "值勤日期",
-    duty_matter_label: "值勤事項",
-    processing: "正在處理...",
-    ready_to_return: "準備歸還",
-    return_summary: "歸還摘要",
-    exchange_process: "交換流程",
-    select_items: "選取項目",
-    new_borrower: "新借用人",
-    exchange_summary: "交換摘要",
-    borrower_approval: "借用確認",
-    borrowed_items_list: "已借出的裝備",
-    reset: "重設",
-    self_return: "我本人歸還",
-    select_rank: "選擇階級",
-    return_date: "歸還日期",
-    borrowing_record: "借用紀錄",
-    return_check: "歸還確認",
-    ready_to_borrow: "準備借用",
-    select: "選取",
-    no_items_available: "目前沒有可借用的裝備",
-    no_borrowed_items: "目前沒有已借出的裝備",
-    add_user: "新增使用者",
-    export_users: "匯出使用者",
-    bulk_password: "批量密碼",
-    users_count: "名使用者",
-    enable_account: "啟用賬號",
-    disable_account: "停用賬號",
-    downgrade: "降級為普通用戶",
-    upgrade: "升級為管理員",
-    migrate_ids: "遷移舊 ID",
-    batch_qr: "批量 QR Code",
-    export_csv: "匯出 CSV",
-    import_csv: "匯入 CSV",
-    importing: "匯入中...",
-    add_equipment: "新增裝備",
-    edit_profile: "修改資料",
-    edit_equipment: "修改裝備",
-    delete_equipment: "刪除裝備",
-    actions: "操作",
-    name: "名稱",
-    category: "類別",
-    status: "狀態",
-    description: "物品名稱",
-    unit: "單位",
-    quantity: "數量",
-    out_of_stock: "缺貨",
-    pending: "後補",
-    loaned: "隊借出",
-    item_remarks: "物品備註",
-    size: "尺碼",
-    please_select: "請選擇...",
-    master_list: "物品清單",
-    target_rank: "目標階級",
-    search_items: "搜尋物品...",
-    confirm_create_account: "確認建立帳號",
-    display_name: "顯示名稱",
-    member_no: "隊員編號",
-    initial_password: "初始密碼",
-    role: "權限",
-    save_changes: "儲存修改",
-    reset_password_bulk: "批量發出重設密碼電郵",
-    select_all: "全選",
-    deselect_all: "取消全選",
-    send_reset_emails: "確認及批次發送",
-    print_qr: "列印 QR Codes",
-    view_qr_code: "查看 QR Code",
-    close: "關閉",
-    confirm_deletion: "確認刪除",
-    import_all: "全部匯入 (包括覆蓋)",
-    import_new_only: "僅匯入新增項 (跳過重複)",
-    cancel_import: "取消匯入",
-    delete_borrow_record: "刪除借用紀錄",
-    enable_user: "啟用使用者",
-    disable_user: "停用使用者",
-    send_reset_email: "發出重設密碼電郵",
-    reset_password_prompt: "您是否確定要向此使用者發出重設密碼要求？使用者將會收到一封包含重設連結的系統電郵。",
-    reset_password_success: "驗證成功！為了您的帳戶安全，請設置首選登入密碼。",
-    password_login_label: "登入密碼 (至少 6 位)",
-    agree_and_send: "同意及發出",
-    set_new_password: "設置新密碼",
-    verification_success: "驗證成功！為了您的帳戶安全，請設置首選登入密碼。",
-    confirm_set: "確認設置",
-    reset_password_request_success: "密碼重設申請成功",
-    reset_password_email_sent: "請查閱電子郵箱，包括垃圾郵件及 SPAM 郵箱。",
-    auth_failed: "認證失敗，請檢查您的輸入。",
-    user_not_found: "找不到此使用者。",
-    wrong_password: "密碼錯誤。",
-    invalid_credential: "電子郵件或密碼錯誤。",
-    invalid_email: "電子郵件格式無效。",
-    too_many_requests: "嘗試次數過多，請稍後再試。",
-    operation_not_allowed: "此登入方式尚未在 Firebase 控制台中啟用，請聯絡管理員。",
-    ok: "確定",
-    verification_failed: "驗證失敗",
-    borrow_success: "借用成功",
-    return_success: "歸還成功",
-    exchange_success: "交換成功",
-    extend_success: "延長成功",
-    extension_success_msg: "裝備延期成功：{name}",
-    default_uniform_imported: "已匯入預設制服清單",
-    password_mismatch: "新密碼與確認密碼不符",
-    password_updated: "密碼更新成功！",
-    record_deleted: "紀錄已成功刪除",
-    bulk_import_complete: "批量匯入完成！",
-    migrating_ids: "正在執行裝備 ID 遷移...",
-    csv_parse_failed: "解析 CSV 檔案失敗。",
-    borrow_failed: "借用失敗，請稍後再試",
-    return_failed: "歸還失敗，請稍後再試",
-    select_exchange_items_error: "請選擇要交換的裝備",
-    exchange_success_msg: "裝備交換成功！",
-    exchange_failed: "交換失敗，請稍後再試",
-    cannot_change_own_role: "不能更改自己的權限",
-    cannot_disable_self: "不能停用自己",
-    select_at_least_one_user: "請至少選取一位使用者",
-    equipment_deleted: "裝備已成功刪除",
-    admin_only_migration: "只有管理員可以執行遷移",
-    all_equipment_hex_id: "所有裝備已使用 6 位 Hex ID",
-    csv_parse_error: "CSV 解析失敗",
-    fill_member_profile: "請填寫隊員基本資料",
-    uniform_item_added: "已新增制服項目",
-    uniform_item_updated: "已更新制服項目",
-    uniform_item_deleted: "已刪除制服項目",
-    borrow_success_item: "成功借用: {name}",
-    return_success_item: "成功歸還: {name}",
-    delete_uniform_confirm: "確定要刪除此制服項目嗎？",
-    fill_returner_info_error: "請先填寫歸還者的階級及隊員編號",
-    borrower_info: "借用人資料",
-    status_disabled: "已停用",
-    status_normal: "正常",
-    already_reversed: "此紀錄已經沖賬。",
-    reversal_cannot_be_reversed: "沖賬紀錄不能再進行沖賬。",
-    email_sent_success: "成功發出電郵",
-    default_definition_not_found: "找不到此項目的預設定義",
-    restore_default: "恢復預設",
-    delete: "刪除",
-    send_password_reset_success: "已成功向 {email} 發送重設密碼電郵",
-    send_failed: "發送失敗: {error}",
-    confirm_bulk_password_reset: "確定要為已選取的 {count} 位使用者發出重設密碼電郵嗎？",
-    sending_bulk_password_reset: "正在批量發出重設密碼電郵...",
-    bulk_send_complete: "發行完成: 成功 {success} 位, 失敗 {error} 位",
-    bulk_send_success_alert: "成功發出電郵！\n(成功: {success} 位, 失敗: {error} 位)",
-    bulk_send_failed: "批量發送失敗: {error}",
-    fill_myself: "我本人借用",
-    duty_matter_placeholder: "例如: 訓練 / 支援活動",
-    nav_scan: "掃描",
-    delete_equipment_confirm: "確定要刪除此裝備嗎？此操作無法復原。",
-    duplicate_id_notice: "發現重複的裝備編號！請選擇處理方式：",
-    delete_record_confirm: "確定要刪除這條紀錄嗎？此操作無法撤銷。",
-    admin_system: "權限與管理",
-    admin_console: "管理控制台",
-    login_title: "裝備借用及歸還管理系統",
-    login_subtitle: "請登入您的帳號以繼續操作電子化紀錄平台。",
-    email: "電子郵件",
-    password: "密碼",
-    login: "登入系統",
-    forgot_password: "忘記密碼？",
-    email_label: "電子郵件 Email Address",
-    password_label: "密碼 Password",
-    login_secure: "登入系統 Secure Login",
-    send_reset_email_action: "發送重設郵件",
-    first_time_use: "首次使用？按此設置帳號",
-    back_to_login: "返回登入 Back to Login",
-    forgot_password_label: "忘記密碼？ Forgot Password",
-    verified_identity: "驗證身份 Verify Identity",
-    exchange_confirm: "確認交換裝備 Confirm Exchange",
-    records_list: "歷史紀錄 History Records",
-    uniform_items: "制服項目 Uniform Items",
-    uniform_voucher: "制服換領券",
-    audit_log_title: "系統審核日誌",
-    confirm_create_equipment: "確認新增裝備",
-    confirm_update_equipment: "確認修改裝備",
-    logout: "登出",
-    admin_status_notice: "* 手動更改狀態不會自動生成借還紀錄",
-    add: "新增",
-    equipment_count: "項裝備",
-    import_confirm: "發現 {count1} 項現有裝備將被更新， {count2} 項新裝備將被加入。確定嗎？",
-    import_success: "匯入完成！",
-    import_error: "匯入過程中發生錯誤。",
-    import_invalid: "CSV 檔案中沒有有效的裝備資料",
-    import_failed: "解析 CSV 檔案失敗。",
-    import_starting: "開始批量匯入使用者，請稍候...",
-    import_result: "匯入完成！成功: {success}, 失敗: {error}",
-    delete_confirm: "確定要刪除此裝備嗎？",
-    confirm_exchange_action: "確認交換裝備",
-    fill_receiver_info: "請填寫接收裝備方的完整資料",
-    role_updated: "已成功將 {name} 的權限更改為 {role}",
-    admin: "管理員",
-    standard_user: "普通用戶",
-    unknown: "未知",
-    items_count: "{count} 項項目",
-    cancel: "取消",
-    exchange_warning: "更換警告",
-    return_date_label: "歸還日期",
-    scan_instruction: "請將裝備上的 QR Code 置於鏡頭中央",
-    equipment_id: "裝備 ID",
-    equipment_code_placeholder: "例如：AED-01",
-    equipment_name_placeholder: "例如：AED 除顫器",
-    category_placeholder: "例如：醫療器材",
-    original_borrower: "原本借用人",
-    original_borrower_info: "原本借用人資料",
-    fill_myself_borrower: "我本人借用方",
-    load_items: "讀取借用裝備 Load Items",
-    select_exchange_items: "選擇要交換的裝備 Select Items to Exchange",
-    receiver_party: "接收裝備方",
-    receiver_info: "接收人資料",
-    fill_myself_receiver: "我本人接收方",
-    new_borrower_info: "新借出人詳情",
-    verification_to_extend: "身份驗證",
-    extend_details: "延長借用詳情",
-    no_records_found: "暫無借用紀錄",
-    no_items: "沒有項目",
-    extend_details_subtitle: "新的值勤詳情",
-    new_duty_date_label: "新的值勤日期",
-    new_duty_matter_label: "新的值勤事項",
-    renewable_list: "可延長借用清單",
-    waiting_scan: "等待掃描...",
-    scan_qr_details: "請掃描 QR Code 以查看詳情",
-    extend_duty_placeholder: "例如: 延續訓練 / 額外支援",
-    no_items_found_member: "找不到該名人士借用中的裝備 No items found for this member",
-    enter_credentials_load: "請輸入階級及隊員編號以讀取裝備 Enter credentials to load items",
-    extend_action: "延長借用",
-    uniform_management: "制服申領管理",
-    init_items: "初始化物品清單 Init Items",
-    members_list: "隊員列表 Members",
-    history: "歷史紀錄 History",
-    member_basic_info: "隊員基本資料 Member Profile",
-    select_from_list: "從隊員列表選取 Select from list",
-    action_type: "申請類別 Action Type",
-    issue_label: "發放",
-    exchange_label: "更換",
-    return_label: "歸還",
-    reversal_label: "沖賬",
-    restock_label: "補貨",
-    backorder_label: "後補",
-    full_name_placeholder: "輸入全名 Full Name",
-    member_no_placeholder: "輸入編號 No.",
-    division_label: "Division / Section",
-    gender_label: "性別 Gender",
-    return_section: "收回部分 Return Section",
-    reissue_section: "重新派發部份 Re-issue Section",
-    csv_header_name: "名稱",
-    csv_header_category: "類別",
-    csv_header_uid: "裝備編號",
-    csv_header_purchase_date: "購入日期",
-    csv_header_status: "狀態",
-    csv_header_borrower: "目前借用人",
-    csv_header_last_updated: "最後更新",
-    csv_header_email: "電子郵件",
-    csv_header_role: "權限",
-    csv_header_rank: "階級",
-    csv_header_member_no: "隊員編號",
-    others_category: "其他",
-    available_status: "可借用",
-    borrowed_status: "借用中",
-    timestamp: "日期時間",
-    member_name: "隊員姓名",
-    action_label: "動作",
-    remarks_label: "備註",
-    return_action: "收回",
-    issue_action: "派發",
-    st_john_title: "聖約翰救傷隊 銅鑼灣支隊",
-    uniform_report_title: "制服管理往來紀錄報告",
-    history_report_title: "制服管理歷史紀錄",
-    time_label: "時間",
-    member_info_label: "隊員資料",
-    export_excel: "匯出 Excel",
-    export_pdf_all: "匯出 PDF (全)",
-    reversed_tag: "[已沖賬 REVERSED]",
-    export_single_pdf: "印簽名單 Single PDF",
-    reversed_status: "已沖賬 Reversed",
-    reversal_status: "沖賬 Reversal",
-    pending_label: "後補 PENDING",
-    loaned_label: "隊借出 LOANED",
-    remarks_bilingual: "Remarks 備註",
-    no_uniform_records: "暫無制服往來紀錄",
-    return_voucher_label: "選取歸還 Select to Return",
-    borrowing_status_label: "借用中",
-    returned_status_label: "已歸還",
-    male: "Male (男)",
-    female: "Female (女)",
-    item_header: "裝備名稱 Item",
-    borrower_header: "借用人 (編號) Borrower",
-    rank_header: "階級 Rank",
-    duty_header: "值勤事項 Duty",
-    date_header: "日期 Date",
-    status_header: "狀態 Status",
-    fill_all_required_fields: "請填寫所有必要欄位（包括密碼）",
-    user_created_success: "使用者帳號已成功建立！",
-    user_created_failed: "建立使用者失敗。",
-    email_already_in_use: "此電子郵件已被使用。",
-    password_too_weak: "密碼太弱（至少 6 位）。",
-    print_pdf: "列印 / 存為 PDF",
-    uniform_history_report_title_long: "制服管理歷史紀錄報告 | UNIFORM TRANSACTION REPORT",
-    return_tag: "[收回]",
-    issue_tag: "[派發]",
-    member_info_title: "長官/隊員資料 Officer/Member Information",
-    name_label: "姓名 Name",
-    member_no_label: "隊員編號 Member No.",
-    rank_label: "階級 Rank",
-    date_label: "日期 Date",
-    type_label: "類型 Type",
-    returned_items_title: "收回物品 Returned Items",
-    reissued_items_title: "重新派發物品 Re-issued Items",
-    and_more: "及更多...",
-    reversal_of: "[沖賬 REVERSAL {id}]",
-    reversal_against: "[沖賬 REVERSAL] 針對紀錄 ID: {id}. ",
-    add_equipment_action: "新增裝備 Add",
-    delete_equipment_action: "刪除裝備 Delete",
-    borrow_equipment_action: "借用裝備 Borrow",
-    return_equipment_action: "歸還裝備 Return",
-    update_equipment_action: "更新裝備 Update",
-    uniform_notification_title: "📦 銅鑼灣支隊 - 制服管理通知 (Voucher)",
-    type_label_tg: "類型:",
-    member_label_tg: "隊員:",
-    items_label_tg: "項目:",
-    general_remarks_label_tg: "總備註:",
-    date_label_tg: "日期:",
-    remark_short: "備註",
-    submit_failed_retry: "提交失敗，請重試。",
-    at_least_one_item: "請至少選擇一個項目並填寫數量",
-    exchange_remarks_required: "更換制服時，若數量大於或等於 1，必須填寫該項目的「物品備註」 (例如：已退回舊件)",
-    return_qty_negative: "收回部份的數量必定為負數",
-    issue_qty_positive: "重新派發部份數量必定為正數",
-    export_uniform_filename: "制服紀錄匯出",
-    import_result_v2: "匯入完成！成功: {success}, 失敗/跳過: {error}",
-    import_processing_error: "匯入過程中發生錯誤",
-    effective_status: "有效 VALID",
-    reversed_status_excel: "已沖賬 REVERSED",
-    items_list_title: "項目列表 Items List",
-    general_remarks_title: "總備註 General Remarks",
-    receipt_footer: "聖約翰救傷隊 銅鑼灣支隊。僅供內部使用。 St. John Ambulance Brigade - Causeway Bay Division. Printed for official use only.",
-    pic_signature_label: "負責人簽署 Person in Charge Signature",
-    member_signature_label: "長官/隊員簽署 Officer/Member Signature",
-    print_or_pdf: "列印 / 存為 PDF",
-    officer_member_info: "長官/隊員資料 Officer/Member Information",
-    record_details_title: "紀錄資料 Record Details",
-    voucher_title: "制服管理紀錄憑證 | UNIFORM TRANSACTION VOUCHER",
-    report_generated: "報表產生日期: ",
-    header_date: "日期 Date",
-    header_type: "類型 Type",
-    header_member: "隊員 Member",
-    header_items: "項目 Items",
-    header_quantity: "數量 Quantity",
-    header_pending: "後補 PENDING",
-    header_loaned: "隊借出 LOANED",
-    header_remarks: "備註 Remarks",
-    setup_success: "首次使用設置成功！您已自動登入。",
-    registration_failed: "註冊失敗。",
-    reset_password_success_login: "密碼重設成功！請使用新密碼登入。",
-    reset_password_failed: "重設密碼失敗，連結可能已過期。",
-    update_failed: "更新失敗。",
-    unknown_error: "未知錯誤",
-    verifying_error: "驗證過程發生錯誤，請稍後再試。",
-    data_mismatch: "資料不符請重新輸入",
-    loading_module: "正在載入模組 Loading Module...",
-    reversal_correction: "沖賬/修訂紀錄 REVERSAL / CORRECTION",
-    adjust_items_below: "請於下方調整項目後提交",
-    reversal_type: "沖賬 REVERSAL",
-    general_remarks_upper: "總備註 GENERAL REMARKS",
-    confirm_submit_reversal: "確認沖賬已更新之紀錄 Confirm Submit",
-    digital_signature_preview: "數位簽署及預覽 DIGITAL SIGNATURE",
-    sign_before_pdf: "產生正式憑證前請先於下方簽署",
-    clear_sig: "重簽 Clear",
-    confirm_sig: "確認 Confirm",
-    re_sign: "重新簽署 Edit",
-    generate_pdf_voucher: "產生正式憑證 Generate PDF",
-    reset_password_label: "重設密碼",
-    enter_new_password: "請輸入您的新密碼。",
-    new_password_min: "新密碼 (至少 6 位)",
-    loading_system: "正在啟動系統 Initializing System...",
-    add_uniform_title: "新增制服項目",
-    edit_uniform_title: "修改項目",
-    uniform_remarks_label: "物品備註 Remarks",
-    exchange_warning_label: "更換提醒 Exchange Warning",
-    uniform_remarks_placeholder: "例如：只發一次",
-    exchange_warning_placeholder: "例如：領取時須退回舊件",
-    system_audit_subtitle: "System Operation Audit Trail",
-    operator_label: "操作者 Operator",
-    target_label: "對象 Target",
-    details_label: "詳情 Details",
-    no_logs_found: "暫無相關日誌",
-    all_member_uniform_history: "該隊員所有相關制服借還往來紀錄 All Related Uniform Borrow & Return History",
-    current_holding_summary: "現時制服借用及持有狀態總結 Current Uniform Holdings & Loans Summary",
-    selected_transaction_title: "當次指定往來項目明細 Selected Transaction Items",
-    active_status: "生效 ACTIVE",
-    net_holding_qty: "現時持有淨數 Net Holdings",
-    total_records_count: "相關往來紀錄總數 Total Records",
-    no_other_records: "暫無其他借還紀錄 No other records",
-    all_records_summary: "所有往來紀錄歷史 History of All Records",
-    preview_print_voucher: "列印當次紀錄憑證",
-    print_single_voucher: "列印當次紀錄憑證",
-    print_single_voucher_short: "當次憑證",
-    print_member_history: "列印隊員完整往來歷史",
-    print_member_history_short: "完整歷史",
-    member_history_voucher_title: "隊員制服完整往來歷史清單 Member Uniform Statement & History",
-    single_record_voucher_title: "制服往來憑證 Uniform Transaction Voucher",
-    exchanged_items_title: "更換項目 Exchanged Items",
-    other_exchanged_items_title: "其他更換項目 Other Exchanged Items",
-    verifier_signature_label: "核對/經手長官簽署 Verifying Officer Signature",
-    member_confirm_signature_label: "隊員確認簽署 Member Confirmation Signature",
-    sign_and_voucher: "簽名與憑證",
-    generate_and_download_pdf: "產生並下載正式憑證 Generate & Download PDF",
-    recipient_email_label: "憑證接收電子郵件 Recipient Email",
-  },
-  en: {
-    menu: "Menu",
-    nav_ops: "Operations",
-    nav_borrow: "Borrow Equipment",
-    nav_return: "Return Equipment",
-    nav_exchange: "Exchange Equipment",
-    nav_extend: "Extend Borrowing",
-    nav_qr: "QR Scanner",
-    nav_feedback: "Report Issue",
-    feedback_title: "Report Issue",
-    feedback_subtitle: "Report an Issue / Submit Feedback",
-    feedback_category: "Category",
-    feedback_category_bug: "Bug / Error",
-    feedback_category_suggest: "Suggestion",
-    feedback_category_other: "Other",
-    feedback_desc_label: "Description",
-    feedback_desc_placeholder: "Please describe the issue, reproduction steps, or suggestion in detail...",
-    feedback_submit_btn: "Submit Feedback",
-    feedback_submitting: "Submitting...",
-    feedback_success_title: "Success",
-    feedback_success_msg: "Thank you! Your feedback has been received and will be processed shortly and notified to administrator via Telegram.",
-    feedback_error_title: "Error",
-    feedback_error_msg: "Submission failed, please try again later. Error: ",
-    feedback_fill_fields: "Please fill in all fields.",
-    feedback_title_placeholder: "Enter title...",
-    nav_mgmt: "Administration",
-    nav_inventory: "Inventory",
-    nav_uniforms: "Uniforms",
-    nav_records: "Borrowing Records",
-    nav_uniform_records: "Uniform Records",
-    nav_audit: "Audit Log",
-    nav_users: "User Management",
-    nav_logout: "Logout",
-    system_title: "Causeway Bay Division",
-    system_subtitle: "Equipment Tracking System",
-    home: "Home",
-    confirm_borrow: "Confirm Borrow",
-    confirm_return: "Confirm Return",
-    confirm_exchange: "Confirm Exchange",
-    search_placeholder: "Search Equipment...",
-    all_status: "All Status",
-    available: "Available",
-    borrowed: "Borrowed",
-    maintenance: "Maintenance",
-    equipment_code: "Equipment Code",
-    purchase_date: "Purchase Date",
-    accessories: "Accessories & Expiry",
-    verify_identity: "Verify Identity",
-    rank: "Rank",
-    member_number: "Member No.",
-    change_password: "Change Password",
-    current_password: "Current Password",
-    new_password: "New Password",
-    confirm_new_password: "Confirm New Password",
-    password_min_length: "(min. 6 chars)",
-    updating: "Updating...",
-    update: "Update",
-    submit_success: "Submitted Successfully",
-    record_written_success: "The record has been successfully saved to the system.",
-    login_success: "Login Successful",
-    logout_system: "Logout System",
-    identity_verification: "Identity Verification",
-    verify_identity_to_borrow: "Verify Identity to Borrow",
-    verify_identity_to_extend: "Verify Identity to Extend",
-    duty_date: "Duty Date",
-    duty_matter: "Duty Matter",
-    new_duty_date: "New Duty Date",
-    new_duty_matter: "New Duty Matter",
-    start_scanning: "Start Scanning",
-    stop_scanning: "Stop Scanning",
-    scan_qr_code: "Scan Equipment QR Code",
-    inventory_management: "Inventory Management",
-    confirm_submit: "Confirm Submit",
-    confirm: "Confirm",
-    reset_password: "Reset Password",
-    resetting: "Resetting...",
-    confirm_reset: "Confirm Reset Password",
-    delete_confirmation: "Delete Confirmation",
-    import_confirmation: "Import Confirmation",
-    rank_required: "Rank and Member No. are required",
-    invalid_user: "Invalid Rank and Member No. combination",
-    duty_required: "Duty Date and Matter are required",
-    accessories_expiry: "Accessories & Expiry",
-    borrow_confirmation: "Borrower Approval",
-    date_and_matter: "Date & Matter",
-    verified: "Verified",
-    available_list: "Available Items",
-    return_process: "Return Process",
-    no_expiry: "No Expiry",
-    accessories_and_expiry: "Accessories & Expiry",
-    select_to_borrow: "Select to Borrow",
-    select_to_return: "Select to Return",
-    borrowed_by: "Borrowed by: {name}",
-    duty_date_label: "Duty Date",
-    duty_matter_label: "Duty Matter",
-    processing: "Processing...",
-    ready_to_return: "Ready to Return",
-    return_summary: "Return Summary",
-    exchange_process: "Exchange Process",
-    select_items: "Select Items",
-    new_borrower: "New Borrower",
-    exchange_summary: "Exchange Summary",
-    borrower_approval: "Borrower Approval",
-    borrowed_items_list: "Borrowed Items",
-    reset: "Reset",
-    self_return: "Self Return",
-    select_rank: "Select Rank",
-    return_date: "Return Date",
-    borrowing_record: "Borrowing Record",
-    return_check: "Return Check",
-    ready_to_borrow: "Ready to Borrow",
-    select: "Select",
-    no_items_available: "No items available",
-    no_borrowed_items: "No borrowed items",
-    add_user: "Add User",
-    export_users: "Export Users",
-    bulk_password: "Bulk Password",
-    users_count: "Users",
-    enable_account: "Enable Account",
-    disable_account: "Disable Account",
-    downgrade: "Downgrade to User",
-    upgrade: "Upgrade to Admin",
-    migrate_ids: "Migrate Old IDs",
-    batch_qr: "Batch QR Codes",
-    export_csv: "Export CSV",
-    import_csv: "Import CSV",
-    importing: "Importing...",
-    add_equipment: "Add Equipment",
-    edit_profile: "Edit Profile",
-    edit_equipment: "Edit Equipment",
-    delete_equipment: "Delete Equipment",
-    actions: "Actions",
-    name: "Name",
-    category: "Category",
-    status: "Status",
-    description: "Description",
-    unit: "Unit",
-    quantity: "Quantity",
-    out_of_stock: "O.S.",
-    pending: "Pending",
-    loaned: "Loaned",
-    item_remarks: "Remarks",
-    size: "Size",
-    please_select: "Select...",
-    master_list: "Master List",
-    target_rank: "Target Rank",
-    search_items: "Search items...",
-    confirm_create_account: "Confirm Create Account",
-    display_name: "Display Name",
-    member_no: "Member No.",
-    initial_password: "Initial Password",
-    role: "Role",
-    save_changes: "Save Changes",
-    reset_password_bulk: "Bulk Password Reset",
-    select_all: "Select All",
-    deselect_all: "Deselect All",
-    send_reset_emails: "Send Reset Emails",
-    print_qr: "Print QR Codes",
-    view_qr_code: "View QR Code",
-    close: "Close",
-    confirm_deletion: "Confirm Deletion",
-    import_all: "Import All (Overwrite)",
-    import_new_only: "Import New Only",
-    cancel_import: "Cancel Import",
-    delete_borrow_record: "Delete Record",
-    enable_user: "Enable User",
-    disable_user: "Disable User",
-    send_reset_email: "Send Reset Email",
-    reset_password_prompt: "Are you sure you want to send a password reset request to this user? The user will receive a system email with a reset link.",
-    reset_password_success: "Verification successful! Please set your preferred login password for account security.",
-    password_login_label: "Login Password (min. 6 chars)",
-    agree_and_send: "Agree & Send",
-    set_new_password: "Set New Password",
-    verification_success: "Verification successful! Please set your preferred login password for account security.",
-    confirm_set: "Confirm Set",
-    reset_password_request_success: "Password Reset Request Successful",
-    reset_password_email_sent: "Please check your email, including Junk and SPAM folders.",
-    auth_failed: "Authentication failed, please check your input.",
-    user_not_found: "User not found.",
-    wrong_password: "Wrong password.",
-    invalid_credential: "Email or password incorrect.",
-    invalid_email: "Invalid email format.",
-    too_many_requests: "Too many requests, please try again later.",
-    operation_not_allowed: "This login method is not enabled in Firebase Console, contact admin.",
-    ok: "OK",
-    verification_failed: "Verification Failed",
-    borrow_success: "Borrowing Successful",
-    return_success: "Return Successful",
-    exchange_success: "Exchange Successful",
-    extend_success: "Extension Successful",
-    extension_success_msg: "Equipment extension successful: {name}",
-    default_uniform_imported: "Default uniform list imported",
-    password_mismatch: "New password and confirmation do not match",
-    password_updated: "Password updated successfully!",
-    record_deleted: "Record successfully deleted",
-    bulk_import_complete: "Bulk import complete!",
-    migrating_ids: "Migrating equipment IDs...",
-    csv_parse_failed: "Failed to parse CSV file.",
-    borrow_failed: "Borrowing failed, please try again later",
-    return_failed: "Return failed, please try again later",
-    select_exchange_items_error: "Please select items to exchange",
-    exchange_success_msg: "Equipment exchange successful!",
-    exchange_failed: "Exchange failed, please try again later",
-    cannot_change_own_role: "Cannot change your own role",
-    cannot_disable_self: "Cannot disable yourself",
-    select_at_least_one_user: "Please select at least one user",
-    equipment_deleted: "Equipment successfully deleted",
-    admin_only_migration: "Only admins can perform migration",
-    all_equipment_hex_id: "All equipment already using 6-digit Hex IDs",
-    csv_parse_error: "CSV parse error",
-    fill_member_profile: "Please fill in member profile",
-    uniform_item_added: "Uniform item added",
-    uniform_item_updated: "Uniform item updated",
-    uniform_item_deleted: "Uniform item deleted",
-    borrow_success_item: "Successfully borrowed: {name}",
-    return_success_item: "Successfully returned: {name}",
-    delete_uniform_confirm: "Are you sure you want to delete this uniform item?",
-    fill_returner_info_error: "Please fill in the rank and member number of the returner first",
-    borrower_info: "Borrower Information",
-    status_disabled: "Disabled",
-    status_normal: "Normal",
-    already_reversed: "This record is already reversed.",
-    reversal_cannot_be_reversed: "Reversal records cannot be reversed.",
-    email_sent_success: "Email sent successfully",
-    default_definition_not_found: "Default definition not found",
-    restore_default: "Restore Default",
-    delete: "Delete",
-    send_password_reset_success: "Password reset email sent successfully to {email}",
-    send_failed: "Send failed: {error}",
-    confirm_bulk_password_reset: "Are you sure you want to send password reset emails to {count} selected users?",
-    sending_bulk_password_reset: "Sending bulk password reset emails...",
-    bulk_send_complete: "Send complete: Success {success}, Failed {error}",
-    bulk_send_success_alert: "Emails sent successfully!\n(Success: {success}, Failed: {error})",
-    bulk_send_failed: "Bulk send failed: {error}",
-    fill_myself: "Borrow by Myself",
-    duty_matter_placeholder: "e.g., Training / Support",
-    nav_scan: "Scan",
-    delete_equipment_confirm: "Are you sure you want to delete this equipment? This cannot be undone.",
-    duplicate_id_notice: "Duplicate IDs found! Choose how to proceed:",
-    delete_record_confirm: "Are you sure you want to delete this record? This cannot be undone.",
-    admin_system: "Auth & Management",
-    admin_console: "Admin Console",
-    login_title: "Equipment Tracking System",
-    login_subtitle: "Please log in to your account.",
-    email: "Email Address",
-    password: "Password",
-    login: "Login",
-    forgot_password: "Forgot Password?",
-    email_label: "Email Address",
-    password_label: "Password",
-    login_secure: "Secure Login",
-    send_reset_email_action: "Send Reset Email",
-    first_time_use: "First time? Setup account here",
-    back_to_login: "Back to Login",
-    forgot_password_label: "Forgot Password",
-    verified_identity: "Verified Identity",
-    exchange_confirm: "Confirm Exchange",
-    records_list: "History Records",
-    uniform_items: "Uniform Items",
-    uniform_voucher: "Uniform Voucher",
-    audit_log_title: "Audit Logs",
-    confirm_create_equipment: "Confirm Add Equipment",
-    confirm_update_equipment: "Confirm Edit Equipment",
-    logout: "Logout",
-    admin_status_notice: "* Manual status changes do not generate records",
-    add: "Add",
-    equipment_count: "Items",
-    import_confirm: "Found {count1} items to update and {count2} to add. Proceed?",
-    import_success: "Import completed!",
-    import_error: "Error during import.",
-    import_invalid: "No valid data in CSV",
-    import_failed: "Failed to parse CSV.",
-    import_starting: "Starting bulk user import, please wait...",
-    import_result: "Import completed! Success: {success}, Failed: {error}",
-    delete_confirm: "Are you sure you want to delete this item?",
-    confirm_exchange_action: "Confirm Exchange",
-    fill_receiver_info: "Please fill in full receiver details",
-    role_updated: "Successfully changed {name}'s role to {role}",
-    admin: "Admin",
-    standard_user: "Regular User",
-    unknown: "Unknown",
-    items_count: "{count} Items",
-    cancel: "Cancel",
-    exchange_warning: "Exchange Warning",
-    return_date_label: "Return Date",
-    scan_instruction: "Please align the QR code in the center of the camera",
-    equipment_id: "Equipment ID",
-    equipment_code_placeholder: "e.g. AED-01",
-    equipment_name_placeholder: "e.g. AED Defibrillator",
-    category_placeholder: "e.g. Medical Equipment",
-    original_borrower: "Original Borrower",
-    original_borrower_info: "Original Borrower Information",
-    fill_myself_borrower: "Borrower (Self)",
-    load_items: "Load Items",
-    select_exchange_items: "Select Items to Exchange",
-    receiver_party: "Receiver",
-    receiver_info: "Receiver Information",
-    fill_myself_receiver: "Receiver (Self)",
-    new_borrower_info: "New Borrower Information",
-    verification_to_extend: "Identity Verification",
-    extend_details: "Extension Details",
-    no_records_found: "No records found",
-    no_items: "No items",
-    extend_details_subtitle: "New Duty Details",
-    new_duty_date_label: "New Duty Date",
-    new_duty_matter_label: "New Duty Matter",
-    renewable_list: "Renewable Items List",
-    waiting_scan: "Waiting to scan...",
-    scan_qr_details: "Scan a QR code to see details",
-    extend_duty_placeholder: "e.g. Continued Training / Extra Support",
-    no_items_found_member: "No items found for this member",
-    enter_credentials_load: "Enter credentials to load items",
-    extend_action: "Extend",
-    uniform_management: "Uniform Management",
-    init_items: "Init Items",
-    members_list: "Members",
-    history: "History",
-    member_basic_info: "Member Profile",
-    select_from_list: "Select from list",
-    action_type: "Action Type",
-    issue_label: "ISSUE",
-    exchange_label: "EXCHANGE",
-    return_label: "RETURN",
-    reversal_label: "REVERSAL",
-    restock_label: "RESTOCK",
-    backorder_label: "BACKORDER",
-    full_name_placeholder: "Full Name",
-    member_no_placeholder: "Member No.",
-    division_label: "Division / Section",
-    gender_label: "Gender",
-    return_section: "Return Section",
-    reissue_section: "Re-issue Section",
-    setup_success: "First-time setup successful! You are now logged in.",
-    registration_failed: "Registration failed.",
-    reset_password_success_login: "Password reset successful! Please login with your new password.",
-    reset_password_failed: "Password reset failed. The link may have expired.",
-    update_failed: "Update failed.",
-    unknown_error: "Unknown Error",
-    verifying_error: "An error occurred during verification. Please try again later.",
-    data_mismatch: "Data mismatch, please re-enter.",
-    loading_module: "Loading Module...",
-    reversal_correction: "REVERSAL / CORRECTION",
-    adjust_items_below: "Adjust items below then submit",
-    reversal_type: "REVERSAL",
-    general_remarks_upper: "GENERAL REMARKS",
-    confirm_submit_reversal: "Confirm Submit",
-    digital_signature_preview: "DIGITAL SIGNATURE",
-    sign_before_pdf: "Sign below before generating the official PDF",
-    clear_sig: "Clear",
-    confirm_sig: "Confirm",
-    re_sign: "Edit",
-    generate_pdf_voucher: "Generate PDF",
-    reset_password_label: "Reset Password",
-    enter_new_password: "Please enter your new password.",
-    new_password_min: "New Password (min 6 digits)",
-    loading_system: "Initializing System...",
-    add_uniform_title: "Add Uniform Item",
-    edit_uniform_title: "Edit Item",
-    uniform_remarks_label: "Remarks",
-    exchange_warning_label: "Exchange Warning",
-    uniform_remarks_placeholder: "e.g. Issuing once only",
-    exchange_warning_placeholder: "e.g. Old item must be returned",
-    system_audit_subtitle: "System Operation Audit Trail",
-    operator_label: "Operator",
-    target_label: "Target",
-    details_label: "Details",
-    no_logs_found: "No logs found",
-    all_member_uniform_history: "Member's Related Uniform Borrow & Return History",
-    current_holding_summary: "Current Uniform Holdings & Loans Summary",
-    header_date: "Date",
-    header_type: "Type",
-    header_member: "Member",
-    header_items: "Items",
-    header_quantity: "Quantity",
-    header_pending: "PENDING",
-    header_loaned: "LOANED",
-    header_remarks: "Remarks",
-    selected_transaction_title: "Selected Transaction Items",
-    active_status: "ACTIVE",
-    net_holding_qty: "Net Holdings",
-    total_records_count: "Total Records",
-    no_other_records: "No other records",
-    all_records_summary: "History of All Records",
-    preview_print_voucher: "Print Transaction Voucher",
-    print_single_voucher: "Print Transaction Voucher",
-    print_single_voucher_short: "Voucher",
-    print_member_history: "Print Member Full History",
-    print_member_history_short: "Full History",
-    member_history_voucher_title: "Member Uniform Statement & History",
-    single_record_voucher_title: "Uniform Transaction Voucher",
-    returned_items_title: "Returned Items",
-    reissued_items_title: "Re-issued Items",
-    exchanged_items_title: "Exchanged Items",
-    other_exchanged_items_title: "Other Exchanged Items",
-    verifier_signature_label: "Verifying Officer Signature",
-    member_confirm_signature_label: "Member Confirmation Signature",
-    sign_and_voucher: "Sign & Voucher",
-    generate_and_download_pdf: "Generate & Download Official PDF",
-    recipient_email_label: "Recipient Email",
-  },
-};
-
-const LoadingFallback = () => (
-  <div className="flex flex-col items-center justify-center p-20 space-y-4 animate-in fade-in duration-500">
-    <div className="w-12 h-12 border-4 border-m3-primary border-t-transparent rounded-full animate-spin shadow-sm" />
-    <p className="text-m3-on-surface-variant font-bold tracking-tight animate-pulse">
-      正在載入模組 Loading Module...
-    </p>
-  </div>
-);
 
 function AppContent() {
-  const [lang, setLang] = useState<"zh" | "en">("zh");
-  const t = (key: string, variables?: Record<string, string | number>) => {
-    let text = (translations[lang] as any)[key] || (translations.zh as any)[key] || key;
-    if (variables && typeof text === "string") {
-      Object.entries(variables).forEach(([name, value]) => {
-        text = text.split(`{${name}}`).join(String(value));
-      });
-    }
-    return text;
-  };
+  const [lang, setLang] = useState<Language>("zh");
+  const t = useMemo(() => createTranslator(lang), [lang]);
 
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -1299,331 +195,6 @@ function AppContent() {
     | "feedback"
   >("borrow");
 
-  const INITIAL_UNIFORM_ITEMS = [
-    {
-      id: "1",
-      name: "鴨咀帽 Baseball Cap",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      sortOrder: 10,
-    },
-    {
-      id: "2",
-      name: "貝雷帽 Beret",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      hasSize: true,
-      sizeOptions: BERET_SIZES,
-      sortOrder: 20,
-    },
-    {
-      id: "3",
-      name: "金屬帽徽(隊員) Cap Badge (Member)",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member"],
-      sortOrder: 30,
-    },
-    {
-      id: "3b",
-      name: "金屬帽徽(長官) Cap Badge (Officer)",
-      category: "Officer",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Officer", "President"],
-      sortOrder: 40,
-    },
-    {
-      id: "4",
-      name: "風褸 Windbreaker",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      hasSize: true,
-      sizeOptions: CLOTHING_SIZES,
-      sortOrder: 50,
-    },
-    {
-      id: "5",
-      name: "黑呔 Black Tie",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      sortOrder: 60,
-    },
-    {
-      id: "6",
-      name: "黑色快速扣腰帶 Utility Belt (Black)",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      hasSize: true,
-      sizeOptions: CLOTHING_SIZES,
-      sortOrder: 70,
-    },
-    {
-      id: "7",
-      name: "黑色金屬扣腰帶 Metal Belt (Black)",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      sortOrder: 80,
-    },
-    {
-      id: "8",
-      name: "軍裝短靴(黑) 511 Boots",
-      category: "Member",
-      unit: "pair",
-      stock: 100,
-      allowedRanks: ["Member"],
-      hasSize: true,
-      sizeOptions: SHOE_SIZES,
-      sortOrder: 90,
-    },
-    {
-      id: "9",
-      name: "白色短袖裇衫 White Shirt (Short)",
-      category: "Member",
-      unit: "pcs",
-      stock: 100,
-      allowedRanks: ["Member"],
-      hasSize: true,
-      sizeOptions: CLOTHING_SIZES,
-      sortOrder: 100,
-    },
-    {
-      id: "10",
-      name: "白色長袖裇衫 White Shirt (Long)",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member"],
-      hasSize: true,
-      sizeOptions: CLOTHING_SIZES,
-      sortOrder: 110,
-    },
-    {
-      id: "11",
-      name: "黑色長褲 Black Trousers",
-      category: "Member",
-      unit: "pairs",
-      stock: 100,
-      allowedRanks: ["Member"],
-      hasSize: true,
-      sizeOptions: CLOTHING_SIZES,
-      sortOrder: 120,
-    },
-    {
-      id: "12",
-      name: "外套 (黑色) Jacket (Black)",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member"],
-      hasSize: true,
-      sizeOptions: CLOTHING_SIZES,
-      sortOrder: 130,
-    },
-    {
-      id: "13",
-      name: "黑色腰袋型藥囊 Haversack (Black)",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      sortOrder: 140,
-    },
-    {
-      id: "14",
-      name: "個人基本藥物 First Aid Equipment",
-      category: "Member",
-      unit: "set",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      sortOrder: 150,
-    },
-    {
-      id: "15",
-      name: "黑色水壺袋 Water Bottle Bag (Black)",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      sortOrder: 160,
-    },
-    {
-      id: "16",
-      name: "頭盔 Helmet",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer"],
-      sortOrder: 170,
-    },
-    {
-      id: "17",
-      name: "綠色T裇 Green T-shirt",
-      category: "Member",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Member", "Officer", "President"],
-      remarks: "只發一次, 退隊時不用退回",
-      hasSize: true,
-      sizeOptions: CLOTHING_SIZES,
-      sortOrder: 180,
-    },
-    {
-      id: "O6",
-      name: "長官官階 Officer Star",
-      category: "Officer",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["Officer", "President"],
-      sortOrder: 190,
-    },
-    {
-      id: "O7",
-      name: "長官官階 (1畫) Rank Bar",
-      category: "Officer",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["Officer"],
-      sortOrder: 200,
-    },
-    {
-      id: "O8",
-      name: "皇冠 Crown",
-      category: "Officer",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["Officer", "President"],
-      remarks: "Supt/CP only",
-      sortOrder: 210,
-    },
-    {
-      id: "O9",
-      name: "布官階肩章 Ranking Marking",
-      category: "Officer",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["Officer"],
-      exchangeWarning: "領取時, 須退回舊肩章",
-      sortOrder: 220,
-    },
-    {
-      id: "O10",
-      name: "領章 Collar Badge",
-      category: "Officer",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["Officer"],
-      sortOrder: 230,
-    },
-    {
-      id: "O11",
-      name: "肩章 Shoulder Flash",
-      category: "Officer",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["Officer", "President"],
-      sortOrder: 240,
-    },
-    {
-      id: "O12",
-      name: "笛繩 Lanyard (Black)",
-      category: "Officer",
-      unit: "pc",
-      stock: 100,
-      allowedRanks: ["Officer", "President"],
-      sortOrder: 250,
-    },
-    {
-      id: "O13",
-      name: "金屬鈕(大) Button (Metal) (L)",
-      category: "Officer",
-      unit: "pcs",
-      stock: 500,
-      allowedRanks: ["Officer", "President"],
-      sortOrder: 260,
-    },
-    {
-      id: "O14",
-      name: "金屬鈕(中) Button (Metal) (M)",
-      category: "Officer",
-      unit: "pcs",
-      stock: 500,
-      allowedRanks: ["Officer", "President"],
-      sortOrder: 270,
-    },
-    {
-      id: "O15",
-      name: "金屬鈕(細) Button (Metal) (S)",
-      category: "Officer",
-      unit: "pcs",
-      stock: 500,
-      allowedRanks: ["Officer", "President"],
-      sortOrder: 280,
-    },
-    {
-      id: "P3",
-      name: "長官官階 (1畫) President Rank Bar",
-      category: "President",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["President"],
-      sortOrder: 290,
-    },
-    {
-      id: "P5",
-      name: "會長領章(白色布質) (夏季) President Collar Badge (Summer)",
-      category: "President",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["President"],
-      sortOrder: 300,
-    },
-    {
-      id: "P6",
-      name: "會長領章(白色布質) (冬季) President Collar Badge (Winter)",
-      category: "President",
-      unit: "pcs",
-      stock: 200,
-      allowedRanks: ["President"],
-      sortOrder: 310,
-    },
-  ];
-
-  const getUniformRankGroup = (rank: string): string => {
-    const r = (rank || "").toUpperCase().trim();
-    if (["DP", "DSVP", "DVP"].includes(r)) return "President";
-    if (["M", "CPL", "SGT"].includes(r)) return "Member";
-
-    // Handle fallback if empty rank or 'Member' spelled out
-    if (!r) return "Member";
-    if (
-      [
-        "Member",
-        "SENIOR Member",
-        "LANCE CORPORAL",
-        "CORPORAL",
-        "SERGEANT",
-        "STAFF SERGEANT",
-      ].includes(r)
-    )
-      return "Member";
-
-    // Anything else is Officer
-    return "Officer";
-  };
 
   const seedInventory = async () => {
     try {
@@ -1643,12 +214,6 @@ function AppContent() {
     }
   };
 
-  const getCategoryByRank = (rank: string): UniformCategory => {
-    const group = getUniformRankGroup(rank);
-    if (group === "President") return "President";
-    if (group === "Officer") return "Officer";
-    return "Member";
-  };
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("All");
@@ -1671,7 +236,34 @@ function AppContent() {
   const [selectedUniformRecord, setSelectedUniformRecord] =
     useState<UniformRecord | null>(null);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
-  const [gasUrl, setGasUrl] = useState(() => localStorage.getItem("VITE_GAS_URL_TEMP") || import.meta.env.VITE_GAS_URL || "");
+  const [gasUrl, setGasUrl] = useState(() => {
+    const candidate = (localStorage.getItem("VITE_GAS_URL_TEMP") || import.meta.env.VITE_GAS_URL || "").trim();
+    return isValidGasWebhookUrl(candidate) ? candidate : "";
+  });
+  const [backendGasConfigured, setBackendGasConfigured] = useState(false);
+
+  useEffect(() => {
+    if (!showSignatureModal || userProfile?.role !== "admin") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) return;
+        const resp = await fetch("/api/uniform/gas-status", {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          if (!cancelled) setBackendGasConfigured(Boolean(data?.configured));
+        }
+      } catch {
+        // Ignore; falls back to manual admin override input
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showSignatureModal, userProfile?.role]);
   const [isSubmittingPdf, setIsSubmittingPdf] = useState(false);
   const [picSignatureData, setPicSignatureData] = useState<string | null>(null);
   const [memberSignatureData, setMemberSignatureData] = useState<string | null>(null);
@@ -1688,8 +280,8 @@ function AppContent() {
       setRecipientEmailInput(targetUser?.email || user?.email || userProfile?.email || "");
     }
   }, [selectedUniformRecord, users, user, userProfile]);
-  const picSigPad = useRef<SignatureCanvas>(null);
-  const memberSigPad = useRef<SignatureCanvas>(null);
+  const picSigPad = useRef<SignatureCanvasType>(null);
+  const memberSigPad = useRef<SignatureCanvasType>(null);
   const [uniformVoucherState, setUniformVoucherState] = useState({
     rank: "",
     name: "",
@@ -1798,77 +390,16 @@ function AppContent() {
   const [profileConfirmPassword, setProfileConfirmPassword] = useState("");
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
-  // Telegram Notification Utility
-  const sendTelegramNotification = async (message: string) => {
-    // PRESET: Replace with your actual Bot Token and Chat ID in environment variables
-    const rawBotToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "";
-    const rawChatId = import.meta.env.VITE_TELEGRAM_CHAT_ID || "";
-
-    // Advanced Robust Client-Side Sanitization
-    let cleanBotToken = rawBotToken.trim();
-    if ((cleanBotToken.startsWith('"') && cleanBotToken.endsWith('"')) || (cleanBotToken.startsWith("'") && cleanBotToken.endsWith("'"))) {
-      cleanBotToken = cleanBotToken.slice(1, -1).trim();
-    }
-    if (cleanBotToken.includes("api.telegram.org/bot")) {
-      const parts = cleanBotToken.split("api.telegram.org/bot");
-      if (parts.length > 1) {
-        cleanBotToken = parts[1].split("/")[0].trim();
-      }
-    } else if (cleanBotToken.includes("/bot")) {
-      const parts = cleanBotToken.split("/bot");
-      if (parts.length > 1) {
-        cleanBotToken = parts[1].split("/")[0].trim();
-      }
-    }
-    if (cleanBotToken.toLowerCase().startsWith("bot")) {
-      cleanBotToken = cleanBotToken.slice(3).trim();
-    }
-
-    let cleanChatId = rawChatId.trim();
-    if ((cleanChatId.startsWith('"') && cleanChatId.endsWith('"')) || (cleanChatId.startsWith("'") && cleanChatId.endsWith("'"))) {
-      cleanChatId = cleanChatId.slice(1, -1).trim();
-    }
-
-    // 加這一行 debug
-    console.log("Testing Telegram Config:", {
-      hasToken: !!cleanBotToken,
-      chatId: cleanChatId,
-    });
-
-    if (!cleanBotToken || !cleanChatId) {
-      console.warn("Telegram configuration missing. Notification not sent.");
-      return false;
-    }
-
-    try {
-      const res = await fetch(`https://api.telegram.org/bot${cleanBotToken}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: cleanChatId,
-          text: message,
-          parse_mode: "HTML",
-        }),
-      });
-      if (!res.ok) {
-        console.error("Failed to send Telegram notification:", await res.text());
-        return false;
-      }
-      return true;
-    } catch (error) {
-      console.error("Failed to send Telegram notification:", error);
-      return false;
-    }
-  };
-
   interface EquipmentEmailNotificationPayload {
     actionType: "borrow" | "return" | "extend" | "exchange";
-    recipientEmail: string;
-    extraCcEmails?: string[];
+    actorUid?: string;
     actorName: string;
     actorRank?: string;
     actorMemberNumber?: string;
     previousHolder?: string;
+    previousHolderUid?: string;
+    previousHolderRank?: string;
+    previousHolderMemberNumber?: string;
     items: Array<{ id: string; name: string; equipmentCode?: string }>;
     dutyDate?: string;
     dutyMatter?: string;
@@ -1876,43 +407,13 @@ function AppContent() {
     resultingStatus?: string;
   }
 
-  const pickValidEmail = (...candidates: Array<string | null | undefined>): string => {
-    for (const raw of candidates) {
-      const cleaned = (raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
-      if (
-        cleaned.length >= 5 &&
-        cleaned.length <= 254 &&
-        /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(cleaned)
-      ) {
-        return cleaned;
-      }
-    }
-    return "";
-  };
-
   const sendEquipmentResultEmail = async (
     payload: EquipmentEmailNotificationPayload,
     baseSuccessMessage: string,
   ) => {
-    const cleanRecipient = pickValidEmail(payload.recipientEmail);
-    if (!cleanRecipient) {
-      setQuickActionResult({
-        type: "success",
-        message:
-          lang === "zh"
-            ? `${baseSuccessMessage}（未找到有效的申請人電郵，未發送電郵通知）`
-            : `${baseSuccessMessage} (No valid member email found; email skipped)`,
-      });
-      return;
-    }
-
     try {
       const idToken = await auth.currentUser?.getIdToken();
       if (!idToken) return;
-
-      const cleanExtraCc = (payload.extraCcEmails || [])
-        .map((e) => pickValidEmail(e))
-        .filter((e) => e && e.toLowerCase() !== cleanRecipient.toLowerCase());
 
       const res = await fetch("/api/equipment/notify-email", {
         method: "POST",
@@ -1920,21 +421,18 @@ function AppContent() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({
-          ...payload,
-          recipientEmail: cleanRecipient,
-          extraCcEmails: cleanExtraCc,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.sent) {
+        const sentTo = data.recipient ? ` ${data.recipient}` : "";
         setQuickActionResult({
           type: "success",
           message:
             lang === "zh"
-              ? `${baseSuccessMessage}（結果電郵已發送至 ${cleanRecipient}）`
-              : `${baseSuccessMessage} (Result email sent to ${cleanRecipient})`,
+              ? `${baseSuccessMessage}（結果電郵已發送至${sentTo || "登記電郵"}）`
+              : `${baseSuccessMessage} (Result email sent to${sentTo || " registered email"})`,
         });
       } else if (data && data.configured === false) {
         setQuickActionResult({
@@ -2029,45 +527,23 @@ function AppContent() {
         return;
       }
 
-      const timeStr = formatDateTime(new Date());
-
-      let telegramMsg =
-        `<b>📋 ${t("nav_cwb")} - ${t("borrowed_items_list")} (即時匯出)</b>\n\n` +
-        `<b>目前借出裝備數量:</b> ${borrowedItems.length} 件\n` +
-        `<b>匯出時間:</b> ${timeStr}\n\n`;
-
-      borrowedItems.forEach((item, index) => {
-        const rank = item.currentBorrowerRank ? `[${item.currentBorrowerRank.toUpperCase()}] ` : "";
-        const memberNo = item.currentBorrowerMemberNumber ? `(${item.currentBorrowerMemberNumber})` : "";
-        const borrower = `${rank}${item.currentBorrowerName || t("unknown")} ${memberNo}`.trim();
-
-        telegramMsg += `<b>${index + 1}. ${item.name}</b> [${item.equipmentCode || item.id}]\n`;
-        telegramMsg += `   👤 <b>${t("borrower")}:</b> ${borrower}\n`;
-        if (item.currentBorrowerDutyDate) {
-          telegramMsg += `   📅 <b>${t("duty_date")}:</b> ${item.currentBorrowerDutyDate}\n`;
-        }
-        if (item.currentBorrowerDutyMatter) {
-          telegramMsg += `   📝 <b>${t("duty_matter")}:</b> ${item.currentBorrowerDutyMatter}\n`;
-        }
-        telegramMsg += `\n`;
-      });
-
-      const success = await sendTelegramNotification(telegramMsg);
-      if (success) {
+      const result = await sendTelegramEvent("daily_summary");
+      if (result.success && result.sent) {
+        const reportedCount = result.count ?? borrowedItems.length;
         setQuickActionResult({
           type: "success",
-          message: `已成功匯出 ${borrowedItems.length} 項現時已借出裝備清單至 Telegram！`,
+          message: `已成功匯出 ${reportedCount} 項現時已借出裝備清單至 Telegram！`,
         });
         logAuditAction(
           "匯出借出裝備到Telegram",
           "ALL_BORROWED",
           "已借出裝備清單",
-          `管理員即時匯出共 ${borrowedItems.length} 項借出裝備資料至 Telegram 群組 (包含交換與現有借用裝備)`,
+          `管理員即時匯出共 ${reportedCount} 項借出裝備資料至 Telegram 群組 (包含交換與現有借用裝備)`,
         );
       } else {
         setQuickActionResult({
           type: "error",
-          message: "發送 Telegram 訊息失敗，請確認 Bot Token 與 Chat ID 設定。",
+          message: "發送 Telegram 訊息失敗，請確認伺服器端 TELEGRAM_BOT_TOKEN 與 TELEGRAM_CHAT_ID 設定。",
         });
       }
     } catch (error) {
@@ -2360,7 +836,7 @@ function AppContent() {
   const [showImportConfirm, setShowImportConfirm] = useState(false);
 
   useEffect(() => {
-    let scanner: Html5QrcodeScanner | null = null;
+    let scanner: Html5QrcodeScannerType | null = null;
     let isMounted = true;
     let styleInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -2368,7 +844,7 @@ function AppContent() {
       let attempts = 0;
       let initTimer: any = null;
 
-      const tryInitScanner = () => {
+      const tryInitScanner = async () => {
         if (!isMounted) return;
         const qrElement = document.getElementById("qr-reader");
         if (!qrElement) {
@@ -2382,6 +858,8 @@ function AppContent() {
         }
 
         try {
+          const { Html5QrcodeScanner } = await import("html5-qrcode");
+          if (!isMounted) return;
           scanner = new Html5QrcodeScanner(
             "qr-reader",
             { fps: 10, qrbox: { width: 250, height: 250 } },
@@ -2890,8 +1368,8 @@ function AppContent() {
               qrHtml += `
                 <div style="display: inline-block; margin: 15px; text-align: center; border: 2px solid #141414; padding: 15px; font-family: 'Courier New', Courier, monospace; width: 180px; background: white;">
                   <img src="${pngData}" width="150" height="150" style="display: block; margin: 0 auto;" />
-                  <div style="margin-top: 10px; font-weight: 900; text-transform: uppercase; font-size: 14px; border-top: 2px solid #141414; padding-top: 8px;">${qrData[i].name}</div>
-                  <div style="font-size: 10px; color: #666; margin-top: 4px;">${qrData[i].code}</div>
+                  <div style="margin-top: 10px; font-weight: 900; text-transform: uppercase; font-size: 14px; border-top: 2px solid #141414; padding-top: 8px;">${escapeHtml(qrData[i].name)}</div>
+                  <div style="font-size: 10px; color: #666; margin-top: 4px;">${escapeHtml(qrData[i].code)}</div>
                 </div>
               `;
               resolve(null);
@@ -2947,45 +1425,118 @@ function AppContent() {
     }
   }, [activeTab, userProfile]);
 
-  // Session timeout handler (30 minutes)
+  // Session timeout handler:
+  // 1) 30-minute inactivity (idle) timeout — resets on real user interaction
+  // 2) 8-hour absolute session cap backed by signed Firebase auth_time
   useEffect(() => {
-    if (!user) {
-      localStorage.removeItem("login_timestamp");
-      return;
-    }
+    localStorage.removeItem("login_timestamp");
 
-    const sessionDuration = 30 * 60 * 1000; // 30 minutes
-    const loginTime = localStorage.getItem("login_timestamp");
-    let startTime = loginTime ? parseInt(loginTime) : Date.now();
+    if (!user) return;
 
-    if (!loginTime) {
-      localStorage.setItem("login_timestamp", startTime.toString());
-    }
+    let cancelled = false;
+    let idleTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes of inactivity
+    const ABSOLUTE_MAX_SESSION_MS = 8 * 60 * 60 * 1000; // 8 hours max session lifetime
+    const ACTIVITY_THROTTLE_MS = 5 * 1000;
 
-    const checkTimeout = () => {
+    let lastActivityAt = Date.now();
+    let lastThrottleResetAt = lastActivityAt;
+    let authTimeMs: number | null = null;
+
+    const triggerLogout = (message: string) => {
+      if (cancelled) return;
+      cancelled = true;
+      if (idleTimeoutId) clearTimeout(idleTimeoutId);
+      void logout();
+      setQuickActionResult({
+        type: "error",
+        message,
+      });
+    };
+
+    const checkSessionLimits = (): boolean => {
+      if (cancelled) return true;
       const now = Date.now();
-      const timePassed = now - startTime;
 
-      if (timePassed >= sessionDuration) {
-        logout();
-        localStorage.removeItem("login_timestamp");
-        setQuickActionResult({
-          type: "error",
-          message: "登入階段已過期（30分），請重新登入。",
-        });
+      if (authTimeMs !== null && now - authTimeMs >= ABSOLUTE_MAX_SESSION_MS) {
+        triggerLogout("登入階段已達上限（8小時），請重新登入。");
         return true;
       }
+
+      if (now - lastActivityAt >= IDLE_TIMEOUT_MS) {
+        triggerLogout("閒置超過 30 分鐘，系統已自動登出，請重新登入。");
+        return true;
+      }
+
       return false;
     };
 
-    if (checkTimeout()) return;
+    const scheduleIdleTimer = () => {
+      if (idleTimeoutId) clearTimeout(idleTimeoutId);
+      const remainingIdleMs = Math.max(0, IDLE_TIMEOUT_MS - (Date.now() - lastActivityAt));
+      idleTimeoutId = setTimeout(() => {
+        checkSessionLimits();
+      }, remainingIdleMs);
+    };
 
-    const remainingTime = sessionDuration - (Date.now() - startTime);
-    const timeoutId = setTimeout(() => {
-      checkTimeout();
-    }, remainingTime);
+    const recordUserActivity = () => {
+      if (cancelled) return;
+      const now = Date.now();
+      if (now - lastActivityAt >= IDLE_TIMEOUT_MS) {
+        checkSessionLimits();
+        return;
+      }
+      if (now - lastThrottleResetAt < ACTIVITY_THROTTLE_MS) return;
+      lastActivityAt = now;
+      lastThrottleResetAt = now;
+      scheduleIdleTimer();
+    };
 
-    return () => clearTimeout(timeoutId);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (!checkSessionLimits()) {
+          scheduleIdleTimer();
+        }
+      }
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "keydown",
+      "touchstart",
+      "wheel",
+      "scroll",
+    ];
+
+    activityEvents.forEach((evt) => {
+      window.addEventListener(evt, recordUserActivity, { passive: true });
+    });
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    scheduleIdleTimer();
+
+    // Also enforce signed Firebase auth_time absolute 8-hour cap
+    void user
+      .getIdTokenResult()
+      .then((tokenResult: { authTime?: string }) => {
+        if (cancelled) return;
+        const parsed = tokenResult?.authTime ? Date.parse(tokenResult.authTime) : NaN;
+        if (Number.isFinite(parsed)) {
+          authTimeMs = parsed;
+          checkSessionLimits();
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn("Unable to read token authTime:", err);
+      });
+
+    return () => {
+      cancelled = true;
+      if (idleTimeoutId) clearTimeout(idleTimeoutId);
+      activityEvents.forEach((evt) => {
+        window.removeEventListener(evt, recordUserActivity);
+      });
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [user]);
 
   // Auth listener
@@ -2999,45 +1550,40 @@ function AppContent() {
           if (userDoc.exists()) {
             profile = userDoc.data() as UserProfile;
           } else {
-            // Check if there's a pre-registered user with this email
-            const preRegQuery = query(
-              collection(db, "users"),
-              where("email", "==", currentUser.email || ""),
-            );
-            const preRegSnapshot = await getDocs(preRegQuery);
-
-            if (!preRegSnapshot.empty) {
-              const preRegDoc = preRegSnapshot.docs[0];
-              const preRegData = preRegDoc.data();
-              const newProfile: UserProfile = {
-                uid: currentUser.uid,
-                displayName:
-                  currentUser.displayName ||
-                  preRegData.displayName ||
-                  "Anonymous",
-                email: currentUser.email || "",
-                role: preRegData.role || "user",
-                rank: (preRegData.rank || "").toUpperCase(),
-                memberNumber: preRegData.memberNumber || "",
-                createdAt: serverTimestamp(),
-                disabled: preRegData.disabled || false,
-              };
-              await setDoc(doc(db, "users", currentUser.uid), newProfile);
-
-              // Only delete if the ID was different (e.g. email or random UID)
-              if (preRegDoc.id !== currentUser.uid) {
-                await deleteDoc(preRegDoc.ref);
+            // Try server-side claim of any pre-registered profile (avoids exposing users list to client)
+            try {
+              const idToken = await currentUser.getIdToken();
+              const claimResp = await fetch("/api/auth/claim-profile", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${idToken}`,
+                },
+              });
+              if (claimResp.status === 403) {
+                await logout();
+                setAuthError("您的帳號已被停用，請聯絡管理員。");
+                setUser(null);
+                setUserProfile(null);
+                setLoading(false);
+                return;
               }
-              profile = newProfile;
-            } else {
+              if (claimResp.ok) {
+                const claimData = await claimResp.json().catch(() => ({}));
+                if (claimData?.profile) {
+                  profile = claimData.profile as UserProfile;
+                }
+              }
+            } catch (claimErr) {
+              console.warn("Pre-registered profile claim unavailable, creating standard profile:", claimErr);
+            }
+
+            if (!profile) {
               const newProfile: UserProfile = {
                 uid: currentUser.uid,
                 displayName: currentUser.displayName || "Anonymous",
                 email: currentUser.email || "",
-                role:
-                  currentUser.email === "yklam121159@gmail.com"
-                    ? "admin"
-                    : "user",
+                role: "user",
                 rank: "",
                 memberNumber: "",
                 createdAt: serverTimestamp(),
@@ -3059,12 +1605,12 @@ function AppContent() {
             setAuthError(null);
           }
         } catch (error) {
-          handleFirestoreError(
-            error,
-            OperationType.GET,
-            `users/${currentUser.uid}`,
-          );
-          setUser(currentUser);
+          console.error("Auth profile load error:", error);
+          // Fail closed: do not grant session access when user profile verification fails
+          await logout();
+          setAuthError("無法驗證您的帳號權限，請重新登入或聯絡管理員。");
+          setUser(null);
+          setUserProfile(null);
         }
       } else {
         setUser(null);
@@ -3127,7 +1673,7 @@ function AppContent() {
     );
 
     let unsubscribeUsers = () => {};
-    if (userProfile) {
+    if (userProfile?.role === "admin") {
       const usersQuery = query(collection(db, "users"), orderBy("displayName"));
       unsubscribeUsers = onSnapshot(
         usersQuery,
@@ -3142,6 +1688,9 @@ function AppContent() {
           handleFirestoreError(error, OperationType.LIST, "users");
         },
       );
+    } else if (userProfile) {
+      // Non-admin users only retain their own profile locally (never fetch the full directory)
+      setUsers([userProfile]);
     }
 
     // Uniform listeners
@@ -3163,26 +1712,28 @@ function AppContent() {
       },
     );
 
-    const uniformRecordsQuery = query(
-      collection(db, "uniform_records"),
-      orderBy("timestamp", "desc"),
-    );
+    const uniformRecordsQuery =
+      userProfile?.role === "admin"
+        ? query(collection(db, "uniform_records"), orderBy("timestamp", "desc"))
+        : query(collection(db, "uniform_records"), where("userId", "==", user.uid));
     const unsubscribeUniformRecords = onSnapshot(
       uniformRecordsQuery,
       (snapshot) => {
-        setUniformRecords(
-          snapshot.docs.map((doc) => {
-            const data = doc.data();
-            return {
-              id: doc.id,
-              ...data,
-              timestamp:
-                data.timestamp instanceof Timestamp
-                  ? data.timestamp.toDate().toISOString()
-                  : data.timestamp,
-            } as UniformRecord;
-          }),
-        );
+        const mapped = snapshot.docs.map((doc) => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            ...data,
+            timestamp:
+              data.timestamp instanceof Timestamp
+                ? data.timestamp.toDate().toISOString()
+                : data.timestamp,
+          } as UniformRecord;
+        });
+        if (userProfile?.role !== "admin") {
+          mapped.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+        }
+        setUniformRecords(mapped);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, "uniform_records");
@@ -3254,7 +1805,7 @@ function AppContent() {
           try {
             await updateDoc(doc(db, "equipment", item.id), {
               status: "maintenance" as EquipmentStatus,
-              lastUpdated: new Date().toISOString(),
+              lastUpdated: serverTimestamp(),
             });
           } catch (error) {
             console.error(
@@ -3269,34 +1820,60 @@ function AppContent() {
     }
   }, [equipment, userProfile?.role]);
 
-  const validateUserCombination = (
+  const resolveMemberByRankAndNumber = async (
     rank: string,
     memberNumber: string,
-  ): boolean => {
-    if (!rank || !memberNumber) return false;
+  ): Promise<{ uid: string; displayName: string; rank: string; memberNumber: string } | null> => {
+    const cleanRank = rank.trim().toUpperCase();
+    const cleanMemberNo = memberNumber.trim();
+    if (!cleanRank || !cleanMemberNo) return null;
 
-    // If users list is not yet loaded, we might want to wait or allow it
-    // But for safety, if we have users, we must validate.
-    if (users.length === 0) {
-      // If no users are loaded, we can't validate.
-      // This might happen during the first few seconds of app load.
-      return true;
-    }
-
-    // Check if the combination exists in the users list
-    const userExists = users.some(
-      (u) => u.rank === rank && u.memberNumber === memberNumber,
+    // Admins have the full directory locally; regular users have their own profile locally
+    const localMatch = users.find(
+      (u) =>
+        (u.rank || "").trim().toUpperCase() === cleanRank &&
+        (u.memberNumber || "").trim() === cleanMemberNo,
     );
-
-    if (!userExists) {
-      setQuickActionResult({
-        type: "error",
-        message:
-          "驗證失敗：找不到符合此階級及隊員編號的使用者。請輸入正確的資料。",
-      });
-      return false;
+    if (localMatch) {
+      return {
+        uid: localMatch.uid,
+        displayName: localMatch.displayName,
+        rank: cleanRank,
+        memberNumber: cleanMemberNo,
+      };
     }
-    return true;
+
+    // For non-admins verifying another member (e.g. exchange receiver), use server-side verification
+    if (userProfile?.role !== "admin") {
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        if (idToken) {
+          const resp = await fetch("/api/members/verify", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ rank: cleanRank, memberNumber: cleanMemberNo }),
+          });
+          if (resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            if (data?.valid && data?.member) {
+              return data.member;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Server member verification failed:", err);
+      }
+    }
+
+    setQuickActionResult({
+      type: "error",
+      message:
+        "驗證失敗：找不到符合此階級及隊員編號的使用者。請輸入正確的資料。",
+    });
+    return null;
   };
 
   const logAuditAction = async (
@@ -3339,28 +1916,19 @@ function AppContent() {
       return false;
     }
 
-    if (
-      !validateUserCombination(borrowContext.rank, borrowContext.memberNumber)
-    ) {
+    const borrowerUser = await resolveMemberByRankAndNumber(
+      borrowContext.rank,
+      borrowContext.memberNumber,
+    );
+    if (!borrowerUser) {
       return false;
     }
 
     try {
-      // Find borrower's name and email from users list
-      const cleanBorrowRank = borrowContext.rank.trim().toUpperCase();
-      const cleanBorrowMemberNo = borrowContext.memberNumber.trim();
-      const borrowerUser = users.find(
-        (u) =>
-          (u.rank || "").trim().toUpperCase() === cleanBorrowRank &&
-          (u.memberNumber || "").trim() === cleanBorrowMemberNo,
-      );
-      const borrowerName = borrowerUser?.displayName || "Unknown User";
-      const borrowerId = borrowerUser?.uid || user.uid; // Fallback to current user if not found, but validateUserCombination should prevent this
-      const borrowerEmail = pickValidEmail(
-        borrowerUser?.email,
-        user.email,
-        userProfile.email,
-      );
+      const cleanBorrowRank = borrowerUser.rank;
+      const cleanBorrowMemberNo = borrowerUser.memberNumber;
+      const borrowerName = borrowerUser.displayName || "Unknown User";
+      const borrowerId = borrowerUser.uid || user.uid;
       const capturedDutyDate = borrowContext.dutyDate;
       const capturedDutyMatter = borrowContext.dutyMatter;
 
@@ -3390,14 +1958,13 @@ function AppContent() {
         lastUpdated: serverTimestamp(),
       });
 
-      // Send Telegram Notification
-      const telegramMsg =
-        `<b>📦 ${t("nav_cwb")} - ${t("borrow_process")}</b>\n\n` +
-        `<b>${t("applicant")}:</b> ${borrowerName} - ${cleanBorrowRank} ${cleanBorrowMemberNo}\n` +
-        `<b>${t("equipment")}:</b> ${item.name}\n` +
-        `<b>${t("duty_date")}:</b> ${capturedDutyDate || "N/A"}\n` +
-        `<b>${t("duty_matter")}:</b> ${capturedDutyMatter || "N/A"}`;
-      sendTelegramNotification(telegramMsg);
+      // Send Telegram Notification via authenticated backend API
+      void sendTelegramEvent("borrow", {
+        applicant: `${borrowerName} - ${cleanBorrowRank} ${cleanBorrowMemberNo}`,
+        equipmentName: item.name,
+        dutyDate: capturedDutyDate || "N/A",
+        dutyMatter: capturedDutyMatter || "N/A",
+      });
 
       // Audit Log
       logAuditAction(
@@ -3425,7 +1992,7 @@ function AppContent() {
       void sendEquipmentResultEmail(
         {
           actionType: "borrow",
-          recipientEmail: borrowerEmail,
+          actorUid: borrowerId,
           actorName: borrowerName,
           actorRank: cleanBorrowRank,
           actorMemberNumber: cleanBorrowMemberNo,
@@ -3463,9 +2030,11 @@ function AppContent() {
       return false;
     }
 
-    if (
-      !validateUserCombination(returnContext.rank, returnContext.memberNumber)
-    ) {
+    const returnerUser = await resolveMemberByRankAndNumber(
+      returnContext.rank,
+      returnContext.memberNumber,
+    );
+    if (!returnerUser) {
       return false;
     }
 
@@ -3517,48 +2086,19 @@ function AppContent() {
         `${t("returner")}: ${returnContext.rank.toUpperCase()} ${returnContext.memberNumber}`,
       );
 
-      // Send Telegram Notification
-      // 確保所有變數都有正確引用自 item 或當前 context
-      const telegramMsg =
-        `<b>📦 ${t("nav_cwb")} - ${t("return_process")}</b>\n\n` +
-        `<b>${t("returner")}:</b> ${item.currentBorrowerName || t("unknown")} - ${(item.currentBorrowerRank || "").toUpperCase()} ${item.currentBorrowerMemberNumber || ""}\n` +
-        `<b>${t("equipment")}:</b> ${item.name}\n` +
-        `<b>${t("return_date_label")}:</b> ${formatDateTime(new Date())}\n`;
+      // Send Telegram Notification via authenticated backend API
+      void sendTelegramEvent("return", {
+        returner: `${item.currentBorrowerName || t("unknown")} - ${(item.currentBorrowerRank || "").toUpperCase()} ${item.currentBorrowerMemberNumber || ""}`.trim(),
+        equipmentName: item.name,
+        returnDate: formatDateTime(new Date()),
+      });
 
-      sendTelegramNotification(telegramMsg);
-
-      // Resolve returner & original borrower emails before clearing state
-      const cleanReturnRank = returnContext.rank.trim().toUpperCase();
-      const cleanReturnMemberNo = returnContext.memberNumber.trim();
+      const cleanReturnRank = returnerUser.rank;
+      const cleanReturnMemberNo = returnerUser.memberNumber;
       const capturedReturnDate =
         returnContext.returnDate || new Date().toISOString().split("T")[0];
-      const returnerUser = users.find(
-        (u) =>
-          (u.rank || "").trim().toUpperCase() === cleanReturnRank &&
-          (u.memberNumber || "").trim() === cleanReturnMemberNo,
-      );
-      const originalBorrowerUser = users.find(
-        (u) =>
-          (item.currentBorrowerId && u.uid === item.currentBorrowerId) ||
-          ((u.rank || "").trim().toUpperCase() ===
-            (item.currentBorrowerRank || "").trim().toUpperCase() &&
-            (u.memberNumber || "").trim() ===
-              (item.currentBorrowerMemberNumber || "").trim()),
-      );
-      const primaryReturnEmail = pickValidEmail(
-        returnerUser?.email,
-        originalBorrowerUser?.email,
-        user.email,
-        userProfile?.email,
-      );
-      const validOrigReturnEmail = pickValidEmail(originalBorrowerUser?.email);
-      const extraReturnCc =
-        validOrigReturnEmail &&
-        validOrigReturnEmail.toLowerCase() !== primaryReturnEmail.toLowerCase()
-          ? [validOrigReturnEmail]
-          : [];
       const returnerName =
-        returnerUser?.displayName ||
+        returnerUser.displayName ||
         item.currentBorrowerName ||
         `${cleanReturnRank} ${cleanReturnMemberNo}`;
 
@@ -3580,11 +2120,13 @@ function AppContent() {
       void sendEquipmentResultEmail(
         {
           actionType: "return",
-          recipientEmail: primaryReturnEmail,
-          extraCcEmails: extraReturnCc,
+          actorUid: returnerUser.uid,
           actorName: returnerName,
           actorRank: cleanReturnRank,
           actorMemberNumber: cleanReturnMemberNo,
+          previousHolderUid: item.currentBorrowerId || undefined,
+          previousHolderRank: item.currentBorrowerRank || undefined,
+          previousHolderMemberNumber: item.currentBorrowerMemberNumber || undefined,
           items: [
             {
               id: item.id,
@@ -3616,9 +2158,11 @@ function AppContent() {
       return;
     }
 
-    if (
-      !validateUserCombination(extendContext.rank, extendContext.memberNumber)
-    ) {
+    const extensionUser = await resolveMemberByRankAndNumber(
+      extendContext.rank,
+      extendContext.memberNumber,
+    );
+    if (!extensionUser) {
       return;
     }
 
@@ -3631,23 +2175,10 @@ function AppContent() {
     }
 
     try {
-      // Find current user profile names
-      const cleanExtendRank = extendContext.rank.trim().toUpperCase();
-      const cleanExtendMemberNo = extendContext.memberNumber.trim();
-      const extensionUser = users.find(
-        (u) =>
-          (u.rank || "").trim().toUpperCase() === cleanExtendRank &&
-          (u.memberNumber || "").trim() === cleanExtendMemberNo,
-      );
-      const originalExtendUser = users.find((u) => u.uid === record.borrowerId);
-      const extensionName = extensionUser?.displayName || record.borrowerName;
-      const extensionId = extensionUser?.uid || record.borrowerId;
-      const extensionEmail = pickValidEmail(
-        extensionUser?.email,
-        originalExtendUser?.email,
-        user?.email,
-        userProfile?.email,
-      );
+      const cleanExtendRank = extensionUser.rank;
+      const cleanExtendMemberNo = extensionUser.memberNumber;
+      const extensionName = extensionUser.displayName || record.borrowerName;
+      const extensionId = extensionUser.uid || record.borrowerId;
       const capturedNewDutyDate = extendContext.newDutyDate;
       const capturedNewDutyMatter = extendContext.newDutyMatter;
 
@@ -3691,14 +2222,13 @@ function AppContent() {
 
       await batch.commit();
 
-      // Send Telegram Notification for extension
-      const telegramMsg =
-        `<b>📦 ${t("nav_cwb")} - ${t("extension_process")}</b>\n\n` +
-        `<b>${t("applicant")}:</b> ${extensionName} - ${cleanExtendRank} ${cleanExtendMemberNo}\n` +
-        `<b>${t("equipment")}:</b> ${record.equipmentName}\n` +
-        `<b>${t("new_duty_date")}:</b> ${capturedNewDutyDate || "N/A"}\n` +
-        `<b>${t("new_duty_matter")}:</b> ${capturedNewDutyMatter || "N/A"}`;
-      sendTelegramNotification(telegramMsg);
+      // Send Telegram Notification for extension via authenticated backend API
+      void sendTelegramEvent("extend", {
+        applicant: `${extensionName} - ${cleanExtendRank} ${cleanExtendMemberNo}`,
+        equipmentName: record.equipmentName,
+        newDutyDate: capturedNewDutyDate || "N/A",
+        newDutyMatter: capturedNewDutyMatter || "N/A",
+      });
 
       setExtendContext({
         rank: "",
@@ -3718,7 +2248,7 @@ function AppContent() {
       void sendEquipmentResultEmail(
         {
           actionType: "extend",
-          recipientEmail: extensionEmail,
+          actorUid: extensionId,
           actorName: extensionName,
           actorRank: cleanExtendRank,
           actorMemberNumber: cleanExtendMemberNo,
@@ -3800,7 +2330,11 @@ function AppContent() {
     const cleanReceiverRank = (receiverRank || "").trim().toUpperCase();
     const cleanReceiverMemberNumber = (receiverMemberNumber || "").trim();
 
-    if (!validateUserCombination(cleanReceiverRank, cleanReceiverMemberNumber)) {
+    const receiverUser = await resolveMemberByRankAndNumber(
+      cleanReceiverRank,
+      cleanReceiverMemberNumber,
+    );
+    if (!receiverUser) {
       return;
     }
 
@@ -3808,15 +2342,9 @@ function AppContent() {
       const batch = writeBatch(db);
       const now = serverTimestamp();
 
-      // Find receiver user info with flexible matching (case-insensitive & trimmed)
-      const receiverUser = users.find(
-        (u) =>
-          (u.rank || "").trim().toUpperCase() === cleanReceiverRank &&
-          (u.memberNumber || "").trim() === cleanReceiverMemberNumber,
-      );
-      const receiverId = receiverUser?.uid || user?.uid || "unknown";
+      const receiverId = receiverUser.uid || user?.uid || "unknown";
       const receiverName =
-        (receiverUser?.displayName || "").trim() || `${cleanReceiverRank} ${cleanReceiverMemberNumber}`;
+        (receiverUser.displayName || "").trim() || `${cleanReceiverRank} ${cleanReceiverMemberNumber}`;
 
       for (const itemId of selectedExchangeItems) {
         const item = equipment.find((e) => e.id === itemId);
@@ -3891,7 +2419,6 @@ function AppContent() {
         }
       }
 
-      // Send Telegram Notification for exchange
       const cleanOrigRank = (exchangeContext.originalRank || "").trim().toUpperCase();
       const cleanOrigMemberNo = (exchangeContext.originalMemberNumber || "").trim();
       const originalBorrowerUser = users.find(
@@ -3921,31 +2448,19 @@ function AppContent() {
         firstExchangedEquip?.currentBorrowerDutyMatter ||
         "";
 
-      const itemsList = selectedExchangeItems
-        .map((id) => `- ${equipment.find((e) => e.id === id)?.name || t("unknown")}`)
-        .join("\n");
-      const telegramMsg =
-        `<b>📦 ${t("nav_cwb")} - ${t("exchange_process")}</b>\n\n` +
-        `<b>${t("original_borrower")}:</b> ${cleanOrigRank} ${cleanOrigMemberNo}\n` +
-        `<b>${t("new_receiver")}:</b> ${receiverName} - ${cleanReceiverRank} ${cleanReceiverMemberNumber}\n` +
-        `<b>${t("equipment")}:</b>\n${itemsList}\n\n` +
-        `<b>${t("duty_date")}:</b> ${resolvedExchangeDutyDate || "N/A"}\n` +
-        `<b>${t("duty_matter")}:</b> ${resolvedExchangeDutyMatter || "N/A"}`;
-      sendTelegramNotification(telegramMsg);
+      // Send Telegram Notification for exchange via authenticated backend API
+      void sendTelegramEvent("exchange", {
+        originalBorrower: `${cleanOrigRank} ${cleanOrigMemberNo}`.trim(),
+        newReceiver: `${receiverName} - ${cleanReceiverRank} ${cleanReceiverMemberNumber}`.trim(),
+        items: exchangedItemsPayload.map((it) => it.name),
+        dutyDate: resolvedExchangeDutyDate || "N/A",
+        dutyMatter: resolvedExchangeDutyMatter || "N/A",
+      });
 
-      const receiverEmail = pickValidEmail(
-        receiverUser?.email,
-        user?.email,
-        userProfile?.email,
-      );
-      const validOrigExchangeEmail = pickValidEmail(originalBorrowerUser?.email);
-      const extraExchangeCc =
-        validOrigExchangeEmail &&
-        validOrigExchangeEmail.toLowerCase() !== receiverEmail.toLowerCase()
-          ? [validOrigExchangeEmail]
-          : [];
       const previousHolderDisplay = `${
-        originalBorrowerUser?.displayName ? `${originalBorrowerUser.displayName} - ` : ""
+        originalBorrowerUser?.displayName || firstExchangedEquip?.currentBorrowerName
+          ? `${originalBorrowerUser?.displayName || firstExchangedEquip?.currentBorrowerName} - `
+          : ""
       }${cleanOrigRank} ${cleanOrigMemberNo}`.trim();
 
       setExchangeContext({
@@ -3965,12 +2480,14 @@ function AppContent() {
         void sendEquipmentResultEmail(
           {
             actionType: "exchange",
-            recipientEmail: receiverEmail,
-            extraCcEmails: extraExchangeCc,
+            actorUid: receiverId,
             actorName: receiverName,
             actorRank: cleanReceiverRank,
             actorMemberNumber: cleanReceiverMemberNumber,
             previousHolder: previousHolderDisplay,
+            previousHolderUid: firstExchangedEquip?.currentBorrowerId || originalBorrowerUser?.uid || undefined,
+            previousHolderRank: cleanOrigRank,
+            previousHolderMemberNumber: cleanOrigMemberNo,
             items: exchangedItemsPayload,
             dutyDate: resolvedExchangeDutyDate,
             dutyMatter: resolvedExchangeDutyMatter,
@@ -4368,7 +2885,7 @@ function AppContent() {
       .map(
         (record) => `
       <tr style="border-bottom: 1px solid #eee;">
-        <td style="padding: 10px; font-size: 11px;">${formatDateTime(record.timestamp)}</td>
+        <td style="padding: 10px; font-size: 11px;">${escapeHtml(formatDateTime(record.timestamp))}</td>
         <td style="padding: 10px; font-size: 11px;">
           <span style="font-weight: bold; color: ${
             record.transactionType === "issue" ||
@@ -4380,7 +2897,7 @@ function AppContent() {
                   ? "#ef4444"
                   : "#f59e0b"
           }">
-            ${
+            ${escapeHtml(
               record.transactionType === "issue"
                 ? t("issue_label")
                 : record.transactionType === "exchange"
@@ -4391,13 +2908,13 @@ function AppContent() {
                       ? t("reversal_label")
                       : record.transactionType === "restock"
                         ? t("restock_label")
-                        : t("backorder_label")
-            }
+                        : t("backorder_label"),
+            )}
           </span>
         </td>
         <td style="padding: 10px; font-size: 11px;">
-          <div style="font-weight: bold;">${record.userName}</div>
-          <div style="font-size: 9px; color: #666;">${record.userRank} | ${record.userMemberNo}</div>
+          <div style="font-weight: bold;">${escapeHtml(record.userName)}</div>
+          <div style="font-size: 9px; color: #666;">${escapeHtml(record.userRank)} | ${escapeHtml(record.userMemberNo)}</div>
         </td>
         <td style="padding: 10px; font-size: 11px;">
           ${record.items
@@ -4413,12 +2930,12 @@ function AppContent() {
               ${
                 record.transactionType === "exchange"
                   ? item.exchangeType === "return"
-                    ? `<b>[${t("return_tag_short")}]</b> `
-                    : `<b>[${t("issue_tag_short")}]</b> `
+                    ? `<b>[${escapeHtml(t("return_tag_short"))}]</b> `
+                    : `<b>[${escapeHtml(t("issue_tag_short"))}]</b> `
                   : ""
               }
-              ${item.itemName} x${item.quantity} 
-              ${item.size ? `(${item.size})` : ""} 
+              ${escapeHtml(item.itemName)} x${escapeHtml(item.quantity)} 
+              ${item.size ? `(${escapeHtml(item.size)})` : ""} 
             </div>
           `,
             )
@@ -4435,7 +2952,7 @@ function AppContent() {
                   : "color: #3b82f6;"
                 : ""
             }">
-              ${item.secondaryQuantity ? `x${item.secondaryQuantity}` : "-"}
+              ${item.secondaryQuantity ? `x${escapeHtml(item.secondaryQuantity)}` : "-"}
             </div>
           `,
             )
@@ -4452,13 +2969,13 @@ function AppContent() {
                   : "color: #3b82f6;"
                 : ""
             }">
-              ${item.loanedQuantity ? `x${item.loanedQuantity}` : "-"}
+              ${item.loanedQuantity ? `x${escapeHtml(item.loanedQuantity)}` : "-"}
             </div>
           `,
             )
             .join("")}
         </td>
-        <td style="padding: 10px; font-size: 10px; color: #666;">${record.remarks || "-"}</td>
+        <td style="padding: 10px; font-size: 10px; color: #666;">${escapeHtml(record.remarks || "-")}</td>
       </tr>
     `,
       )
@@ -4467,7 +2984,7 @@ function AppContent() {
     printWindow.document.write(`
       <html>
         <head>
-          <title>Uniform History Report - ${format(new Date(), "yyyy-MM-dd")}</title>
+          <title>Uniform History Report - ${escapeHtml(format(new Date(), "yyyy-MM-dd"))}</title>
           <style>
             body { font-family: sans-serif; padding: 40px; color: #141414; }
             .header { text-align: center; border-bottom: 3px solid #141414; padding-bottom: 20px; margin-bottom: 30px; }
@@ -4485,24 +3002,24 @@ function AppContent() {
         <body>
           <div class="no-print" style="position: fixed; top: 20px; right: 20px;">
             <button onclick="window.print()" style="padding: 10px 20px; background: #141414; color: white; border: none; font-weight: bold; cursor: pointer; border-radius: 5px;">
-              ${t("print_or_pdf")}
+              ${escapeHtml(t("print_or_pdf"))}
             </button>
           </div>
           <div class="header">
-            <h1>${t("st_john_title")}</h1>
-            <p>${t("uniform_history_report_title_long")}</p>
-            <div style="font-size: 10px; margin-top: 10px;">${t("report_generated")}${formatDateTime(new Date())}</div>
+            <h1>${escapeHtml(t("st_john_title"))}</h1>
+            <p>${escapeHtml(t("uniform_history_report_title_long"))}</p>
+            <div style="font-size: 10px; margin-top: 10px;">${escapeHtml(t("report_generated"))}${escapeHtml(formatDateTime(new Date()))}</div>
           </div>
           <table>
             <thead>
               <tr>
-                <th>${t("header_date")}</th>
-                <th>${t("header_type")}</th>
-                <th>${t("header_member")}</th>
-                <th>${t("header_items")}</th>
-                <th>${t("header_pending")}</th>
-                <th>${t("header_loaned")}</th>
-                <th>${t("header_remarks")}</th>
+                <th>${escapeHtml(t("header_date"))}</th>
+                <th>${escapeHtml(t("header_type"))}</th>
+                <th>${escapeHtml(t("header_member"))}</th>
+                <th>${escapeHtml(t("header_items"))}</th>
+                <th>${escapeHtml(t("header_pending"))}</th>
+                <th>${escapeHtml(t("header_loaned"))}</th>
+                <th>${escapeHtml(t("header_remarks"))}</th>
               </tr>
             </thead>
             <tbody>
@@ -4632,6 +3149,7 @@ function AppContent() {
     picSig?: string,
     memberSig?: string,
   ) => {
+    const { printSingleRecordVoucher } = await import("./utils/uniformPdfTemplates");
     printSingleRecordVoucher(record, picSig, memberSig, t, (msg) => {
       setQuickActionResult({ type: "error", message: msg });
     });
@@ -4642,7 +3160,10 @@ function AppContent() {
     picSig?: string,
     memberSig?: string,
   ) => {
-    const userRecords = await getUserRelatedUniformRecords(record);
+    const [userRecords, { printMemberHistoryVoucher }] = await Promise.all([
+      getUserRelatedUniformRecords(record),
+      import("./utils/uniformPdfTemplates"),
+    ]);
     printMemberHistoryVoucher(record, userRecords, picSig, memberSig, t, (msg) => {
       setQuickActionResult({ type: "error", message: msg });
     });
@@ -4658,6 +3179,7 @@ function AppContent() {
     blob: Blob;
     fileName: string;
   }> => {
+    const { createSingleRecordPDF } = await import("./utils/uniformPdfTemplates");
     return createSingleRecordPDF(record, picSig, memberSig, t);
   };
 
@@ -4699,11 +3221,14 @@ function AppContent() {
         pdf.save(fileName);
       }
 
-      // 3. Send to Google Apps Script (GAS) if Webhook URL is configured
+      // 3. Send to Google Apps Script (GAS) via authenticated Admin server proxy
+      // Prefers backend-embedded GAS_WEBHOOK_URL; falls back to admin-entered valid URL
       const GAS_WEBHOOK_URL = gasUrl.trim();
       let gasStatusMsg = "";
 
-      if (GAS_WEBHOOK_URL) {
+      if (!backendGasConfigured && GAS_WEBHOOK_URL && !isValidGasWebhookUrl(GAS_WEBHOOK_URL)) {
+        gasStatusMsg = "（GAS 網址格式不合法，僅接受 https://script.google.com/macros/s/.../exec，已略過雲端傳送）";
+      } else if (backendGasConfigured || GAS_WEBHOOK_URL) {
         const targetEmail = recipientEmailInput.trim() || user?.email || userProfile?.email || "";
         const payload = {
           memberName: selectedUniformRecord.userName || "",
@@ -4722,41 +3247,28 @@ function AppContent() {
         };
 
         try {
-          const response = await fetch(GAS_WEBHOOK_URL, {
+          const idToken = await auth.currentUser?.getIdToken();
+          const response = await fetch("/api/uniform/gas-backup", {
             method: "POST",
             headers: {
-              "Content-Type": "text/plain;charset=utf-8",
+              "Content-Type": "application/json",
+              ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
             },
-            body: JSON.stringify(payload),
+            body: JSON.stringify({
+              gasUrl: backendGasConfigured ? "" : GAS_WEBHOOK_URL,
+              payload,
+            }),
           });
 
-          const responseText = await response.text();
-          let result: any = null;
-          try {
-            result = JSON.parse(responseText);
-          } catch {}
-
-          if (result && result.status === "error") {
-            gasStatusMsg = `（GAS 雲端備份回報: ${result.message || "未能成功備份"}）`;
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !result?.success) {
+            gasStatusMsg = `（GAS 雲端備份回報: ${result?.error || "未能成功備份"}）`;
           } else {
             gasStatusMsg = "，並已成功同步至 GAS 雲端系統！";
           }
         } catch (fetchErr: any) {
-          console.warn("Standard fetch to GAS failed (possibly CORS), attempting no-cors fallback:", fetchErr);
-          try {
-            await fetch(GAS_WEBHOOK_URL, {
-              method: "POST",
-              mode: "no-cors",
-              headers: {
-                "Content-Type": "text/plain;charset=utf-8",
-              },
-              body: JSON.stringify(payload),
-            });
-            gasStatusMsg = "，並已向 GAS 雲端系統送出備份請求！";
-          } catch (noCorsErr) {
-            console.error("GAS failed completely:", noCorsErr);
-            gasStatusMsg = "（註：GAS 雲端連線失敗，但本機已成功下載 PDF）";
-          }
+          console.error("GAS backup proxy failed:", fetchErr);
+          gasStatusMsg = "（註：GAS 雲端連線失敗，但本機已成功下載 PDF）";
         }
       } else {
         gasStatusMsg = "（未設定 GAS 網址，已直接為您下載 PDF 檔案）";
@@ -4781,7 +3293,7 @@ function AppContent() {
     }
   };
 
-  const handleExportUniformHistoryExcel = () => {
+  const handleExportUniformHistoryExcel = async () => {
     const filteredRecords = uniformRecords.filter(
       (record) =>
         !uniformHistorySearch ||
@@ -4827,22 +3339,10 @@ function AppContent() {
       })),
     );
 
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Uniform History");
-
-    // Auto-size columns (rough approximation)
-    const maxWidths = data.reduce((acc, row) => {
-      Object.keys(row).forEach((key, i) => {
-        const val = String(row[key as keyof typeof row]);
-        acc[i] = Math.max(acc[i] || 0, val.length, key.length);
-      });
-      return acc;
-    }, [] as number[]);
-    worksheet["!cols"] = maxWidths.map((w) => ({ w: w + 2 })) as any;
-
-    XLSX.writeFile(
-      workbook,
+    const { exportRowsToExcel } = await import("./lib/excelExport");
+    await exportRowsToExcel(
+      data,
+      "Uniform History",
       `${t("export_uniform_filename")}_${format(new Date(), "yyyyMMdd_HHmm")}.xlsx`,
     );
   };
@@ -5221,31 +3721,23 @@ function AppContent() {
         `${t("items_label_tg")} ${recordItems.map((i) => i.itemName + " x" + i.quantity).join(", ")}`,
       );
 
-      const itemsList = recordItems
-        .map((i) => {
-          let line = `- ${i.itemName} x${i.quantity}`;
-          if (i.size && i.size !== "N/A" && i.size.trim() !== "") {
-            line += ` (${t("size")}: ${i.size})`;
-          }
-          if (i.remarks && i.remarks.trim()) {
-            line += `\n  <i>(${t("remark_short")}: ${i.remarks})</i>`;
-          }
-          return line;
-        })
-        .join("\n");
+      const uniformTelegramItems = recordItems.map((i) => {
+        let line = `${i.itemName} x${i.quantity}`;
+        if (i.size && i.size !== "N/A" && i.size.trim() !== "") {
+          line += ` (${t("size")}: ${i.size})`;
+        }
+        if (i.remarks && i.remarks.trim()) {
+          line += ` [${t("remark_short")}: ${i.remarks}]`;
+        }
+        return line;
+      });
 
-      let telegramMsg =
-        `<b>${t("uniform_notification_title")}</b>\n\n` +
-        `<b>${t("type_label_tg")}</b> ${transactionLabel}\n` +
-        `<b>${t("member_label_tg")}</b> ${name} (${rank} ${memberNo})\n` +
-        `<b>${t("items_label_tg")}</b>\n${itemsList}\n\n`;
-
-      if (generalRemarks && generalRemarks.trim()) {
-        telegramMsg += `<b>${t("general_remarks_label_tg")}</b> ${generalRemarks}\n\n`;
-      }
-
-      telegramMsg += `<b>${t("date_label_tg")}</b> ${formatDateTime(new Date())}`;
-      sendTelegramNotification(telegramMsg);
+      void sendTelegramEvent("uniform", {
+        title: `${t("uniform_notification_title")} (${transactionLabel})`,
+        memberInfo: `${name} (${rank} ${memberNo})`,
+        items: uniformTelegramItems,
+        remarks: generalRemarks?.trim() || "",
+      });
 
       setSuccessModalTitle(t("submit_success"));
       setSuccessModalMessage(t("record_written_success"));
@@ -6424,15 +4916,17 @@ function AppContent() {
                         alt="PIC Signature"
                       />
                     ) : (
-                      <SignatureCanvas
-                        ref={picSigPad}
-                        penColor="#141414"
-                        canvasProps={{
-                          width: 350,
-                          height: 150,
-                          className: "sigCanvas w-full cursor-crosshair",
-                        }}
-                      />
+                      <Suspense fallback={<div className="h-[150px] flex items-center justify-center text-xs opacity-60">Loading signature pad...</div>}>
+                        <SignatureCanvas
+                          ref={picSigPad}
+                          penColor="#141414"
+                          canvasProps={{
+                            width: 350,
+                            height: 150,
+                            className: "sigCanvas w-full cursor-crosshair",
+                          }}
+                        />
+                      </Suspense>
                     )}
                     <div className="flex gap-2 mt-4">
                       {!picSignatureData ? (
@@ -6482,15 +4976,17 @@ function AppContent() {
                         alt="Member Signature"
                       />
                     ) : (
-                      <SignatureCanvas
-                        ref={memberSigPad}
-                        penColor="#141414"
-                        canvasProps={{
-                          width: 350,
-                          height: 150,
-                          className: "sigCanvas w-full cursor-crosshair",
-                        }}
-                      />
+                      <Suspense fallback={<div className="h-[150px] flex items-center justify-center text-xs opacity-60">Loading signature pad...</div>}>
+                        <SignatureCanvas
+                          ref={memberSigPad}
+                          penColor="#141414"
+                          canvasProps={{
+                            width: 350,
+                            height: 150,
+                            className: "sigCanvas w-full cursor-crosshair",
+                          }}
+                        />
+                      </Suspense>
                     )}
                     <div className="flex gap-2 mt-4">
                       {!memberSignatureData ? (
@@ -6532,36 +5028,52 @@ function AppContent() {
               <div className="bg-m3-surface-container/60 rounded-[24px] p-6 border border-m3-outline/10 space-y-2 mt-4 text-left">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <label className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
-                    {userProfile?.role !== "admin" && <Lock size={12} className="text-m3-on-surface-variant/60" />}
+                    {(userProfile?.role !== "admin" || backendGasConfigured) && <Lock size={12} className="text-m3-on-surface-variant/60" />}
                     Google Apps Script Webhook 網址 (GAS URL)
                   </label>
                   <span className="text-[10px] font-mono text-m3-primary font-bold bg-m3-primary/10 px-2.5 py-1 rounded-lg">
-                    {userProfile?.role !== "admin" ? "🔒 僅限管理員修改 READ-ONLY" : (gasUrl ? "✓ 已設定 CONFIGURED" : "⚠ 待輸入 REQUIRED")}
+                    {backendGasConfigured
+                      ? "✓ 已由後端安全配置 BACKEND CONFIGURED"
+                      : userProfile?.role !== "admin"
+                        ? "🔒 僅限管理員修改 READ-ONLY"
+                        : gasUrl
+                          ? "✓ 已設定 CONFIGURED"
+                          : "⚠ 待輸入 REQUIRED"}
                   </span>
                 </div>
-                <p className="text-xs text-m3-on-surface-variant leading-relaxed opacity-75">
-                  {userProfile?.role !== "admin" 
-                    ? "系統備份至 Google 試算表與發送電子郵件所需之連結。若需修改此設定，請聯絡系統管理員。"
-                    : "若本欄位為空，系統將無法完成線上備份與簽字傳送。請輸入 Google Apps Script 執行 Webhook 網址（此數值將暫存在瀏覽器緩存，不需重複輸入）："
-                  }
-                </p>
-                <input
-                  type="text"
-                  value={gasUrl}
-                  disabled={userProfile?.role !== "admin"}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setGasUrl(val);
-                    localStorage.setItem("VITE_GAS_URL_TEMP", val);
-                  }}
-                  placeholder={userProfile?.role !== "admin" ? "尚未配置 Webhook (No Webhook Configured)" : "請貼上格式例如：https://script.google.com/macros/s/.../exec 網址"}
-                  className={cn(
-                    "w-full border rounded-xl px-4 py-3 text-xs font-mono transition-all shadow-sm outline-none",
-                    userProfile?.role !== "admin"
-                      ? "bg-m3-surface-container-low border-m3-outline/10 text-m3-on-surface-variant/50 cursor-not-allowed select-none"
-                      : "bg-white border-m3-outline/20 text-[#141414] focus:border-m3-primary focus:ring-1 focus:ring-m3-primary"
-                  )}
-                />
+                {backendGasConfigured ? (
+                  <p className="text-xs text-m3-on-surface-variant leading-relaxed opacity-85">
+                    系統已透過伺服器端環境變數（<code className="font-mono font-bold">GAS_WEBHOOK_URL</code>）安全內建 Webhook，網址不會暴露於前端瀏覽器，簽署完成後將自動經後端安全備份。
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-xs text-m3-on-surface-variant leading-relaxed opacity-75">
+                      {userProfile?.role !== "admin" 
+                        ? "系統備份至 Google 試算表與發送電子郵件所需之連結。若需修改此設定，請聯絡系統管理員。"
+                        : "建議於伺服器環境變數設定 GAS_WEBHOOK_URL（無需每次輸入亦不會外洩網址）；或於此暫時貼上 Google Apps Script Webhook 網址："
+                      }
+                    </p>
+                    <input
+                      type="text"
+                      value={gasUrl}
+                      disabled={userProfile?.role !== "admin"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setGasUrl(val);
+                        if (!val.trim() || isValidGasWebhookUrl(val)) {
+                          localStorage.setItem("VITE_GAS_URL_TEMP", val.trim());
+                        }
+                      }}
+                      placeholder={userProfile?.role !== "admin" ? "尚未配置 Webhook (No Webhook Configured)" : "請貼上格式例如：https://script.google.com/macros/s/.../exec 網址"}
+                      className={cn(
+                        "w-full border rounded-xl px-4 py-3 text-xs font-mono transition-all shadow-sm outline-none",
+                        userProfile?.role !== "admin"
+                          ? "bg-m3-surface-container-low border-m3-outline/10 text-m3-on-surface-variant/50 cursor-not-allowed select-none"
+                          : "bg-white border-m3-outline/20 text-[#141414] focus:border-m3-primary focus:ring-1 focus:ring-m3-primary"
+                      )}
+                    />
+                  </>
+                )}
 
                 <div className="pt-2">
                   <label className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider mb-1">
@@ -8923,42 +7435,46 @@ function AppContent() {
         )}
 
         {activeTab === "feedback" && (
-          <FeedbackForm user={user} userProfile={userProfile} t={t} />
+          <Suspense fallback={<LoadingFallback />}>
+            <FeedbackForm user={user} userProfile={userProfile} t={t} />
+          </Suspense>
         )}
 
         {activeTab === "admin" && userProfile?.role === "admin" && (
-          <AdminPanel 
-            user={user}
-            userProfile={userProfile}
-            users={users}
-            equipment={equipment}
-            activeMenuId={activeMenuId}
-            isImporting={isImporting}
-            isLocked={isLocked}
-            t={t}
-            setActiveTab={setActiveTab}
-            logout={logout}
-            setActiveMenuId={setActiveMenuId}
-            setShowAddUserModal={setShowAddUserModal}
-            setSelectedBulkUserIds={setSelectedBulkUserIds}
-            setShowBulkPasswordModal={setShowBulkPasswordModal}
-            setEditingUser={setEditingUser}
-            setShowEditUserModal={setShowEditUserModal}
-            handleAmendUserPassword={handleAmendUserPassword}
-            handleToggleUserStatus={handleToggleUserStatus}
-            toggleUserRole={toggleUserRole}
-            handleMigrateEquipmentIDs={handleMigrateEquipmentIDs}
-            handleBatchQrCodes={handleBatchQrCodes}
-            setQrData={setQrData}
-            setShowQrModal={setShowQrModal}
-            setEditingEquipment={setEditingEquipment}
-            setShowEditModal={setShowEditModal}
-            setShowAddModal={setShowAddModal}
-            deleteEquipment={deleteEquipment}
-            setIsImporting={setIsImporting}
-            formatDateTime={formatDateTime}
-            handleImportCSV={handleImportCSV}
-          />
+          <Suspense fallback={<LoadingFallback />}>
+            <AdminPanel 
+              user={user}
+              userProfile={userProfile}
+              users={users}
+              equipment={equipment}
+              activeMenuId={activeMenuId}
+              isImporting={isImporting}
+              isLocked={isLocked}
+              t={t}
+              setActiveTab={setActiveTab}
+              logout={logout}
+              setActiveMenuId={setActiveMenuId}
+              setShowAddUserModal={setShowAddUserModal}
+              setSelectedBulkUserIds={setSelectedBulkUserIds}
+              setShowBulkPasswordModal={setShowBulkPasswordModal}
+              setEditingUser={setEditingUser}
+              setShowEditUserModal={setShowEditUserModal}
+              handleAmendUserPassword={handleAmendUserPassword}
+              handleToggleUserStatus={handleToggleUserStatus}
+              toggleUserRole={toggleUserRole}
+              handleMigrateEquipmentIDs={handleMigrateEquipmentIDs}
+              handleBatchQrCodes={handleBatchQrCodes}
+              setQrData={setQrData}
+              setShowQrModal={setShowQrModal}
+              setEditingEquipment={setEditingEquipment}
+              setShowEditModal={setShowEditModal}
+              setShowAddModal={setShowAddModal}
+              deleteEquipment={deleteEquipment}
+              setIsImporting={setIsImporting}
+              formatDateTime={formatDateTime}
+              handleImportCSV={handleImportCSV}
+            />
+          </Suspense>
         )}
 
         {activeTab === "history" && userProfile?.role === "admin" && (
@@ -10048,21 +8564,23 @@ function AppContent() {
         )}
 
         {activeTab === "uniform-history" && userProfile?.role === "admin" && (
-          <UniformHistory 
-            uniformRecords={uniformRecords}
-            uniformHistorySearch={uniformHistorySearch}
-            setUniformHistorySearch={setUniformHistorySearch}
-            quickActionResult={quickActionResult}
-            formatDateTime={formatDateTime}
-            setSelectedUniformRecord={setSelectedUniformRecord}
-            setPicSignatureData={setPicSignatureData}
-            setMemberSignatureData={setMemberSignatureData}
-            setShowSignatureModal={setShowSignatureModal}
-            handleReverseUniformRecord={handleReverseUniformRecord}
-            handleExportSingleRecordPDF={handleExportSingleRecordPDF}
-            handleExportMemberHistoryPDF={handleExportMemberHistoryPDF}
-            t={t}
-          />
+          <Suspense fallback={<LoadingFallback />}>
+            <UniformHistory 
+              uniformRecords={uniformRecords}
+              uniformHistorySearch={uniformHistorySearch}
+              setUniformHistorySearch={setUniformHistorySearch}
+              quickActionResult={quickActionResult}
+              formatDateTime={formatDateTime}
+              setSelectedUniformRecord={setSelectedUniformRecord}
+              setPicSignatureData={setPicSignatureData}
+              setMemberSignatureData={setMemberSignatureData}
+              setShowSignatureModal={setShowSignatureModal}
+              handleReverseUniformRecord={handleReverseUniformRecord}
+              handleExportSingleRecordPDF={handleExportSingleRecordPDF}
+              handleExportMemberHistoryPDF={handleExportMemberHistoryPDF}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {/* Audit Log Tab */}

@@ -1,66 +1,49 @@
+import { auth } from "../firebase";
+
+export type TelegramEventType =
+  | "borrow"
+  | "return"
+  | "extend"
+  | "exchange"
+  | "uniform"
+  | "daily_summary";
+
 /**
- * Telegram Notification Utility for Client-side Direct Sending
+ * Dispatches structured Telegram notifications through the authenticated backend API.
+ * Never exposes TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID in client-side bundles.
  */
-
-export async function sendTelegramNotification(message: string): Promise<boolean> {
-  const rawBotToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "";
-  const rawChatId = import.meta.env.VITE_TELEGRAM_CHAT_ID || "";
-
-  // Advanced Robust Client-Side Sanitization
-  let cleanBotToken = rawBotToken.trim();
-  if ((cleanBotToken.startsWith('"') && cleanBotToken.endsWith('"')) || (cleanBotToken.startsWith("'") && cleanBotToken.endsWith("'"))) {
-    cleanBotToken = cleanBotToken.slice(1, -1).trim();
-  }
-  if (cleanBotToken.includes("api.telegram.org/bot")) {
-    const parts = cleanBotToken.split("api.telegram.org/bot");
-    if (parts.length > 1) {
-      cleanBotToken = parts[1].split("/")[0].trim();
-    }
-  } else if (cleanBotToken.includes("/bot")) {
-    const parts = cleanBotToken.split("/bot");
-    if (parts.length > 1) {
-      cleanBotToken = parts[1].split("/")[0].trim();
-    }
-  }
-  if (cleanBotToken.toLowerCase().startsWith("bot")) {
-    cleanBotToken = cleanBotToken.slice(3).trim();
-  }
-
-  let cleanChatId = rawChatId.trim();
-  if ((cleanChatId.startsWith('"') && cleanChatId.endsWith('"')) || (cleanChatId.startsWith("'") && cleanChatId.endsWith("'"))) {
-    cleanChatId = cleanChatId.slice(1, -1).trim();
-  }
-
-  console.log("Direct Client-side Telegram Dispatch:", {
-    hasToken: !!cleanBotToken,
-    chatId: cleanChatId,
-  });
-
-  if (!cleanBotToken || !cleanChatId) {
-    console.warn("Telegram configuration missing. Notification not sent.");
-    return false;
-  }
-
+export async function sendTelegramEvent(
+  eventType: TelegramEventType,
+  payload: Record<string, unknown> = {},
+): Promise<{ success: boolean; sent: boolean; count?: number }> {
   try {
-    const response = await fetch(`https://api.telegram.org/bot${cleanBotToken}/sendMessage`, {
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) {
+      return { success: false, sent: false };
+    }
+
+    const response = await fetch("/api/notifications/telegram", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: cleanChatId,
-        text: message,
-        parse_mode: "HTML",
-      }),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ eventType, payload }),
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      console.error(`Telegram API error: ${response.status} ${errText}`);
-      throw new Error(`Telegram API error: ${response.status} ${errText}`);
+      console.warn(`Telegram notification API returned ${response.status}`);
+      return { success: false, sent: false };
     }
 
-    return true;
+    const data = await response.json().catch(() => ({}));
+    return {
+      success: Boolean(data.success),
+      sent: Boolean(data.sent),
+      count: typeof data.count === "number" ? data.count : undefined,
+    };
   } catch (error) {
-    console.error("Failed to send Telegram notification:", error);
-    throw error;
+    console.error("Failed to dispatch server-side Telegram notification:", error);
+    return { success: false, sent: false };
   }
 }

@@ -3,10 +3,11 @@ import {
   History, Search, FileSpreadsheet, FileDown, CheckCircle2, AlertCircle, 
   Plus, ArrowRightLeft, RotateCcw, Clock, Printer, FileText 
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import { format } from "date-fns";
 import { UniformRecord } from "../types";
 import { cn } from "../lib/utils";
+import { escapeHtml } from "../lib/sanitize";
+import { exportRowsToExcel } from "../lib/excelExport";
 
 interface UniformHistoryProps {
   uniformRecords: UniformRecord[];
@@ -40,7 +41,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
   t,
 }) => {
 
-  const handleExportUniformHistoryExcel = () => {
+  const handleExportUniformHistoryExcel = async () => {
     const filteredRecords = uniformRecords.filter(
       (record) =>
         !uniformHistorySearch ||
@@ -78,12 +79,9 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
       })),
     );
 
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Uniform History");
-
-    XLSX.writeFile(
-      workbook,
+    await exportRowsToExcel(
+      data,
+      "Uniform History",
       `${t("export_uniform_filename")}_${format(new Date(), "yyyyMMdd")}.xlsx`,
     );
   };
@@ -107,7 +105,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
       .map(
         (record) => `
       <tr style="border-bottom: 1px solid #eee;">
-        <td style="padding: 10px; font-size: 11px;">${formatDateTime(record.timestamp)}</td>
+        <td style="padding: 10px; font-size: 11px;">${escapeHtml(formatDateTime(record.timestamp))}</td>
         <td style="padding: 10px; font-size: 11px;">
           <span style="font-weight: bold; color: ${
             record.transactionType === "issue" ||
@@ -119,7 +117,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                   ? "#ef4444"
                   : "#f59e0b"
           }">
-            ${
+            ${escapeHtml(
               record.transactionType === "issue"
                 ? t("issue_label")
                 : record.transactionType === "exchange"
@@ -130,13 +128,13 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                       ? t("reversal_label")
                       : record.transactionType === "restock"
                         ? t("restock_label")
-                        : t("backorder_label")
-            }
+                        : t("backorder_label"),
+            )}
           </span>
         </td>
         <td style="padding: 10px; font-size: 11px;">
-          <div style="font-weight: bold;">${record.userName}</div>
-          <div style="font-size: 9px; color: #666;">${record.userRank} | ${record.userMemberNo}</div>
+          <div style="font-weight: bold;">${escapeHtml(record.userName)}</div>
+          <div style="font-size: 9px; color: #666;">${escapeHtml(record.userRank)} | ${escapeHtml(record.userMemberNo)}</div>
         </td>
         <td style="padding: 10px; font-size: 11px;">
           ${record.items
@@ -149,14 +147,14 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                   ? "color: #3b82f6;"
                   : ""
             }">
-              ${item.itemName} x${item.quantity} ${item.size ? `(${item.size})` : ""}
-              ${item.exchangeType ? `[${item.exchangeType === "return" ? t("return_action") : t("issue_action")}]` : ""}
+              ${escapeHtml(item.itemName)} x${escapeHtml(item.quantity)} ${item.size ? `(${escapeHtml(item.size)})` : ""}
+              ${item.exchangeType ? `[${escapeHtml(item.exchangeType === "return" ? t("return_action") : t("issue_action"))}]` : ""}
             </div>
           `,
             )
             .join("")}
         </td>
-        <td style="padding: 10px; font-size: 10px; color: #666;">${record.remarks || "-"}</td>
+        <td style="padding: 10px; font-size: 10px; color: #666;">${escapeHtml(record.remarks || "-")}</td>
       </tr>
     `,
       )
@@ -165,7 +163,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
     printWindow.document.write(`
       <html>
         <head>
-          <title>${t("history_report_title")}</title>
+          <title>${escapeHtml(t("history_report_title"))}</title>
           <style>
             body { font-family: sans-serif; padding: 40px; color: #333; }
             table { width: 100%; border-collapse: collapse; margin-top: 20px; }
@@ -181,22 +179,22 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
         <body>
           <div class="no-print" style="position: fixed; top: 20px; right: 20px; z-index: 999;">
             <button onclick="window.print()" style="padding: 10px 24px; background: #141414; color: white; border: none; font-weight: bold; cursor: pointer; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
-              ${t("print_or_pdf")}
+              ${escapeHtml(t("print_or_pdf"))}
             </button>
           </div>
           <div class="header">
-            <h1 style="margin: 0; font-size: 24px;">${t("st_john_title")}</h1>
-            <h2 style="margin: 5px 0 0 0; font-size: 18px; color: #666;">${t("uniform_report_title")}</h2>
-            <div class="date">${t("report_generated")} ${format(new Date(), "yyyy-MM-dd HH:mm:ss")}</div>
+            <h1 style="margin: 0; font-size: 24px;">${escapeHtml(t("st_john_title"))}</h1>
+            <h2 style="margin: 5px 0 0 0; font-size: 18px; color: #666;">${escapeHtml(t("uniform_report_title"))}</h2>
+            <div class="date">${escapeHtml(t("report_generated"))} ${escapeHtml(format(new Date(), "yyyy-MM-dd HH:mm:ss"))}</div>
           </div>
           <table>
             <thead>
               <tr>
-                <th>${t("time_label")}</th>
-                <th>${t("category")}</th>
-                <th>${t("member_info_label")}</th>
-                <th>${t("nav_inventory")}</th>
-                <th>${t("remarks_label")}</th>
+                <th>${escapeHtml(t("time_label"))}</th>
+                <th>${escapeHtml(t("category"))}</th>
+                <th>${escapeHtml(t("member_info_label"))}</th>
+                <th>${escapeHtml(t("nav_inventory"))}</th>
+                <th>${escapeHtml(t("remarks_label"))}</th>
               </tr>
             </thead>
             <tbody>

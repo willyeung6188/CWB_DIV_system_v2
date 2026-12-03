@@ -1,3 +1,0 @@
-350:    extension_process: "延期流程",
-3251:        `<b>📦 ${t("nav_cwb")} - ${t("extension_process")}</b>\n\n` +
-3266:        message: t("extension_success_msg", { name: record.equipmentName }),

@@ -3,13 +3,13 @@ import {
   Shield, ArrowLeftRight, RefreshCw, LogOut, User as UserIcon, Plus, FileSpreadsheet, 
   Key, MoreVertical, Edit, Check, UserX, Trash2, QrCode, FileDown, Upload, Package 
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import Papa from "papaparse";
 import { format } from "date-fns";
 import { collection, doc, writeBatch, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
-import { db, adminCreateUser } from "../firebase";
+import { db, auth, adminCreateUser, resetPassword } from "../firebase";
 import { UserProfile, Equipment } from "../types";
 import { cn } from "../lib/utils";
+import { sanitizeSpreadsheetCell, generateStrongRandomPassword } from "../lib/sanitize";
 import { StatusBadge } from "./StatusBadge";
 
 interface AdminPanelProps {
@@ -190,13 +190,13 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleExportCSV = () => {
     const exportData = equipment.map((item) => ({
-      [t("csv_header_name")]: item.name,
-      [t("csv_header_category")]: item.category,
-      [t("csv_header_uid")]: item.equipmentCode,
-      [t("csv_header_purchase_date")]: item.purchaseDate || "",
-      [t("csv_header_status")]: item.status === "available" ? t("available_status") : t("borrowed_status"),
-      [t("csv_header_borrower")]: item.currentBorrowerName || "",
-      [t("csv_header_last_updated")]: formatDateTime(item.lastUpdated),
+      [t("csv_header_name")]: sanitizeSpreadsheetCell(item.name),
+      [t("csv_header_category")]: sanitizeSpreadsheetCell(item.category),
+      [t("csv_header_uid")]: sanitizeSpreadsheetCell(item.equipmentCode),
+      [t("csv_header_purchase_date")]: sanitizeSpreadsheetCell(item.purchaseDate || ""),
+      [t("csv_header_status")]: sanitizeSpreadsheetCell(item.status === "available" ? t("available_status") : t("borrowed_status")),
+      [t("csv_header_borrower")]: sanitizeSpreadsheetCell(item.currentBorrowerName || ""),
+      [t("csv_header_last_updated")]: sanitizeSpreadsheetCell(formatDateTime(item.lastUpdated)),
     }));
 
     const csv = Papa.unparse(exportData);
@@ -214,6 +214,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleExportUsersCSV = () => {
@@ -221,12 +222,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
     const exportData = users.map((u) => {
       return {
-        [t("csv_header_name")]: u.displayName,
-        [t("csv_header_member_no")]: u.memberNumber || "",
-        [t("csv_header_rank")]: u.rank || "",
-        [t("csv_header_email")]: u.email,
-        [t("csv_header_role")]: u.role,
-        [t("csv_header_status")]: u.disabled ? t("status_disabled") : t("status_normal"),
+        [t("csv_header_name")]: sanitizeSpreadsheetCell(u.displayName),
+        [t("csv_header_member_no")]: sanitizeSpreadsheetCell(u.memberNumber || ""),
+        [t("csv_header_rank")]: sanitizeSpreadsheetCell(u.rank || ""),
+        [t("csv_header_email")]: sanitizeSpreadsheetCell(u.email),
+        [t("csv_header_role")]: sanitizeSpreadsheetCell(u.role),
+        [t("csv_header_status")]: sanitizeSpreadsheetCell(u.disabled ? t("status_disabled") : t("status_normal")),
       };
     });
 
@@ -245,6 +246,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const downloadUserTemplate = () => {
@@ -291,19 +293,51 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             if (!displayName || !email) continue;
 
             try {
-              const defaultPassword = "ChangeMe123!"; 
-              const newUser = await adminCreateUser(email, defaultPassword, displayName);
-              
-              await setDoc(doc(db, "users", newUser.uid), {
-                uid: newUser.uid,
-                displayName,
-                email,
-                role: role === "admin" ? "admin" : "user",
-                rank: rank.toUpperCase(),
-                memberNumber,
-                createdAt: serverTimestamp(),
-                disabled: false,
-              });
+              const idToken = await auth.currentUser?.getIdToken();
+              let createdViaServer = false;
+
+              if (idToken) {
+                const resp = await fetch("/api/admin/users/create", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${idToken}`,
+                  },
+                  body: JSON.stringify({
+                    email,
+                    displayName,
+                    role: role === "admin" ? "admin" : "user",
+                    rank: rank.toUpperCase(),
+                    memberNumber,
+                  }),
+                });
+                if (resp.ok) {
+                  createdViaServer = true;
+                }
+              }
+
+              if (!createdViaServer) {
+                // Fallback: use cryptographically strong random password (never a hardcoded default)
+                const randomPassword = generateStrongRandomPassword(24);
+                const newUser = await adminCreateUser(email, randomPassword, displayName);
+                await setDoc(doc(db, "users", newUser.uid), {
+                  uid: newUser.uid,
+                  displayName,
+                  email,
+                  role: role === "admin" ? "admin" : "user",
+                  rank: rank.toUpperCase(),
+                  memberNumber,
+                  createdAt: serverTimestamp(),
+                  disabled: false,
+                });
+              }
+
+              // Prompt newly created user to set their own password securely via email link
+              try {
+                await resetPassword(email);
+              } catch (resetErr) {
+                console.warn(`Password setup email skipped for ${email}:`, resetErr);
+              }
               successCount++;
             } catch (err) {
               console.error(`Error creating user ${email}:`, err);

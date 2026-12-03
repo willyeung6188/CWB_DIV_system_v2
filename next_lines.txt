@@ -1,5 +1,0 @@
-                                 min="0"
-                                 value={state.pending}
---
-                                 min="0"
-                                 value={state.loaned}

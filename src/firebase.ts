@@ -1,8 +1,8 @@
 import { initializeApp } from 'firebase/app';
-import { 
-  getAuth, 
-  GoogleAuthProvider, 
-  signInWithPopup, 
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
   signOut,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -17,7 +17,7 @@ import {
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 
-// Import the Firebase configuration
+// Import the Firebase public client configuration
 import firebaseConfig from '../firebase-applet-config.json';
 
 // Initialize Firebase SDK
@@ -26,17 +26,14 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth();
 export const googleProvider = new GoogleAuthProvider();
 
-// Initialize App Check
-// Note: In a real production app, you would use a real reCAPTCHA v3 site key.
-// For this environment, we initialize it to satisfy the requirement.
-/* Commenting out App Check as placeholder key might cause auth issues
-if (typeof window !== 'undefined') {
+// Initialize Firebase App Check when VITE_RECAPTCHA_SITE_KEY is configured
+const recaptchaSiteKey = (import.meta.env.VITE_RECAPTCHA_SITE_KEY || '').trim();
+if (typeof window !== 'undefined' && recaptchaSiteKey) {
   initializeAppCheck(app, {
-    provider: new ReCaptchaV3Provider('6Ld_6qsqAAAAAKG_X_X_X_X_X_X_X_X_X_X_X_X'), // Placeholder key
-    isTokenAutoRefreshEnabled: true
+    provider: new ReCaptchaV3Provider(recaptchaSiteKey),
+    isTokenAutoRefreshEnabled: true,
   });
 }
-*/
 
 // Validate Connection to Firestore
 async function testConnection() {
@@ -55,10 +52,7 @@ export const loginWithEmail = (email: string, pass: string) => signInWithEmailAn
 export const registerWithEmail = (email: string, pass: string) => createUserWithEmailAndPassword(auth, email, pass);
 export const resetPassword = (email: string) => {
   const actionCodeSettings = {
-    // URL to redirect back to. The domain (www.example.com) must be 
-    // whitelisted in the Firebase Console.
     url: window.location.origin,
-    // This must be true.
     handleCodeInApp: true,
   };
   return sendPasswordResetEmail(auth, email, actionCodeSettings);
@@ -86,9 +80,9 @@ export const changePassword = (newPassword: string) => {
   return updatePassword(user, newPassword);
 };
 
-// Function to create a user without signing out the current admin
+// Fallback function to create a user without signing out the current admin
 export const adminCreateUser = async (email: string, pass: string, displayName: string) => {
-  const secondaryApp = initializeApp(firebaseConfig, 'Secondary');
+  const secondaryApp = initializeApp(firebaseConfig, `Secondary_${Date.now()}`);
   const secondaryAuth = getAuth(secondaryApp);
   try {
     const userCredential = await createUserWithEmailAndPassword(secondaryAuth, email, pass);
@@ -96,7 +90,6 @@ export const adminCreateUser = async (email: string, pass: string, displayName: 
     await signOut(secondaryAuth);
     return userCredential.user;
   } finally {
-    // Clean up secondary app
     const { deleteApp } = await import('firebase/app');
     await deleteApp(secondaryApp);
   }

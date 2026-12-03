@@ -1,7 +1,7 @@
 import { format } from "date-fns";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
+import type { jsPDF as JsPDFType } from "jspdf";
 import { UniformRecord, UniformRecordItem } from "../types";
+import { escapeHtml, sanitizeSignatureDataUrl } from "../lib/sanitize";
 
 export const getUniformRecordItems = (rec: any): UniformRecordItem[] => {
   if (!rec) return [];
@@ -122,32 +122,32 @@ export const generateSingleRecordVoucherHTML = (
 
     selectedItemsHtml = `
       <div class="section">
-        <div class="section-title" style="color: #ef4444;">${translate("returned_items_title")} (${returned.length})</div>
+        <div class="section-title" style="color: #ef4444;">${escapeHtml(translate("returned_items_title"))} (${returned.length})</div>
         <table>
           <thead>
             <tr>
-              <th style="width: 35%;">${translate("header_items")}</th>
-              <th style="width: 12%;">${translate("quantity")}</th>
-              <th style="width: 13%;">${translate("header_pending")}</th>
-              <th style="width: 13%;">${translate("header_loaned")}</th>
-              <th style="width: 12%;">${translate("size")}</th>
-              <th style="width: 15%;">${translate("header_remarks")}</th>
+              <th style="width: 35%;">${escapeHtml(translate("header_items"))}</th>
+              <th style="width: 12%;">${escapeHtml(translate("quantity"))}</th>
+              <th style="width: 13%;">${escapeHtml(translate("header_pending"))}</th>
+              <th style="width: 13%;">${escapeHtml(translate("header_loaned"))}</th>
+              <th style="width: 12%;">${escapeHtml(translate("size"))}</th>
+              <th style="width: 15%;">${escapeHtml(translate("header_remarks"))}</th>
             </tr>
           </thead>
           <tbody>
             ${
               returned.length === 0
-                ? `<tr><td colspan="6" style="text-align: center; color: #999; padding: 12px;">- ${translate("no_items")} -</td></tr>`
+                ? `<tr><td colspan="6" style="text-align: center; color: #999; padding: 12px;">- ${escapeHtml(translate("no_items"))} -</td></tr>`
                 : returned
                     .map(
                       (item) => `
                   <tr>
-                    <td style="font-weight: bold;">${item.itemName || (item as any).name || "Unknown"}</td>
+                    <td style="font-weight: bold;">${escapeHtml(item.itemName || (item as any).name || "Unknown")}</td>
                     <td style="font-weight: bold; color: #ef4444;">x${Math.abs(item.quantity || 0)}</td>
                     <td style="color: #f59e0b; font-weight: bold;">${item.secondaryQuantity ? `x${Math.abs(item.secondaryQuantity)}` : "-"}</td>
                     <td style="color: #6366f1; font-weight: bold;">${item.loanedQuantity ? `x${Math.abs(item.loanedQuantity)}` : "-"}</td>
-                    <td>${item.size || "-"}</td>
-                    <td>${item.remarks || "-"}</td>
+                    <td>${escapeHtml(item.size || "-")}</td>
+                    <td>${escapeHtml(item.remarks || "-")}</td>
                   </tr>
                 `,
                     )
@@ -157,32 +157,32 @@ export const generateSingleRecordVoucherHTML = (
         </table>
       </div>
       <div class="section" style="margin-top: 15px;">
-        <div class="section-title" style="color: #3b82f6;">${translate("reissued_items_title")} (${reissued.length})</div>
+        <div class="section-title" style="color: #3b82f6;">${escapeHtml(translate("reissued_items_title"))} (${reissued.length})</div>
         <table>
           <thead>
             <tr>
-              <th style="width: 35%;">${translate("header_items")}</th>
-              <th style="width: 12%;">${translate("quantity")}</th>
-              <th style="width: 13%;">${translate("header_pending")}</th>
-              <th style="width: 13%;">${translate("header_loaned")}</th>
-              <th style="width: 12%;">${translate("size")}</th>
-              <th style="width: 15%;">${translate("header_remarks")}</th>
+              <th style="width: 35%;">${escapeHtml(translate("header_items"))}</th>
+              <th style="width: 12%;">${escapeHtml(translate("quantity"))}</th>
+              <th style="width: 13%;">${escapeHtml(translate("header_pending"))}</th>
+              <th style="width: 13%;">${escapeHtml(translate("header_loaned"))}</th>
+              <th style="width: 12%;">${escapeHtml(translate("size"))}</th>
+              <th style="width: 15%;">${escapeHtml(translate("header_remarks"))}</th>
             </tr>
           </thead>
           <tbody>
             ${
               reissued.length === 0
-                ? `<tr><td colspan="6" style="text-align: center; color: #999; padding: 12px;">- ${translate("no_items")} -</td></tr>`
+                ? `<tr><td colspan="6" style="text-align: center; color: #999; padding: 12px;">- ${escapeHtml(translate("no_items"))} -</td></tr>`
                 : reissued
                     .map(
                       (item) => `
                   <tr>
-                    <td style="font-weight: bold;">${item.itemName || (item as any).name || "Unknown"}</td>
+                    <td style="font-weight: bold;">${escapeHtml(item.itemName || (item as any).name || "Unknown")}</td>
                     <td style="font-weight: bold; color: #3b82f6;">x${Math.abs(item.quantity || 0)}</td>
                     <td style="color: #f59e0b; font-weight: bold;">${item.secondaryQuantity ? `x${Math.abs(item.secondaryQuantity)}` : "-"}</td>
                     <td style="color: #6366f1; font-weight: bold;">${item.loanedQuantity ? `x${Math.abs(item.loanedQuantity)}` : "-"}</td>
-                    <td>${item.size || "-"}</td>
-                    <td>${item.remarks || "-"}</td>
+                    <td>${escapeHtml(item.size || "-")}</td>
+                    <td>${escapeHtml(item.remarks || "-")}</td>
                   </tr>
                 `,
                     )
@@ -195,16 +195,16 @@ export const generateSingleRecordVoucherHTML = (
         otherItems.length > 0
           ? `
         <div class="section" style="margin-top: 15px;">
-          <div class="section-title">${translate("other_exchanged_items_title")} (${otherItems.length})</div>
+          <div class="section-title">${escapeHtml(translate("other_exchanged_items_title"))} (${otherItems.length})</div>
           <table>
             <thead>
               <tr>
-                <th style="width: 35%;">${translate("header_items")}</th>
-                <th style="width: 12%;">${translate("quantity")}</th>
-                <th style="width: 13%;">${translate("header_pending")}</th>
-                <th style="width: 13%;">${translate("header_loaned")}</th>
-                <th style="width: 12%;">${translate("size")}</th>
-                <th style="width: 15%;">${translate("header_remarks")}</th>
+                <th style="width: 35%;">${escapeHtml(translate("header_items"))}</th>
+                <th style="width: 12%;">${escapeHtml(translate("quantity"))}</th>
+                <th style="width: 13%;">${escapeHtml(translate("header_pending"))}</th>
+                <th style="width: 13%;">${escapeHtml(translate("header_loaned"))}</th>
+                <th style="width: 12%;">${escapeHtml(translate("size"))}</th>
+                <th style="width: 15%;">${escapeHtml(translate("header_remarks"))}</th>
               </tr>
             </thead>
             <tbody>
@@ -212,12 +212,12 @@ export const generateSingleRecordVoucherHTML = (
                 .map(
                   (item) => `
                 <tr>
-                  <td style="font-weight: bold;">${item.itemName || (item as any).name || "Unknown"}</td>
+                  <td style="font-weight: bold;">${escapeHtml(item.itemName || (item as any).name || "Unknown")}</td>
                   <td>x${Math.abs(item.quantity || 0)}</td>
                   <td style="color: #f59e0b; font-weight: bold;">${item.secondaryQuantity ? `x${Math.abs(item.secondaryQuantity)}` : "-"}</td>
                   <td style="color: #6366f1; font-weight: bold;">${item.loanedQuantity ? `x${Math.abs(item.loanedQuantity)}` : "-"}</td>
-                  <td>${item.size || "-"}</td>
-                  <td>${item.remarks || "-"}</td>
+                  <td>${escapeHtml(item.size || "-")}</td>
+                  <td>${escapeHtml(item.remarks || "-")}</td>
                 </tr>
               `,
                 )
@@ -232,32 +232,32 @@ export const generateSingleRecordVoucherHTML = (
   } else {
     selectedItemsHtml = `
       <div class="section">
-        <div class="section-title">${translate("selected_transaction_title")}</div>
+        <div class="section-title">${escapeHtml(translate("selected_transaction_title"))}</div>
         <table>
           <thead>
             <tr>
-              <th style="width: 35%;">${translate("header_items")}</th>
-              <th style="width: 12%;">${translate("quantity")}</th>
-              <th style="width: 13%;">${translate("header_pending")}</th>
-              <th style="width: 13%;">${translate("header_loaned")}</th>
-              <th style="width: 12%;">${translate("size")}</th>
-              <th style="width: 15%;">${translate("header_remarks")}</th>
+              <th style="width: 35%;">${escapeHtml(translate("header_items"))}</th>
+              <th style="width: 12%;">${escapeHtml(translate("quantity"))}</th>
+              <th style="width: 13%;">${escapeHtml(translate("header_pending"))}</th>
+              <th style="width: 13%;">${escapeHtml(translate("header_loaned"))}</th>
+              <th style="width: 12%;">${escapeHtml(translate("size"))}</th>
+              <th style="width: 15%;">${escapeHtml(translate("header_remarks"))}</th>
             </tr>
           </thead>
           <tbody>
             ${
               rawItems.length === 0
-                ? `<tr><td colspan="6" style="text-align: center; color: #999; padding: 12px;">- ${translate("no_items")} -</td></tr>`
+                ? `<tr><td colspan="6" style="text-align: center; color: #999; padding: 12px;">- ${escapeHtml(translate("no_items"))} -</td></tr>`
                 : rawItems
                     .map(
                       (item) => `
                   <tr>
-                    <td style="font-weight: bold;">${item.itemName || (item as any).name || "Unknown"}</td>
+                    <td style="font-weight: bold;">${escapeHtml(item.itemName || (item as any).name || "Unknown")}</td>
                     <td>x${Math.abs(item.quantity || 0)}</td>
                     <td style="color: #f59e0b; font-weight: bold;">${item.secondaryQuantity ? `x${Math.abs(item.secondaryQuantity)}` : "-"}</td>
                     <td style="color: #6366f1; font-weight: bold;">${item.loanedQuantity ? `x${Math.abs(item.loanedQuantity)}` : "-"}</td>
-                    <td>${item.size || "-"}</td>
-                    <td>${item.remarks || "-"}</td>
+                    <td>${escapeHtml(item.size || "-")}</td>
+                    <td>${escapeHtml(item.remarks || "-")}</td>
                   </tr>
                 `,
                     )
@@ -271,60 +271,62 @@ export const generateSingleRecordVoucherHTML = (
 
   const typeColor = getTransactionTypeColor(record.transactionType);
   const typeText = getTransactionTypeText(record.transactionType, translate);
+  const safePicSig = sanitizeSignatureDataUrl(picSig);
+  const safeMemberSig = sanitizeSignatureDataUrl(memberSig);
 
   return `
     <div class="header">
-      <h1>${translate("st_john_title")}</h1>
-      <p>${translate("single_record_voucher_title")}</p>
+      <h1>${escapeHtml(translate("st_john_title"))}</h1>
+      <p>${escapeHtml(translate("single_record_voucher_title"))}</p>
     </div>
     
     <div class="grid">
        <div class="section" style="margin-top: 0;">
-          <div class="section-title">${translate("officer_member_info")}</div>
+          <div class="section-title">${escapeHtml(translate("officer_member_info"))}</div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
             <div>
-              <div class="field-label">${translate("name_label")}</div>
-              <div class="field-value">${record.userName}</div>
+              <div class="field-label">${escapeHtml(translate("name_label"))}</div>
+              <div class="field-value">${escapeHtml(record.userName)}</div>
             </div>
             <div>
-              <div class="field-label">${translate("member_no_label")}</div>
-              <div class="field-value">${record.userMemberNo || "-"}</div>
+              <div class="field-label">${escapeHtml(translate("member_no_label"))}</div>
+              <div class="field-value">${escapeHtml(record.userMemberNo || "-")}</div>
             </div>
             <div>
-              <div class="field-label">${translate("rank_label")}</div>
-              <div class="field-value">${(record.userRank || "").toUpperCase() || "-"}</div>
+              <div class="field-label">${escapeHtml(translate("rank_label"))}</div>
+              <div class="field-value">${escapeHtml((record.userRank || "").toUpperCase() || "-")}</div>
             </div>
             <div>
-              <div class="field-label">${translate("gender_label")} / 支隊</div>
-              <div class="field-value">${record.userGender || "-"} / ${record.userDivision || "-"}</div>
+              <div class="field-label">${escapeHtml(translate("gender_label"))} / 支隊</div>
+              <div class="field-value">${escapeHtml(record.userGender || "-")} / ${escapeHtml(record.userDivision || "-")}</div>
             </div>
             <div style="grid-column: span 2;">
-              <div class="field-label">${translate("report_generated")}</div>
-              <div class="field-value" style="font-size: 11px;">${formatRecordDateTime(new Date())}</div>
+              <div class="field-label">${escapeHtml(translate("report_generated"))}</div>
+              <div class="field-value" style="font-size: 11px;">${escapeHtml(formatRecordDateTime(new Date()))}</div>
             </div>
           </div>
        </div>
        <div class="section" style="margin-top: 0;">
-          <div class="section-title">${translate("record_details_title")}</div>
+          <div class="section-title">${escapeHtml(translate("record_details_title"))}</div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
             <div>
-              <div class="field-label">${translate("date_label")}</div>
-              <div class="field-value">${formatRecordDateTime(record.timestamp)}</div>
+              <div class="field-label">${escapeHtml(translate("date_label"))}</div>
+              <div class="field-value">${escapeHtml(formatRecordDateTime(record.timestamp))}</div>
             </div>
             <div>
-              <div class="field-label">${translate("type_label")}</div>
-              <div class="field-value" style="color: ${typeColor};">${typeText}</div>
+              <div class="field-label">${escapeHtml(translate("type_label"))}</div>
+              <div class="field-value" style="color: ${typeColor};">${escapeHtml(typeText)}</div>
             </div>
             <div style="grid-column: span 2;">
               <div class="field-label">紀錄編號 ID</div>
-              <div class="field-value" style="font-family: monospace; font-size: 11px;">${record.id}</div>
+              <div class="field-value" style="font-family: monospace; font-size: 11px;">${escapeHtml(record.id)}</div>
             </div>
             ${
               record.remarks
                 ? `
               <div style="grid-column: span 2;">
-                <div class="field-label">${translate("remarks_label")}</div>
-                <div class="field-value" style="font-size: 11px; font-weight: normal; color: #4b5563;">${record.remarks}</div>
+                <div class="field-label">${escapeHtml(translate("remarks_label"))}</div>
+                <div class="field-value" style="font-size: 11px; font-weight: normal; color: #4b5563;">${escapeHtml(record.remarks)}</div>
               </div>
             `
                 : ""
@@ -337,17 +339,17 @@ export const generateSingleRecordVoucherHTML = (
 
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px;">
       <div class="signature-box">
-        ${picSig ? `<img src="${picSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
-        <div class="field-label">${translate("pic_signature_label")}</div>
+        ${safePicSig ? `<img src="${safePicSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
+        <div class="field-label">${escapeHtml(translate("pic_signature_label"))}</div>
       </div>
       <div class="signature-box">
-        ${memberSig ? `<img src="${memberSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
-        <div class="field-label">${translate("member_signature_label")}</div>
+        ${safeMemberSig ? `<img src="${safeMemberSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
+        <div class="field-label">${escapeHtml(translate("member_signature_label"))}</div>
       </div>
     </div>
 
     <div class="footer">
-      © ${new Date().getFullYear()} ${translate("receipt_footer")}
+      © ${new Date().getFullYear()} ${escapeHtml(translate("receipt_footer"))}
     </div>
   `;
 };
@@ -426,21 +428,21 @@ export const generateMemberHistoryHTML = (
           const extra: string[] = [];
           if (i.loanedQuantity)
             extra.push(
-              `<span style="color: #6366f1; font-weight: bold;">${translate("loaned_label")}: x${Math.abs(i.loanedQuantity)}</span>`,
+              `<span style="color: #6366f1; font-weight: bold;">${escapeHtml(translate("loaned_label"))}: x${Math.abs(i.loanedQuantity)}</span>`,
             );
           if (i.secondaryQuantity)
             extra.push(
-              `<span style="color: #f59e0b; font-weight: bold;">${translate("pending_label")}: x${Math.abs(i.secondaryQuantity)}</span>`,
+              `<span style="color: #f59e0b; font-weight: bold;">${escapeHtml(translate("pending_label"))}: x${Math.abs(i.secondaryQuantity)}</span>`,
             );
           if (r.transactionType === "exchange") {
             const isRet = isReturnItem(i);
             extra.push(
-              `<span style="color: ${isRet ? "#ef4444" : "#10b981"}; font-weight: bold;">[${isRet ? translate("return_action") : translate("issue_action")}]</span>`,
+              `<span style="color: ${isRet ? "#ef4444" : "#10b981"}; font-weight: bold;">[${escapeHtml(isRet ? translate("return_action") : translate("issue_action"))}]</span>`,
             );
           }
           const extraStr = extra.length > 0 ? ` (${extra.join(", ")})` : "";
-          const sizeStr = i.size && i.size !== "N/A" ? ` [${i.size}]` : "";
-          return `<div style="margin-bottom: 3px;">• <strong>${i.itemName || (i as any).name || "Unknown"}</strong>${sizeStr} x${Math.abs(i.quantity || 0)}${extraStr}</div>`;
+          const sizeStr = i.size && i.size !== "N/A" ? ` [${escapeHtml(i.size)}]` : "";
+          return `<div style="margin-bottom: 3px;">• <strong>${escapeHtml(i.itemName || (i as any).name || "Unknown")}</strong>${sizeStr} x${Math.abs(i.quantity || 0)}${extraStr}</div>`;
         })
         .join("");
 
@@ -449,24 +451,24 @@ export const generateMemberHistoryHTML = (
       return `
         <tr style="${isCurrent ? "background-color: #f0fdf4;" : ""}">
           <td style="font-size: 11px; white-space: nowrap;">
-            ${formatRecordDateTime(r.timestamp)}
+            ${escapeHtml(formatRecordDateTime(r.timestamp))}
             ${isCurrent ? `<span style="display: block; font-size: 9px; color: #10b981; font-weight: bold;">[指定紀錄 TARGET]</span>` : ""}
           </td>
           <td>
             <span style="font-weight: bold; color: ${rColor};">
-              ${rText}
+              ${escapeHtml(rText)}
             </span>
           </td>
           <td style="font-size: 11px;">${itemsDetail || '<span style="color: #999;">-</span>'}</td>
           <td>
             ${
               r.isReversed
-                ? `<span style="color: #ef4444; font-weight: bold; font-size: 10px;">${translate("reversed_tag")}</span>`
-                : `<span style="color: #10b981; font-weight: bold; font-size: 10px;">${translate("active_status")}</span>`
+                ? `<span style="color: #ef4444; font-weight: bold; font-size: 10px;">${escapeHtml(translate("reversed_tag"))}</span>`
+                : `<span style="color: #10b981; font-weight: bold; font-size: 10px;">${escapeHtml(translate("active_status"))}</span>`
             }
           </td>
-          <td style="font-size: 10px; font-family: monospace; color: #666;">${r.id}</td>
-          <td style="font-size: 11px; color: #666;">${r.remarks || "-"}</td>
+          <td style="font-size: 10px; font-family: monospace; color: #666;">${escapeHtml(r.id)}</td>
+          <td style="font-size: 11px; color: #666;">${escapeHtml(r.remarks || "-")}</td>
         </tr>
       `;
     })
@@ -479,8 +481,8 @@ export const generateMemberHistoryHTML = (
           .map(
             (h) => `
         <tr>
-          <td style="font-weight: bold;">${h.name}</td>
-          <td>${h.size}</td>
+          <td style="font-weight: bold;">${escapeHtml(h.name)}</td>
+          <td>${escapeHtml(h.size)}</td>
           <td style="font-weight: bold;">x${h.quantity}</td>
           <td style="color: #f59e0b; font-weight: bold;">${h.pendingQty > 0 ? `x${h.pendingQty}` : "-"}</td>
           <td style="font-weight: bold; color: ${h.netQty > 0 ? "#10b981" : h.netQty < 0 ? "#ef4444" : "#666"};">x${h.netQty}</td>
@@ -490,54 +492,57 @@ export const generateMemberHistoryHTML = (
           )
           .join("");
 
+  const safePicSig = sanitizeSignatureDataUrl(picSig);
+  const safeMemberSig = sanitizeSignatureDataUrl(memberSig);
+
   return `
     <div class="header">
-      <h1>${translate("st_john_title")}</h1>
-      <p>${translate("member_history_voucher_title")}</p>
+      <h1>${escapeHtml(translate("st_john_title"))}</h1>
+      <p>${escapeHtml(translate("member_history_voucher_title"))}</p>
     </div>
     
     <div class="section" style="margin-top: 0;">
-      <div class="section-title">${translate("officer_member_info")}</div>
+      <div class="section-title">${escapeHtml(translate("officer_member_info"))}</div>
       <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
         <div>
-          <div class="field-label">${translate("name_label")}</div>
-          <div class="field-value">${record.userName}</div>
+          <div class="field-label">${escapeHtml(translate("name_label"))}</div>
+          <div class="field-value">${escapeHtml(record.userName)}</div>
         </div>
         <div>
-          <div class="field-label">${translate("member_no_label")}</div>
-          <div class="field-value">${record.userMemberNo || "-"}</div>
+          <div class="field-label">${escapeHtml(translate("member_no_label"))}</div>
+          <div class="field-value">${escapeHtml(record.userMemberNo || "-")}</div>
         </div>
         <div>
-          <div class="field-label">${translate("rank_label")}</div>
-          <div class="field-value">${(record.userRank || "").toUpperCase() || "-"}</div>
+          <div class="field-label">${escapeHtml(translate("rank_label"))}</div>
+          <div class="field-value">${escapeHtml((record.userRank || "").toUpperCase() || "-")}</div>
         </div>
         <div>
-          <div class="field-label">${translate("gender_label")} / 支隊</div>
-          <div class="field-value">${record.userGender || "-"} / ${record.userDivision || "-"}</div>
+          <div class="field-label">${escapeHtml(translate("gender_label"))} / 支隊</div>
+          <div class="field-value">${escapeHtml(record.userGender || "-")} / ${escapeHtml(record.userDivision || "-")}</div>
         </div>
         <div>
-          <div class="field-label">${translate("total_records_count")}</div>
+          <div class="field-label">${escapeHtml(translate("total_records_count"))}</div>
           <div class="field-value" style="color: #3b82f6;">${userRecords.length} 筆</div>
         </div>
         <div>
-          <div class="field-label">${translate("report_generated")}</div>
-          <div class="field-value" style="font-size: 11px;">${formatRecordDateTime(new Date())}</div>
+          <div class="field-label">${escapeHtml(translate("report_generated"))}</div>
+          <div class="field-value" style="font-size: 11px;">${escapeHtml(formatRecordDateTime(new Date()))}</div>
         </div>
       </div>
     </div>
 
     <!-- 現時借用及持有狀態總結 -->
     <div class="section">
-      <div class="section-title">${translate("current_holding_summary")}</div>
+      <div class="section-title">${escapeHtml(translate("current_holding_summary"))}</div>
       <table>
         <thead>
           <tr>
-            <th style="width: 32%;">${translate("header_items")}</th>
-            <th style="width: 12%;">${translate("size")}</th>
-            <th style="width: 14%;">${translate("header_quantity") || translate("quantity")}</th>
-            <th style="width: 14%;">${translate("header_pending")}</th>
-            <th style="width: 14%;">${translate("net_holding_qty")}</th>
-            <th style="width: 14%;">${translate("header_loaned")}</th>
+            <th style="width: 32%;">${escapeHtml(translate("header_items"))}</th>
+            <th style="width: 12%;">${escapeHtml(translate("size"))}</th>
+            <th style="width: 14%;">${escapeHtml(translate("header_quantity") || translate("quantity"))}</th>
+            <th style="width: 14%;">${escapeHtml(translate("header_pending"))}</th>
+            <th style="width: 14%;">${escapeHtml(translate("net_holding_qty"))}</th>
+            <th style="width: 14%;">${escapeHtml(translate("header_loaned"))}</th>
           </tr>
         </thead>
         <tbody>
@@ -549,17 +554,17 @@ export const generateMemberHistoryHTML = (
     <!-- 該隊員所有相關制服借還往來紀錄 -->
     <div class="section">
       <div class="section-title">
-        ${translate("all_member_uniform_history")} (${userRecords.length})
+        ${escapeHtml(translate("all_member_uniform_history"))} (${userRecords.length})
       </div>
       <table>
         <thead>
           <tr>
-            <th style="width: 18%;">${translate("header_date")}</th>
-            <th style="width: 12%;">${translate("header_type")}</th>
-            <th style="width: 40%;">${translate("header_items")}</th>
-            <th style="width: 10%;">${translate("status_header")}</th>
+            <th style="width: 18%;">${escapeHtml(translate("header_date"))}</th>
+            <th style="width: 12%;">${escapeHtml(translate("header_type"))}</th>
+            <th style="width: 40%;">${escapeHtml(translate("header_items"))}</th>
+            <th style="width: 10%;">${escapeHtml(translate("status_header"))}</th>
             <th style="width: 10%;">ID</th>
-            <th style="width: 10%;">${translate("header_remarks")}</th>
+            <th style="width: 10%;">${escapeHtml(translate("header_remarks"))}</th>
           </tr>
         </thead>
         <tbody>
@@ -570,17 +575,17 @@ export const generateMemberHistoryHTML = (
 
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px;">
       <div class="signature-box">
-        ${picSig ? `<img src="${picSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
-        <div class="field-label">${translate("verifier_signature_label")}</div>
+        ${safePicSig ? `<img src="${safePicSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
+        <div class="field-label">${escapeHtml(translate("verifier_signature_label"))}</div>
       </div>
       <div class="signature-box">
-        ${memberSig ? `<img src="${memberSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
-        <div class="field-label">${translate("member_confirm_signature_label")}</div>
+        ${safeMemberSig ? `<img src="${safeMemberSig}" class="signature-img" />` : `<div style="height: 60px;"></div>`}
+        <div class="field-label">${escapeHtml(translate("member_confirm_signature_label"))}</div>
       </div>
     </div>
 
     <div class="footer">
-      © ${new Date().getFullYear()} ${translate("receipt_footer")}
+      © ${new Date().getFullYear()} ${escapeHtml(translate("receipt_footer"))}
     </div>
   `;
 };
@@ -634,14 +639,14 @@ export const printSingleRecordVoucher = (
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Uniform Voucher - ${record.userName} - ${dateTitle}</title>
+        <title>Uniform Voucher - ${escapeHtml(record.userName)} - ${escapeHtml(dateTitle)}</title>
         <meta charset="utf-8" />
         <style>${getCommonStyles()}</style>
       </head>
       <body>
         <div class="no-print" style="position: fixed; top: 20px; right: 20px; z-index: 999;">
           <button onclick="window.print()" style="padding: 10px 24px; background: #141414; color: white; border: none; font-weight: bold; cursor: pointer; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
-            ${translate("print_or_pdf")}
+            ${escapeHtml(translate("print_or_pdf"))}
           </button>
         </div>
         ${bodyContent}
@@ -680,14 +685,14 @@ export const printMemberHistoryVoucher = (
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Member Uniform Statement - ${record.userName} - ${dateTitle}</title>
+        <title>Member Uniform Statement - ${escapeHtml(record.userName)} - ${escapeHtml(dateTitle)}</title>
         <meta charset="utf-8" />
         <style>${getCommonStyles()}</style>
       </head>
       <body>
         <div class="no-print" style="position: fixed; top: 20px; right: 20px; z-index: 999;">
           <button onclick="window.print()" style="padding: 10px 24px; background: #141414; color: white; border: none; font-weight: bold; cursor: pointer; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
-            ${translate("print_or_pdf")}
+            ${escapeHtml(translate("print_or_pdf"))}
           </button>
         </div>
         ${bodyContent}
@@ -705,10 +710,14 @@ export const createSingleRecordPDF = async (
   t?: (k: string, vars?: any) => string,
 ): Promise<{
   base64: string;
-  pdf: jsPDF;
+  pdf: JsPDFType;
   blob: Blob;
   fileName: string;
 }> => {
+  const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+    import("html2canvas"),
+    import("jspdf"),
+  ]);
   const translate = t || ((k: string) => k);
   const container = document.createElement("div");
   container.style.position = "fixed";
