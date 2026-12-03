@@ -1251,13 +1251,14 @@ async function startServer() {
 
   app.post("/api/uniform/gas-backup", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
     try {
-      const configuredUrl = getServerGasWebhookUrl();
-      const requestedUrl = stripOuterQuotes(req.body?.gasUrl || "");
-      const targetUrl = configuredUrl || requestedUrl;
+      // Strictly server-controlled GAS URL — never accept client-supplied URLs
+      const targetUrl = getServerGasWebhookUrl();
 
-      if (!targetUrl || !isValidGasWebhookUrl(targetUrl)) {
-        return res.status(400).json({
-          error: "A valid Google Apps Script URL (https://script.google.com/macros/s/.../exec) is required",
+      if (!targetUrl) {
+        return res.status(503).json({
+          success: false,
+          configured: false,
+          error: "GAS_WEBHOOK_URL is not configured on the server",
         });
       }
 

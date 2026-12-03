@@ -56,7 +56,7 @@ import {
   AuditLog,
 } from "./types";
 import { cn } from "./lib/utils";
-import { escapeHtml, isValidGasWebhookUrl } from "./lib/sanitize";
+import { escapeHtml } from "./lib/sanitize";
 import { sendTelegramEvent } from "./lib/telegram";
 import { StatusBadge } from "./components/StatusBadge";
 import { ErrorBoundary, LoadingFallback } from "./components/ErrorBoundary";
@@ -236,11 +236,12 @@ function AppContent() {
   const [selectedUniformRecord, setSelectedUniformRecord] =
     useState<UniformRecord | null>(null);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
-  const [gasUrl, setGasUrl] = useState(() => {
-    const candidate = (localStorage.getItem("VITE_GAS_URL_TEMP") || import.meta.env.VITE_GAS_URL || "").trim();
-    return isValidGasWebhookUrl(candidate) ? candidate : "";
-  });
   const [backendGasConfigured, setBackendGasConfigured] = useState(false);
+
+  // Wipe any legacy browser-cached GAS URL on startup (GAS URL is strictly server-locked)
+  useEffect(() => {
+    localStorage.removeItem("VITE_GAS_URL_TEMP");
+  }, []);
 
   useEffect(() => {
     if (!showSignatureModal || userProfile?.role !== "admin") return;
@@ -257,7 +258,7 @@ function AppContent() {
           if (!cancelled) setBackendGasConfigured(Boolean(data?.configured));
         }
       } catch {
-        // Ignore; falls back to manual admin override input
+        if (!cancelled) setBackendGasConfigured(false);
       }
     })();
     return () => {
@@ -3221,14 +3222,10 @@ function AppContent() {
         pdf.save(fileName);
       }
 
-      // 3. Send to Google Apps Script (GAS) via authenticated Admin server proxy
-      // Prefers backend-embedded GAS_WEBHOOK_URL; falls back to admin-entered valid URL
-      const GAS_WEBHOOK_URL = gasUrl.trim();
+      // 3. Send to Google Apps Script (GAS) via strictly server-locked Admin backend proxy
       let gasStatusMsg = "";
 
-      if (!backendGasConfigured && GAS_WEBHOOK_URL && !isValidGasWebhookUrl(GAS_WEBHOOK_URL)) {
-        gasStatusMsg = "（GAS 網址格式不合法，僅接受 https://script.google.com/macros/s/.../exec，已略過雲端傳送）";
-      } else if (backendGasConfigured || GAS_WEBHOOK_URL) {
+      if (backendGasConfigured) {
         const targetEmail = recipientEmailInput.trim() || user?.email || userProfile?.email || "";
         const payload = {
           memberName: selectedUniformRecord.userName || "",
@@ -3254,10 +3251,7 @@ function AppContent() {
               "Content-Type": "application/json",
               ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
             },
-            body: JSON.stringify({
-              gasUrl: backendGasConfigured ? "" : GAS_WEBHOOK_URL,
-              payload,
-            }),
+            body: JSON.stringify({ payload }),
           });
 
           const result = await response.json().catch(() => ({}));
@@ -3271,7 +3265,7 @@ function AppContent() {
           gasStatusMsg = "（註：GAS 雲端連線失敗，但本機已成功下載 PDF）";
         }
       } else {
-        gasStatusMsg = "（未設定 GAS 網址，已直接為您下載 PDF 檔案）";
+        gasStatusMsg = "（伺服器尚未設定 GAS_WEBHOOK_URL，已直接為您下載 PDF 檔案）";
       }
 
       setQuickActionResult({
@@ -5024,56 +5018,31 @@ function AppContent() {
                 </div>
               </div>
 
-              {/* GAS Webhook URL Configuration */}
+              {/* GAS Webhook Status (Strictly Server-Locked, Read-Only) */}
               <div className="bg-m3-surface-container/60 rounded-[24px] p-6 border border-m3-outline/10 space-y-2 mt-4 text-left">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <label className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
-                    {(userProfile?.role !== "admin" || backendGasConfigured) && <Lock size={12} className="text-m3-on-surface-variant/60" />}
-                    Google Apps Script Webhook 網址 (GAS URL)
+                    <Lock size={12} className="text-m3-primary" />
+                    Google Apps Script 雲端備份 (GAS Webhook)
                   </label>
-                  <span className="text-[10px] font-mono text-m3-primary font-bold bg-m3-primary/10 px-2.5 py-1 rounded-lg">
+                  <span
+                    className={cn(
+                      "text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg",
+                      backendGasConfigured
+                        ? "text-m3-primary bg-m3-primary/10"
+                        : "text-amber-700 bg-amber-100",
+                    )}
+                  >
                     {backendGasConfigured
-                      ? "✓ 已由後端安全配置 BACKEND CONFIGURED"
-                      : userProfile?.role !== "admin"
-                        ? "🔒 僅限管理員修改 READ-ONLY"
-                        : gasUrl
-                          ? "✓ 已設定 CONFIGURED"
-                          : "⚠ 待輸入 REQUIRED"}
+                      ? "🔒 已由伺服器鎖定配置 SERVER LOCKED"
+                      : "🔒 僅限伺服器環境變數設定 NOT CONFIGURED"}
                   </span>
                 </div>
-                {backendGasConfigured ? (
-                  <p className="text-xs text-m3-on-surface-variant leading-relaxed opacity-85">
-                    系統已透過伺服器端環境變數（<code className="font-mono font-bold">GAS_WEBHOOK_URL</code>）安全內建 Webhook，網址不會暴露於前端瀏覽器，簽署完成後將自動經後端安全備份。
-                  </p>
-                ) : (
-                  <>
-                    <p className="text-xs text-m3-on-surface-variant leading-relaxed opacity-75">
-                      {userProfile?.role !== "admin" 
-                        ? "系統備份至 Google 試算表與發送電子郵件所需之連結。若需修改此設定，請聯絡系統管理員。"
-                        : "建議於伺服器環境變數設定 GAS_WEBHOOK_URL（無需每次輸入亦不會外洩網址）；或於此暫時貼上 Google Apps Script Webhook 網址："
-                      }
-                    </p>
-                    <input
-                      type="text"
-                      value={gasUrl}
-                      disabled={userProfile?.role !== "admin"}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setGasUrl(val);
-                        if (!val.trim() || isValidGasWebhookUrl(val)) {
-                          localStorage.setItem("VITE_GAS_URL_TEMP", val.trim());
-                        }
-                      }}
-                      placeholder={userProfile?.role !== "admin" ? "尚未配置 Webhook (No Webhook Configured)" : "請貼上格式例如：https://script.google.com/macros/s/.../exec 網址"}
-                      className={cn(
-                        "w-full border rounded-xl px-4 py-3 text-xs font-mono transition-all shadow-sm outline-none",
-                        userProfile?.role !== "admin"
-                          ? "bg-m3-surface-container-low border-m3-outline/10 text-m3-on-surface-variant/50 cursor-not-allowed select-none"
-                          : "bg-white border-m3-outline/20 text-[#141414] focus:border-m3-primary focus:ring-1 focus:ring-m3-primary"
-                      )}
-                    />
-                  </>
-                )}
+                <p className="text-xs text-m3-on-surface-variant leading-relaxed opacity-85">
+                  {backendGasConfigured
+                    ? "雲端備份 Webhook 已於伺服器端鎖定配置，任何使用者皆無法於前端檢視或修改，簽署完成後將自動經後端安全傳送。"
+                    : "基於安全考量，GAS Webhook 網址已鎖定為僅由伺服器環境變數（GAS_WEBHOOK_URL）設定，前端不可修改。簽署後仍會自動下載 PDF 檔案。"}
+                </p>
 
                 <div className="pt-2">
                   <label className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider mb-1">
