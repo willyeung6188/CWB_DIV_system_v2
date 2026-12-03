@@ -1,0 +1,111 @@
+export type EquipmentStatus = 'available' | 'borrowed' | 'maintenance';
+
+export interface Accessory {
+  name: string;
+  expiryDate: string;
+}
+
+export interface Equipment {
+  id: string;
+  name: string;
+  category: string;
+  equipmentCode: string;
+  purchaseDate?: string;
+  accessories?: Accessory[];
+  status: EquipmentStatus;
+  currentBorrowerId?: string;
+  currentBorrowerName?: string;
+  currentBorrowerRank?: string;
+  currentBorrowerMemberNumber?: string;
+  currentBorrowerDutyDate?: string;
+  currentBorrowerDutyMatter?: string;
+  lastUpdated: string;
+}
+
+export interface BorrowRecord {
+  id: string;
+  equipmentId: string;
+  equipmentName: string;
+  borrowerId: string;
+  borrowerName: string;
+  borrowDate: string;
+  returnDate?: string;
+  status: 'borrowed' | 'returned' | 'extended';
+  rank?: string;
+  memberNumber?: string;
+  dutyDate?: string;
+  dutyMatter?: string;
+  isExtension?: boolean;
+  isExchange?: boolean;
+  originalRecordId?: string;
+}
+
+export type UserRank = 'DP' | 'DSVP' | 'DVP' | 'ASUPT' | 'ASUPT(M)' | 'ASUPT(N)' | 'SAO(N)' | 'AO(N)' | 'SAO' | 'AO' | 'PAO' | 'SGT' | 'CPL' | 'M' | '';
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  role: 'admin' | 'user';
+  rank: UserRank;
+  memberNumber: string;
+  createdAt?: any; // Using any for serverTimestamp
+  disabled?: boolean;
+}
+
+export type UniformCategory = 'President' | 'Member' | 'Officer';
+
+export interface UniformItem {
+  id: string;
+  name: string;
+  nameEn?: string;
+  nameZh?: string;
+  category: UniformCategory;
+  allowedRanks?: string[];
+  stock: number;
+  unit: string;
+  sortOrder?: number;
+  hasSize?: boolean;
+  sizeOptions?: string[];
+  remarks?: string;
+  exchangeWarning?: string;
+}
+
+export interface UniformRecordItem {
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  secondaryQuantity?: number; // For pending
+  loanedQuantity?: number; // For loaned
+  remarks?: string;
+  size?: string;
+  exchangeType?: 'return' | 'issue';
+}
+
+export interface UniformRecord {
+  id: string;
+  userId: string;
+  userName: string;
+  userRank: string;
+  userMemberNo: string;
+  userGender?: string;
+  userDivision?: string;
+  transactionType: 'issue' | 'exchange' | 'return' | 'backorder' | 'restock' | 'reversal';
+  items: UniformRecordItem[];
+  timestamp: any;
+  remarks?: string;
+  isReversed?: boolean;
+  reversalRecordId?: string;
+  reversedRecordId?: string;
+}
+
+export interface AuditLog {
+  id: string;
+  timestamp: any;
+  userId: string;
+  userName: string;
+  action: string;
+  targetId: string;
+  targetName: string;
+  details: string;
+}

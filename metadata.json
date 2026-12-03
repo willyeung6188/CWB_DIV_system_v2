@@ -1,0 +1,5 @@
+{
+  "name": "銅鑼灣支隊裝備借還系統",
+  "description": "一個用於紀錄裝備借用與歸還狀況的系統，取代傳統 Google Form，實時追蹤裝備狀態。",
+  "requestFramePermissions": ["camera"]
+}

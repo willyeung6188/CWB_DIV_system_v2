@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "Equipment": {
+      "title": "Equipment",
+      "description": "A piece of equipment available for borrowing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the equipment." },
+        "name": { "type": "string", "description": "Name of the equipment." },
+        "category": { "type": "string", "description": "Category (e.g., Camping, Electronics)." },
+        "equipmentCode": { "type": "string", "description": "Equipment ID / Code." },
+        "purchaseDate": { "type": "string", "format": "date", "description": "Purchase date." },
+        "accessories": { 
+          "type": "array", 
+          "items": { 
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "expiryDate": { "type": "string", "format": "date" }
+            },
+            "required": ["name", "expiryDate"]
+          }, 
+          "description": "Accessories included with the equipment, each with an expiry date." 
+        },
+        "status": { "type": "string", "enum": ["available", "borrowed", "maintenance"], "description": "Current status." },
+        "currentBorrowerId": { "type": "string", "description": "UID of the current borrower (if any)." },
+        "currentBorrowerName": { "type": "string", "description": "Name of the current borrower (if any)." },
+        "currentBorrowerRank": { "type": "string", "description": "Rank of the current borrower." },
+        "currentBorrowerMemberNumber": { "type": "string", "description": "Member number of the current borrower." },
+        "currentBorrowerDutyDate": { "type": "string", "description": "Duty date of the current borrower." },
+        "currentBorrowerDutyMatter": { "type": "string", "description": "Duty matter of the current borrower." },
+        "lastUpdated": { "type": "string", "format": "date-time", "description": "Last update timestamp." }
+      },
+      "required": ["name", "status"]
+    },
+    "Record": {
+      "title": "Borrowing Record",
+      "description": "A record of a borrowing or return transaction.",
+      "type": "object",
+      "properties": {
+        "equipmentId": { "type": "string", "description": "ID of the equipment." },
+        "equipmentName": { "type": "string", "description": "Name of the equipment." },
+        "borrowerId": { "type": "string", "description": "UID of the borrower." },
+        "borrowerName": { "type": "string", "description": "Name of the borrower." },
+        "borrowDate": { "type": "string", "format": "date-time", "description": "Date borrowed." },
+        "returnDate": { "type": "string", "format": "date-time", "description": "Date returned (if any)." },
+        "status": { "type": "string", "enum": ["borrowed", "returned", "extended"], "description": "Status of the record." },
+        "rank": { "type": "string", "enum": ["ASUPT", "SAO", "AO", "PAO", "SGT", "CPL", "M"], "description": "Rank of the borrower." },
+        "memberNumber": { "type": "string", "description": "Member ID of the borrower." },
+        "dutyDate": { "type": "string", "format": "date", "description": "Date of duty." },
+        "dutyMatter": { "type": "string", "description": "Reason for duty." },
+        "isExtension": { "type": "boolean", "description": "Whether this record is an extension of a previous one." },
+        "originalRecordId": { "type": "string", "description": "ID of the original record if this is an extension." },
+        "lastUpdated": { "type": "string", "format": "date-time", "description": "Last update timestamp." }
+      },
+      "required": ["equipmentId", "borrowerId", "borrowDate", "status"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Display name." },
+        "email": { "type": "string", "description": "Email address." },
+        "role": { "type": "string", "enum": ["admin", "user"], "description": "User role." },
+        "rank": { "type": "string", "description": "Rank of the user." },
+        "memberNumber": { "type": "string", "description": "Member number of the user." },
+        "disabled": { "type": "boolean", "description": "Whether the user is disabled.", "default": false }
+      },
+      "required": ["uid", "email", "role", "displayName", "rank", "memberNumber"]
+    },
+    "UniformItem": {
+      "title": "Uniform Item",
+      "description": "A uniform item in stock.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID." },
+        "name": { "type": "string", "description": "Item name." },
+        "category": { "type": "string", "enum": ["PRESIDENT", "MEMBER", "OFFICER"], "description": "Target group." },
+        "stock": { "type": "integer", "description": "Current stock quantity." },
+        "unit": { "type": "string", "description": "e.g., pc, pair, pcs." }
+      },
+      "required": ["name", "category", "stock", "unit"]
+    },
+    "UniformRecord": {
+      "title": "Uniform Record",
+      "description": "A transaction record for uniforms (issued/exchanged/returned/backorder).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userRank": { "type": "string" },
+        "userMemberNo": { "type": "string" },
+        "transactionType": { "type": "string", "enum": ["issue", "exchange", "return", "backorder"] },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "itemId": { "type": "string" },
+              "itemName": { "type": "string" },
+              "quantity": { "type": "integer" }
+            }
+          }
+        },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "remarks": { "type": "string" }
+      },
+      "required": ["userId", "transactionType", "items", "timestamp"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "A log of administrative actions performed in the system.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "action": { "type": "string", "description": "Type of action performed." },
+        "targetId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "details": { "type": "string" }
+      },
+      "required": ["timestamp", "userId", "userName", "action"]
+    },
+    "Issue": {
+      "title": "Issue Report",
+      "description": "A report of a bug, suggestion, or other issue submitted by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID of the issue report." },
+        "userId": { "type": "string", "description": "UID of the user who submitted the report." },
+        "category": { "type": "string", "enum": ["bug", "suggest", "other"], "description": "Category of the issue." },
+        "title": { "type": "string", "description": "Short title of the issue." },
+        "description": { "type": "string", "description": "Detailed description." },
+        "displayName": { "type": "string", "description": "Reporter display name." },
+        "email": { "type": "string", "description": "Reporter email address." },
+        "memberNumber": { "type": "string", "description": "Reporter member number." },
+        "rank": { "type": "string", "description": "Reporter rank." },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"], "description": "Status of the issue report." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Date and time when the issue was reported." }
+      },
+      "required": ["id", "userId", "category", "title", "description", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/issues/{issueId}": {
+      "schema": "Issue",
+      "description": "Collection of user feedback and issue reports."
+    },
+    "/equipment/{equipmentId}": {
+      "schema": "Equipment",
+      "description": "Collection of equipment items."
+    },
+    "/records/{recordId}": {
+      "schema": "Record",
+      "description": "Collection of borrowing/return history."
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles."
+    },
+    "/uniform_inventory/{itemId}": {
+      "schema": "UniformItem",
+      "description": "Inventory of uniform items."
+    },
+    "/uniform_records/{recordId}": {
+      "schema": "UniformRecord",
+      "description": "History of uniform issuance/exchange/return."
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Logs of admin actions."
+    }
+  }
+}

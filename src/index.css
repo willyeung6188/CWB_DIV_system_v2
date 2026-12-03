@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Material Design 3 Color Tokens (Green theme for St. John) */
+  --color-m3-primary: #1b6d34;
+  --color-m3-on-primary: #ffffff;
+  --color-m3-primary-container: #a2f7ae;
+  --color-m3-on-primary-container: #002108;
+
+  --color-m3-secondary: #516350;
+  --color-m3-on-secondary: #ffffff;
+  --color-m3-secondary-container: #d4e8d0;
+  --color-m3-on-secondary-container: #0f1f11;
+
+  --color-m3-tertiary: #39656b;
+  --color-m3-on-tertiary: #ffffff;
+  --color-m3-tertiary-container: #bcebf2;
+  --color-m3-on-tertiary-container: #001f23;
+
+  --color-m3-error: #ba1a1a;
+  --color-m3-on-error: #ffffff;
+  --color-m3-error-container: #ffdad6;
+  --color-m3-on-error-container: #410002;
+
+  --color-m3-surface: #f7f9f2;
+  --color-m3-on-surface: #191c18;
+  --color-m3-surface-container: #f0f1eb;
+  --color-m3-surface-variant: #dee5d9;
+  --color-m3-on-surface-variant: #424940;
+  --color-m3-outline: #72796f;
+}
+
+@layer base {
+  html {
+    font-size: 13px;
+  }
+  @media (min-width: 640px) {
+    html {
+      font-size: 14px;
+    }
+  }
+  @media (min-width: 1024px) {
+    html {
+      font-size: 16px;
+    }
+  }
+  @media (min-width: 1536px) {
+    html {
+      font-size: 18px;
+    }
+  }
+
+  body {
+    @apply bg-m3-surface text-m3-on-surface font-sans;
+  }
+}
+
+@layer components {
+  .m3-card {
+    @apply bg-m3-surface-container rounded-3xl p-6 transition-all duration-200;
+  }
+  
+  .m3-card-elevated {
+    @apply bg-m3-surface-container rounded-3xl p-6 transition-all duration-200 shadow-md hover:shadow-lg bg-white;
+  }
+
+  .m3-button-primary {
+    @apply bg-m3-primary text-m3-on-primary px-6 py-2.5 rounded-full font-medium transition-all hover:shadow-md active:scale-95 disabled:opacity-50;
+  }
+
+  .m3-button-secondary {
+    @apply bg-m3-secondary-container text-m3-on-secondary-container px-6 py-2.5 rounded-full font-medium transition-all hover:shadow-sm active:scale-95;
+  }
+
+  .m3-button-tonal {
+    @apply bg-m3-primary-container text-m3-on-primary-container px-6 py-2.5 rounded-full font-medium transition-all hover:shadow-sm active:scale-95;
+  }
+
+  .m3-input {
+    @apply bg-transparent border border-m3-outline rounded-xl px-4 py-3 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all;
+  }
+
+  .m3-modal {
+    @apply bg-m3-surface-container rounded-[28px] p-6 shadow-2xl;
+  }
+}
+
+/* Custom styles for dynamically rendered elements from the html5-qrcode scanner */
+#qr-reader,
+#qr-reader * {
+  color: #ffffff !important;
+}
+
+#qr-reader select,
+select#html5-qrcode-select-camera {
+  background-color: #1e293b !important;
+  color: #ffffff !important;
+  border: 2px solid #3b82f6 !important;
+  border-radius: 12px !important;
+  padding: 8px 14px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  outline: none !important;
+  margin: 8px 0 !important;
+  cursor: pointer !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4) !important;
+}
+
+#qr-reader select option,
+select#html5-qrcode-select-camera option {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+  padding: 10px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+
+#qr-reader button,
+button#html5-qrcode-button-camera-permission,
+button#html5-qrcode-button-camera-start,
+button#html5-qrcode-button-camera-stop {
+  color: #ffffff !important;
+  border-radius: 9999px !important;
+  padding: 8px 22px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  margin: 6px 4px !important;
+}
+

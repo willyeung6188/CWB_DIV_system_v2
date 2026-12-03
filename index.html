@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>銅鑼灣支隊 - 裝備借還系統</title>
+    <style>
+      /* QR Code Scanner Dynamic UI Font Colors and High Contrast Styling */
+      #qr-reader,
+      #qr-reader * {
+        color: #ffffff !important;
+      }
+
+      #qr-reader__dashboard,
+      #qr-reader__dashboard_section,
+      #qr-reader__dashboard_section_csr {
+        color: #ffffff !important;
+        font-family: inherit !important;
+      }
+
+      /* Camera selection label ("Select Camera (2)") */
+      #qr-reader__dashboard_section_csr span,
+      #qr-reader span,
+      #qr-reader label,
+      #qr-reader div {
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+      }
+
+      /* Camera select dropdown */
+      #qr-reader select,
+      select#html5-qrcode-select-camera {
+        background-color: #1e293b !important;
+        color: #ffffff !important;
+        border: 2px solid #3b82f6 !important;
+        border-radius: 12px !important;
+        padding: 8px 14px !important;
+        font-size: 14px !important;
+        font-weight: 600 !important;
+        outline: none !important;
+        margin: 8px 0 !important;
+        cursor: pointer !important;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4) !important;
+        display: inline-block !important;
+        max-width: 100% !important;
+      }
+
+      /* Camera dropdown options */
+      #qr-reader select option,
+      select#html5-qrcode-select-camera option {
+        background-color: #0f172a !important;
+        color: #ffffff !important;
+        padding: 10px !important;
+        font-size: 14px !important;
+        font-weight: 600 !important;
+      }
+
+      /* Scanner action buttons */
+      #qr-reader button,
+      button#html5-qrcode-button-camera-permission,
+      button#html5-qrcode-button-camera-start,
+      button#html5-qrcode-button-camera-stop,
+      button#html5-qrcode-button-file-selection {
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.25) !important;
+        border-radius: 9999px !important;
+        padding: 8px 22px !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        margin: 6px 4px !important;
+        transition: all 0.2s ease !important;
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35) !important;
+        display: inline-block !important;
+      }
+
+      button#html5-qrcode-button-camera-permission,
+      button#html5-qrcode-button-camera-start {
+        background-color: #1b6d34 !important;
+      }
+
+      button#html5-qrcode-button-camera-stop {
+        background-color: #dc2626 !important;
+      }
+
+      button#html5-qrcode-button-camera-stop:hover {
+        background-color: #b91c1c !important;
+      }
+
+      #qr-reader button:active {
+        transform: scale(0.96) !important;
+      }
+
+      /* Scan an Image File / Swap link */
+      span#html5-qrcode-anchor-scan-type-change,
+      #qr-reader a {
+        color: #38bdf8 !important;
+        font-weight: 700 !important;
+        font-size: 13px !important;
+        text-decoration: underline !important;
+        cursor: pointer !important;
+        display: inline-block !important;
+        margin-top: 8px !important;
+      }
+
+      #qr-reader__status_span,
+      #qr-reader__header_message {
+        color: #f1f5f9 !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
