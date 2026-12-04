@@ -50,12 +50,20 @@ testConnection();
 export const loginWithGoogle = () => signInWithPopup(auth, googleProvider);
 export const loginWithEmail = (email: string, pass: string) => signInWithEmailAndPassword(auth, email, pass);
 export const registerWithEmail = (email: string, pass: string) => createUserWithEmailAndPassword(auth, email, pass);
-export const resetPassword = (email: string) => {
+export const resetPassword = async (email: string) => {
   const actionCodeSettings = {
     url: window.location.origin,
     handleCodeInApp: true,
   };
-  return sendPasswordResetEmail(auth, email, actionCodeSettings);
+  try {
+    return await sendPasswordResetEmail(auth, email, actionCodeSettings);
+  } catch (err: any) {
+    // Dynamic AI Studio / Cloud Run preview domains may not be registered as authorized continue URIs
+    if (err?.code === "auth/unauthorized-continue-uri" || err?.code === "auth/invalid-continue-uri") {
+      return await sendPasswordResetEmail(auth, email);
+    }
+    throw err;
+  }
 };
 
 export const verifyResetCode = (code: string) => verifyPasswordResetCode(auth, code);

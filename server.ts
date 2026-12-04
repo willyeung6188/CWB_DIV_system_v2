@@ -438,6 +438,27 @@ async function startServer() {
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : 8 * 60 * 60;
   })();
 
+  // Helper to detect AI Studio host / local runtime missing Identity Toolkit or ADC permissions
+  const isIdentityToolkitLimitationError = (err: any): boolean => {
+    const errorMsg = String(err?.message || "");
+    const errorCode = String(err?.code || "");
+    const errorStatus = String(err?.status || "");
+    return (
+      errorCode === "app/invalid-credential" ||
+      errorCode === "auth/insufficient-permission" ||
+      errorMsg.toUpperCase().includes("PERMISSION_DENIED") ||
+      errorMsg.toUpperCase().includes("FORBIDDEN") ||
+      errorMsg.includes("403") ||
+      errorMsg.includes("Identity Toolkit API") ||
+      errorMsg.includes("Could not load the default credentials") ||
+      errorCode.includes("permission-denied") ||
+      errorCode.includes("403") ||
+      errorCode === "7" ||
+      errorStatus === "403" ||
+      errorStatus === "7"
+    );
+  };
+
   // Extract & verify Firebase ID token (with revocation check and server-side session max age)
   const extractAndVerifyToken = async (
     req: express.Request,
@@ -453,8 +474,18 @@ async function startServer() {
     }
 
     try {
-      // checkRevoked = true ensures revoked/disabled Auth accounts are immediately rejected
-      const decoded = await auth.verifyIdToken(idToken, true);
+      let decoded: admin.auth.DecodedIdToken;
+      try {
+        // checkRevoked = true ensures revoked/disabled Auth accounts are immediately rejected when ADC/Identity Toolkit is available
+        decoded = await auth.verifyIdToken(idToken, true);
+      } catch (revokedErr: any) {
+        if (!isIdentityToolkitLimitationError(revokedErr)) {
+          throw revokedErr;
+        }
+        // Fallback for AI Studio preview host (project 103055773509) / local dev lacking Identity Toolkit IAM:
+        // Still cryptographically verifies Firebase RS256 signature, issuer, audience, and expiry.
+        decoded = await auth.verifyIdToken(idToken, false);
+      }
 
       // Enforce server-side session timeout using signed Firebase auth_time claim
       if (SESSION_MAX_AGE_SECONDS > 0 && typeof decoded.auth_time === "number") {
@@ -745,51 +776,29 @@ async function startServer() {
     }
   });
 
-  // Admin API: Disable User
-  app.post("/api/admin/users/:uid/disable", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
-    const { uid } = req.params;
-    const callerUid = (req as any).user?.uid;
-
-    if (!isValidUidOrEmailParam(uid) || uid === "undefined" || uid === "null") {
-      return res.status(400).json({ error: "Invalid UID provided" });
-    }
-    if (uid === callerUid) {
-      return res.status(400).json({ error: "Administrators cannot disable their own account" });
+  const setAccountDisabledState = async (uid: string, disabled: boolean): Promise<{ clientFirestoreSyncRequired: boolean }> => {
+    try {
+      await auth.updateUser(uid, { disabled });
+      if (disabled) {
+        await auth.revokeRefreshTokens(uid);
+      }
+    } catch (authError: any) {
+      const errorCode = String(authError?.code || "");
+      if (errorCode === "auth/user-not-found") {
+        console.log(`User ${uid} not found in Auth, updating Firestore flag only.`);
+      } else if (isIdentityToolkitLimitationError(authError)) {
+        console.warn("Identity Toolkit permission limited; falling back to Firestore disabled flag.");
+      } else {
+        throw authError;
+      }
     }
 
     try {
-      try {
-        await auth.updateUser(uid, { disabled: true });
-        await auth.revokeRefreshTokens(uid);
-      } catch (authError: any) {
-        const errorMsg = String(authError.message || "");
-        const errorCode = String(authError.code || "");
-        const errorStatus = String(authError.status || "");
-
-        if (errorCode === "auth/user-not-found") {
-          console.log("User not found in Auth, updating Firestore disabled flag only.");
-        } else if (
-          errorMsg.toUpperCase().includes("PERMISSION_DENIED") ||
-          errorMsg.toUpperCase().includes("FORBIDDEN") ||
-          errorMsg.includes("403") ||
-          errorMsg.includes("Identity Toolkit API") ||
-          errorCode.includes("permission-denied") ||
-          errorCode.includes("403") ||
-          errorCode === "7" ||
-          errorStatus === "403" ||
-          errorStatus === "7"
-        ) {
-          console.warn("Identity Toolkit permission limited; falling back to Firestore disabled flag.");
-        } else {
-          throw authError;
-        }
-      }
-
       const db = getDb();
       const userRef = db.collection("users").doc(uid);
       const userDoc = await userRef.get();
       if (userDoc.exists) {
-        await userRef.update({ disabled: true });
+        await userRef.update({ disabled });
       } else {
         let emailToSearch = "";
         try {
@@ -803,12 +812,35 @@ async function startServer() {
         if (emailToSearch) {
           const emailQuery = await db.collection("users").where("email", "==", emailToSearch).get();
           for (const d of emailQuery.docs) {
-            await d.ref.update({ disabled: true });
+            await d.ref.update({ disabled });
           }
         }
       }
+      return { clientFirestoreSyncRequired: false };
+    } catch (dbError: any) {
+      if (isIdentityToolkitLimitationError(dbError)) {
+        console.warn("Backend Firestore Admin credential unavailable; delegating flag update to authenticated admin client.");
+        return { clientFirestoreSyncRequired: true };
+      }
+      throw dbError;
+    }
+  };
 
-      res.json({ message: "User disabled successfully" });
+  // Admin API: Disable User
+  app.post("/api/admin/users/:uid/disable", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
+    const { uid } = req.params;
+    const callerUid = (req as any).user?.uid;
+
+    if (!isValidUidOrEmailParam(uid) || uid === "undefined" || uid === "null") {
+      return res.status(400).json({ error: "Invalid UID provided" });
+    }
+    if (uid === callerUid) {
+      return res.status(400).json({ error: "Administrators cannot disable their own account" });
+    }
+
+    try {
+      const { clientFirestoreSyncRequired } = await setAccountDisabledState(uid, true);
+      res.json({ message: "User disabled successfully", clientFirestoreSyncRequired });
     } catch (error: any) {
       console.error("Error disabling user:", error.code || error.message);
       res.status(500).json({ error: "Failed to disable user" });
@@ -824,56 +856,8 @@ async function startServer() {
     }
 
     try {
-      try {
-        await auth.updateUser(uid, { disabled: false });
-      } catch (authError: any) {
-        const errorMsg = String(authError.message || "");
-        const errorCode = String(authError.code || "");
-        const errorStatus = String(authError.status || "");
-
-        if (errorCode === "auth/user-not-found") {
-          console.log("User not found in Auth, updating Firestore disabled flag only.");
-        } else if (
-          errorMsg.toUpperCase().includes("PERMISSION_DENIED") ||
-          errorMsg.toUpperCase().includes("FORBIDDEN") ||
-          errorMsg.includes("403") ||
-          errorMsg.includes("Identity Toolkit API") ||
-          errorCode.includes("permission-denied") ||
-          errorCode.includes("403") ||
-          errorCode === "7" ||
-          errorStatus === "403" ||
-          errorStatus === "7"
-        ) {
-          console.warn("Identity Toolkit permission limited; falling back to Firestore enabled flag.");
-        } else {
-          throw authError;
-        }
-      }
-
-      const db = getDb();
-      const userRef = db.collection("users").doc(uid);
-      const userDoc = await userRef.get();
-      if (userDoc.exists) {
-        await userRef.update({ disabled: false });
-      } else {
-        let emailToSearch = "";
-        try {
-          const userAuth = await auth.getUser(uid);
-          emailToSearch = userAuth.email || "";
-        } catch {
-          if (uid.includes("@")) {
-            emailToSearch = uid;
-          }
-        }
-        if (emailToSearch) {
-          const emailQuery = await db.collection("users").where("email", "==", emailToSearch).get();
-          for (const d of emailQuery.docs) {
-            await d.ref.update({ disabled: false });
-          }
-        }
-      }
-
-      res.json({ message: "User enabled successfully" });
+      const { clientFirestoreSyncRequired } = await setAccountDisabledState(uid, false);
+      res.json({ message: "User enabled successfully", clientFirestoreSyncRequired });
     } catch (error: any) {
       console.error("Error enabling user:", error.code || error.message);
       res.status(500).json({ error: "Failed to enable user" });

@@ -2612,11 +2612,11 @@ function AppContent() {
           return;
         }
       }
-      handleFirestoreError(
-        error,
-        OperationType.WRITE,
-        `users/${targetUser.uid}`,
-      );
+      console.error("Error updating user role:", error);
+      setQuickActionResult({
+        type: "error",
+        message: `更改權限失敗：${error?.message || "Firestore 拒絕寫入"}`,
+      });
     }
   };
 
@@ -2899,6 +2899,7 @@ function AppContent() {
 
     try {
       await updateDoc(doc(db, "users", editingUser.uid), {
+        uid: editingUser.uid,
         displayName: editingUser.displayName,
         role: editingUser.role,
         rank: editingUser.rank || "",
@@ -2906,6 +2907,10 @@ function AppContent() {
       });
       setShowEditUserModal(false);
       setEditingUser(null);
+      setQuickActionResult({
+        type: "success",
+        message: "已更新用戶資料",
+      });
     } catch (error: any) {
       // Handle potential migration (ID changed from email to UID)
       if (
@@ -2920,6 +2925,7 @@ function AppContent() {
         if (!querySnapshot.empty) {
           const actualDoc = querySnapshot.docs[0];
           await updateDoc(doc(db, "users", actualDoc.id), {
+            uid: actualDoc.data()?.uid || actualDoc.id,
             displayName: editingUser.displayName,
             role: editingUser.role,
             rank: editingUser.rank || "",
@@ -2927,14 +2933,18 @@ function AppContent() {
           });
           setShowEditUserModal(false);
           setEditingUser(null);
+          setQuickActionResult({
+            type: "success",
+            message: "已更新用戶資料",
+          });
           return;
         }
       }
-      handleFirestoreError(
-        error,
-        OperationType.WRITE,
-        `users/${editingUser.uid}`,
-      );
+      console.error("Error updating user profile:", error);
+      setQuickActionResult({
+        type: "error",
+        message: `更新用戶資料失敗：${error?.message || "Firestore 拒絕寫入"}`,
+      });
     }
   };
 
