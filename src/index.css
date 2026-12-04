@@ -58,6 +58,15 @@
   }
 }
 
+/* iOS / iPhone PWA Safe Area utilities (Dynamic Island & Home Indicator) */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
 @layer components {
   .m3-card {
     @apply bg-m3-surface-container rounded-3xl p-6 transition-all duration-200;

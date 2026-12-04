@@ -5548,7 +5548,7 @@ function AppContent() {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed top-0 left-0 h-full w-72 bg-m3-surface-container border-r border-m3-outline/10 z-50 transition-transform duration-300 ease-in-out transform",
+          "fixed top-0 left-0 h-full w-72 bg-m3-surface-container border-r border-m3-outline/10 z-50 pt-safe pb-safe transition-transform duration-300 ease-in-out transform",
           isSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
       >
@@ -5797,30 +5797,31 @@ function AppContent() {
       </aside>
 
       {/* Header */}
-      <header className="bg-m3-surface-container sticky top-0 z-30 border-b border-m3-outline/10 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+      <header className="bg-m3-surface-container sticky top-0 z-30 border-b border-m3-outline/10 shadow-sm pt-safe">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
             <button
               onClick={() => setIsSidebarOpen(true)}
-              className="p-2 hover:bg-m3-surface-variant/20 rounded-full transition-colors text-m3-on-surface"
+              className="p-2.5 hover:bg-m3-surface-variant/20 rounded-full transition-colors text-m3-on-surface touch-manipulation shrink-0"
               title="Open Menu"
+              aria-label="Open Menu"
             >
               <Menu size={24} />
             </button>
-            <div className="bg-m3-primary p-2 rounded-xl text-m3-on-primary shadow-sm hidden sm:block">
+            <div className="bg-m3-primary p-2 rounded-xl text-m3-on-primary shadow-sm hidden sm:block shrink-0">
               <Package className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="font-bold text-lg leading-none text-m3-on-surface">
+            <div className="min-w-0">
+              <h1 className="font-bold text-base sm:text-lg leading-none text-m3-on-surface truncate">
                 {t("system_title")}
               </h1>
-              <p className="text-xs uppercase font-bold tracking-widest text-m3-on-surface-variant mt-1.5">
+              <p className="text-[10px] sm:text-xs uppercase font-bold tracking-widest text-m3-on-surface-variant mt-1 truncate">
                 {t("system_subtitle")}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2 sm:gap-6 shrink-0">
             {/* Language Toggle */}
             <div className="flex bg-m3-surface-variant/20 rounded-full p-1 border border-m3-outline/5 transition-all shadow-inner">
               <button
@@ -5848,7 +5849,7 @@ function AppContent() {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="bg-m3-primary-container text-m3-on-primary-container px-3 py-1.5 text-xs uppercase font-bold tracking-widest rounded-full shadow-sm border border-m3-primary/10">
+              <span className="hidden md:inline-flex bg-m3-primary-container text-m3-on-primary-container px-3 py-1.5 text-xs uppercase font-bold tracking-widest rounded-full shadow-sm border border-m3-primary/10">
                 {t("home")} /{" "}
                 {activeTab === "inventory"
                   ? t("nav_inventory")
@@ -5954,7 +5955,7 @@ function AppContent() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-8">
         {isLocked && (
           <div className="mb-6 p-4 bg-red-600 text-white font-black uppercase tracking-widest flex items-center gap-3 animate-in slide-in-from-top-4 duration-300 shadow-[4px_4px_0px_0px_rgba(20,20,20,1)]">
             <AlertCircle size={24} />
@@ -10028,7 +10029,7 @@ function AppContent() {
         )}
       </main>
         {/* Bottom Navigation (Mobile Only) */}
-        <nav className="fixed bottom-0 left-0 right-0 bg-m3-surface-container border-t border-m3-outline/10 z-40 md:hidden flex items-center justify-around p-2 pb-safe shadow-[0px_-4px_12px_rgba(0,0,0,0.05)]">
+        <nav className="fixed bottom-0 left-0 right-0 bg-m3-surface-container border-t border-m3-outline/10 z-40 md:hidden flex items-center justify-around pt-2 px-2 pb-safe shadow-[0px_-4px_12px_rgba(0,0,0,0.05)] touch-manipulation">
           <button
             onClick={() => setActiveTab("borrow")}
             className={cn(
