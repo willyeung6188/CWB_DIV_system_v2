@@ -97,14 +97,19 @@ export function initClientDiagnostics(): void {
   });
 
   // Record failed same-origin /api/* calls for admin troubleshooting without altering fetch behavior
+  if (typeof window.fetch !== "function") return;
+
   const nativeFetch = window.fetch.bind(window);
-  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const wrappedFetch: typeof window.fetch = async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response> => {
     const urlStr =
       typeof input === "string"
         ? input
         : input instanceof URL
           ? input.toString()
-          : input.url;
+          : input?.url || "";
     const isSameOriginApi =
       urlStr.startsWith("/api/") ||
       urlStr.startsWith(`${window.location.origin}/api/`);
@@ -143,4 +148,33 @@ export function initClientDiagnostics(): void {
       throw err;
     }
   };
+
+  try {
+    const desc =
+      Object.getOwnPropertyDescriptor(window, "fetch") ||
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(window), "fetch");
+
+    if (!desc || desc.writable) {
+      window.fetch = wrappedFetch;
+    } else if (desc.configurable) {
+      Object.defineProperty(window, "fetch", {
+        configurable: true,
+        enumerable: desc.enumerable ?? true,
+        writable: true,
+        value: wrappedFetch,
+      });
+    } else {
+      recordClientDiagnostic({
+        level: "info",
+        category: "diagnostics",
+        message: "window.fetch is read-only in this browser environment; API fetch logging skipped.",
+      });
+    }
+  } catch (err: any) {
+    recordClientDiagnostic({
+      level: "info",
+      category: "diagnostics",
+      message: `Skipped fetch wrapper (${err?.message || "non-configurable fetch"})`,
+    });
+  }
 }
