@@ -189,6 +189,52 @@ const createRateLimiter = (options: {
 };
 
 // =========================================================================
+// Server-Side Diagnostics Ring Buffer (Redacted, Admin-Only Readout)
+// =========================================================================
+
+interface ServerDiagnosticEvent {
+  id: string;
+  timestamp: string;
+  level: "info" | "warn" | "error";
+  category: string;
+  method?: string;
+  path?: string;
+  status?: number;
+  message: string;
+}
+
+const SERVER_DIAGNOSTICS_LIMIT = 50;
+const serverDiagnosticsBuffer: ServerDiagnosticEvent[] = [];
+
+const sanitizeDiagnosticText = (input: unknown, maxLen: number = 240): string => {
+  const raw = sanitizeSingleLine(input, maxLen * 2);
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [REDACTED]")
+    .replace(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/gi, "[GAS_URL_REDACTED]")
+    .replace(/\b(AIza[A-Za-z0-9_-]{10,}|re_[A-Za-z0-9_]{10,}|bot\d+:[A-Za-z0-9_-]{10,})\b/g, "[SECRET_REDACTED]")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[EMAIL_REDACTED]")
+    .slice(0, maxLen);
+};
+
+const recordServerDiagnosticEvent = (
+  event: Omit<ServerDiagnosticEvent, "id" | "timestamp">,
+) => {
+  serverDiagnosticsBuffer.push({
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: new Date().toISOString(),
+    level: event.level,
+    category: sanitizeSingleLine(event.category, 40) || "server",
+    ...(event.method ? { method: sanitizeSingleLine(event.method, 10) } : {}),
+    ...(event.path ? { path: sanitizeSingleLine(event.path, 120) } : {}),
+    ...(typeof event.status === "number" ? { status: event.status } : {}),
+    message: sanitizeDiagnosticText(event.message, 240),
+  });
+  if (serverDiagnosticsBuffer.length > SERVER_DIAGNOSTICS_LIMIT) {
+    serverDiagnosticsBuffer.splice(0, serverDiagnosticsBuffer.length - SERVER_DIAGNOSTICS_LIMIT);
+  }
+};
+
+// =========================================================================
 // External Service Configuration (Env Vars Only)
 // =========================================================================
 
@@ -314,6 +360,25 @@ async function startServer() {
     return express.json({ limit: "256kb" })(req, res, next);
   });
 
+  // Capture redacted API 4xx/5xx diagnostic events automatically
+  app.use((req, res, next) => {
+    if (!req.path.startsWith("/api/")) return next();
+    const startMs = Date.now();
+    res.on("finish", () => {
+      if (res.statusCode >= 500 || (res.statusCode >= 400 && !req.path.startsWith("/api/admin/diagnostics"))) {
+        recordServerDiagnosticEvent({
+          level: res.statusCode >= 500 ? "error" : "warn",
+          category: "http",
+          method: req.method,
+          path: req.path,
+          status: res.statusCode,
+          message: `${req.method} ${req.path} -> HTTP ${res.statusCode} (${Date.now() - startMs}ms)`,
+        });
+      }
+    });
+    next();
+  });
+
   // Global API rate limiter
   const apiGeneralLimiter = createRateLimiter({
     windowMs: 60 * 1000,
@@ -405,6 +470,14 @@ async function startServer() {
       return { decoded };
     } catch (error: any) {
       console.error("Token verification failed:", error.code || error.name);
+      recordServerDiagnosticEvent({
+        level: "warn",
+        category: "auth",
+        method: req.method,
+        path: req.path,
+        status: 401,
+        message: `Token verification failed (${error?.code || error?.name || "invalid_token"})`,
+      });
       return { status: 401, error: "Unauthorized: Authentication failed" };
     }
   };
@@ -1290,6 +1363,14 @@ async function startServer() {
       }
 
       if (!response.ok || parsed?.status === "error") {
+        recordServerDiagnosticEvent({
+          level: "error",
+          category: "gas",
+          method: "POST",
+          path: "/api/uniform/gas-backup",
+          status: response.status,
+          message: parsed?.message || `GAS responded with status ${response.status}`,
+        });
         return res.status(502).json({
           success: false,
           error: sanitizeSingleLine(parsed?.message || `GAS responded with status ${response.status}`, 200),
@@ -1299,8 +1380,187 @@ async function startServer() {
       return res.json({ success: true, result: parsed });
     } catch (error: any) {
       console.error("GAS backup proxy error:", error.message || error);
+      recordServerDiagnosticEvent({
+        level: "error",
+        category: "gas",
+        method: "POST",
+        path: "/api/uniform/gas-backup",
+        status: 502,
+        message: error?.message || "GAS backup delivery failed",
+      });
       return res.status(502).json({ success: false, error: "GAS backup delivery failed" });
     }
+  });
+
+  // =========================================================================
+  // Admin-Only System Diagnostics & Live Probes (Never Exposes Secrets)
+  // =========================================================================
+
+  app.get("/api/admin/diagnostics", verifyAdmin, sensitiveActionLimiter, async (_req, res) => {
+    const startMs = Date.now();
+    let firestoreOk = false;
+    let firestoreError = "";
+
+    try {
+      const db = getDb();
+      await db.collection("users").limit(1).get();
+      firestoreOk = true;
+    } catch (err: any) {
+      firestoreError = sanitizeDiagnosticText(err?.code || err?.message || "Firestore read failed", 140);
+      recordServerDiagnosticEvent({
+        level: "error",
+        category: "firestore",
+        method: "GET",
+        path: "/api/admin/diagnostics",
+        status: 500,
+        message: firestoreError,
+      });
+    }
+
+    const firestoreLatencyMs = Date.now() - startMs;
+    const rawTelegramToken = stripOuterQuotes(process.env.TELEGRAM_BOT_TOKEN || "");
+    const rawTelegramChat = stripOuterQuotes(process.env.TELEGRAM_CHAT_ID || "");
+    const rawResendKey = stripOuterQuotes(process.env.RESEND_API_KEY || "");
+    const rawGeminiKey = stripOuterQuotes(process.env.GEMINI_API_KEY || "");
+    const rawCronSecret = stripOuterQuotes(process.env.CRON_SECRET || "");
+    const rawGasSecret = stripOuterQuotes(process.env.GAS_WEBHOOK_SECRET || "");
+
+    res.json({
+      server: {
+        nodeVersion: process.version,
+        nodeEnv: process.env.NODE_ENV || "development",
+        uptimeSeconds: Math.floor(process.uptime()),
+        serverTime: new Date().toISOString(),
+        sessionMaxAgeSeconds: SESSION_MAX_AGE_SECONDS,
+        firebaseProjectId: firebaseConfig.projectId || "default",
+        firebaseDatabaseId: firebaseConfig.databaseId || "(default)",
+      },
+      integrations: {
+        firebaseAdmin: {
+          ok: firestoreOk,
+          latencyMs: firestoreLatencyMs,
+          ...(firestoreError ? { error: firestoreError } : {}),
+        },
+        gasWebhook: {
+          configured: Boolean(getServerGasWebhookUrl()),
+          secretConfigured: Boolean(rawGasSecret),
+        },
+        telegram: {
+          configured: Boolean(rawTelegramToken && rawTelegramChat),
+        },
+        resendEmail: {
+          configured: Boolean(rawResendKey),
+        },
+        googleSheets: {
+          configured: Boolean(SPREADSHEET_ID && GOOGLE_SERVICE_ACCOUNT_EMAIL && GOOGLE_PRIVATE_KEY),
+        },
+        geminiAi: {
+          configured: Boolean(rawGeminiKey),
+        },
+        cronSecret: {
+          configured: Boolean(rawCronSecret),
+        },
+      },
+      recentEvents: serverDiagnosticsBuffer.slice().reverse(),
+    });
+  });
+
+  app.post("/api/admin/diagnostics/probe", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
+    const target = sanitizeSingleLine(req.body?.target, 32);
+    const startMs = Date.now();
+
+    if (target === "firestore") {
+      try {
+        const db = getDb();
+        const snap = await db.collection("users").limit(1).get();
+        return res.json({
+          target,
+          ok: true,
+          latencyMs: Date.now() - startMs,
+          detail: `Firestore reachable (sample docs: ${snap.size})`,
+        });
+      } catch (err: any) {
+        const msg = sanitizeDiagnosticText(err?.code || err?.message || "Firestore probe failed", 160);
+        recordServerDiagnosticEvent({ level: "error", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: 500, message: msg });
+        return res.json({ target, ok: false, latencyMs: Date.now() - startMs, detail: msg });
+      }
+    }
+
+    if (target === "gas") {
+      const targetUrl = getServerGasWebhookUrl();
+      if (!targetUrl) {
+        return res.json({ target, ok: false, latencyMs: 0, detail: "GAS_WEBHOOK_URL is not configured on server" });
+      }
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        const headers: Record<string, string> = { "Content-Type": "text/plain;charset=utf-8" };
+        const gasSecret = stripOuterQuotes(process.env.GAS_WEBHOOK_SECRET || "");
+        if (gasSecret) headers["X-Webhook-Secret"] = gasSecret;
+
+        const resp = await fetch(targetUrl, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ action: "ping" }),
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timeout));
+
+        const latencyMs = Date.now() - startMs;
+        if (!resp.ok) {
+          const msg = `GAS responded with HTTP ${resp.status}`;
+          recordServerDiagnosticEvent({ level: "warn", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: resp.status, message: msg });
+          return res.json({ target, ok: false, latencyMs, status: resp.status, detail: msg });
+        }
+        return res.json({
+          target,
+          ok: true,
+          latencyMs,
+          status: resp.status,
+          detail: `GAS Webhook reachable (HTTP ${resp.status})`,
+        });
+      } catch (err: any) {
+        const msg = sanitizeDiagnosticText(err?.name === "AbortError" ? "GAS probe timed out (8s)" : err?.message || "GAS probe failed", 160);
+        recordServerDiagnosticEvent({ level: "error", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: 502, message: msg });
+        return res.json({ target, ok: false, latencyMs: Date.now() - startMs, detail: msg });
+      }
+    }
+
+    if (target === "telegram") {
+      const rawToken = stripOuterQuotes(process.env.TELEGRAM_BOT_TOKEN || "");
+      const rawChatId = stripOuterQuotes(process.env.TELEGRAM_CHAT_ID || "");
+      if (!rawToken || !rawChatId) {
+        return res.json({ target, ok: false, latencyMs: 0, detail: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured" });
+      }
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        const resp = await fetch(`https://api.telegram.org/bot${rawToken}/getMe`, {
+          method: "GET",
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timeout));
+        const latencyMs = Date.now() - startMs;
+        const parsed = await resp.json().catch(() => null);
+        if (!resp.ok || !parsed?.ok) {
+          const msg = `Telegram Bot API HTTP ${resp.status}`;
+          recordServerDiagnosticEvent({ level: "warn", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: resp.status, message: msg });
+          return res.json({ target, ok: false, latencyMs, detail: msg });
+        }
+        const botName = parsed?.result?.username ? `@${sanitizeSingleLine(parsed.result.username, 64)}` : "Bot verified";
+        return res.json({ target, ok: true, latencyMs, detail: `Telegram Bot OK (${botName})` });
+      } catch (err: any) {
+        const msg = sanitizeDiagnosticText(err?.name === "AbortError" ? "Telegram probe timed out (8s)" : err?.message || "Telegram probe failed", 160);
+        recordServerDiagnosticEvent({ level: "error", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: 502, message: msg });
+        return res.json({ target, ok: false, latencyMs: Date.now() - startMs, detail: msg });
+      }
+    }
+
+    return res.status(400).json({ error: "Unsupported diagnostic probe target" });
+  });
+
+  app.post("/api/admin/diagnostics/clear", verifyAdmin, sensitiveActionLimiter, (_req, res) => {
+    serverDiagnosticsBuffer.length = 0;
+    recordServerDiagnosticEvent({ level: "info", category: "diagnostics", method: "POST", path: "/api/admin/diagnostics/clear", status: 200, message: "Diagnostic log buffer cleared by admin" });
+    res.json({ success: true });
   });
 
   // =========================================================================
@@ -1759,6 +2019,11 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    recordServerDiagnosticEvent({
+      level: "info",
+      category: "boot",
+      message: `Server started (${process.env.NODE_ENV || "development"}) on port ${PORT}`,
+    });
   });
 }
 

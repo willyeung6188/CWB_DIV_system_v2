@@ -6,7 +6,6 @@ import {
 import { format } from "date-fns";
 import { UniformRecord } from "../types";
 import { cn } from "../lib/utils";
-import { escapeHtml } from "../lib/sanitize";
 import { exportRowsToExcel } from "../lib/excelExport";
 
 interface UniformHistoryProps {
@@ -22,6 +21,7 @@ interface UniformHistoryProps {
   handleReverseUniformRecord: (record: UniformRecord) => void;
   handleExportSingleRecordPDF: (record: UniformRecord, picSig?: string, memberSig?: string) => void;
   handleExportMemberHistoryPDF?: (record: UniformRecord, picSig?: string, memberSig?: string) => void;
+  handleDownloadMemberHistoryPDF?: (record: UniformRecord, picSig?: string, memberSig?: string) => void;
   t: (key: string, variables?: Record<string, string | number>) => string;
 }
 
@@ -38,6 +38,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
   handleReverseUniformRecord,
   handleExportSingleRecordPDF,
   handleExportMemberHistoryPDF,
+  handleDownloadMemberHistoryPDF,
   t,
 }) => {
 
@@ -86,10 +87,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
     );
   };
 
-  const handleExportUniformHistoryPDF = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-
+  const handleExportUniformHistoryPDF = async () => {
     const filteredRecords = uniformRecords.filter(
       (record) =>
         !uniformHistorySearch ||
@@ -101,114 +99,8 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           .includes(uniformHistorySearch.toLowerCase()),
     );
 
-    const recordsHtml = filteredRecords
-      .map(
-        (record) => `
-      <tr style="border-bottom: 1px solid #eee;">
-        <td style="padding: 10px; font-size: 11px;">${escapeHtml(formatDateTime(record.timestamp))}</td>
-        <td style="padding: 10px; font-size: 11px;">
-          <span style="font-weight: bold; color: ${
-            record.transactionType === "issue" ||
-            record.transactionType === "reversal"
-              ? "#10b981"
-              : record.transactionType === "exchange"
-                ? "#3b82f6"
-                : record.transactionType === "return"
-                  ? "#ef4444"
-                  : "#f59e0b"
-          }">
-            ${escapeHtml(
-              record.transactionType === "issue"
-                ? t("issue_label")
-                : record.transactionType === "exchange"
-                  ? t("exchange_label")
-                  : record.transactionType === "return"
-                    ? t("return_label")
-                    : record.transactionType === "reversal"
-                      ? t("reversal_label")
-                      : record.transactionType === "restock"
-                        ? t("restock_label")
-                        : t("backorder_label"),
-            )}
-          </span>
-        </td>
-        <td style="padding: 10px; font-size: 11px;">
-          <div style="font-weight: bold;">${escapeHtml(record.userName)}</div>
-          <div style="font-size: 9px; color: #666;">${escapeHtml(record.userRank)} | ${escapeHtml(record.userMemberNo)}</div>
-        </td>
-        <td style="padding: 10px; font-size: 11px;">
-          ${record.items
-            .map(
-              (item) => `
-            <div style="${
-              item.exchangeType === "return"
-                ? "color: #ef4444;"
-                : item.exchangeType === "issue"
-                  ? "color: #3b82f6;"
-                  : ""
-            }">
-              ${escapeHtml(item.itemName)} x${escapeHtml(item.quantity)} ${item.size ? `(${escapeHtml(item.size)})` : ""}
-              ${item.exchangeType ? `[${escapeHtml(item.exchangeType === "return" ? t("return_action") : t("issue_action"))}]` : ""}
-            </div>
-          `,
-            )
-            .join("")}
-        </td>
-        <td style="padding: 10px; font-size: 10px; color: #666;">${escapeHtml(record.remarks || "-")}</td>
-      </tr>
-    `,
-      )
-      .join("");
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>${escapeHtml(t("history_report_title"))}</title>
-          <style>
-            body { font-family: sans-serif; padding: 40px; color: #333; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-            th { text-align: left; background: #f8f9fa; padding: 12px 10px; font-size: 10px; text-transform: uppercase; border-bottom: 2px solid #ddd; }
-            .header { border-bottom: 3px solid #141414; padding-bottom: 20px; margin-bottom: 30px; }
-            .date { font-family: monospace; font-size: 12px; color: #666; }
-            @media print {
-              .no-print { display: none !important; }
-              body { padding: 0; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="no-print" style="position: fixed; top: 20px; right: 20px; z-index: 999;">
-            <button onclick="window.print()" style="padding: 10px 24px; background: #141414; color: white; border: none; font-weight: bold; cursor: pointer; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
-              ${escapeHtml(t("print_or_pdf"))}
-            </button>
-          </div>
-          <div class="header">
-            <h1 style="margin: 0; font-size: 24px;">${escapeHtml(t("st_john_title"))}</h1>
-            <h2 style="margin: 5px 0 0 0; font-size: 18px; color: #666;">${escapeHtml(t("uniform_report_title"))}</h2>
-            <div class="date">${escapeHtml(t("report_generated"))} ${escapeHtml(format(new Date(), "yyyy-MM-dd HH:mm:ss"))}</div>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>${escapeHtml(t("time_label"))}</th>
-                <th>${escapeHtml(t("category"))}</th>
-                <th>${escapeHtml(t("member_info_label"))}</th>
-                <th>${escapeHtml(t("nav_inventory"))}</th>
-                <th>${escapeHtml(t("remarks_label"))}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${recordsHtml}
-            </tbody>
-          </table>
-          <div style="margin-top: 50px; text-align: right; font-size: 10px; color: #aaa;">
-            * END OF REPORT *
-          </div>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
+    const { printAllUniformRecordsReport } = await import("../utils/uniformPdfTemplates");
+    await printAllUniformRecordsReport(filteredRecords, t);
   };
 
   return (
@@ -412,6 +304,19 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                       >
                         <History size={14} className="text-amber-700" />
                         <span>{t("print_member_history_short")}</span>
+                      </button>
+                    )}
+
+                    {/* 直接下載隊員完整往來歷史 PDF */}
+                    {handleDownloadMemberHistoryPDF && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadMemberHistoryPDF(record)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 md:py-2 bg-emerald-50 text-emerald-800 rounded-xl text-xs md:text-sm font-black hover:bg-emerald-100 transition-all border border-emerald-200 shadow-sm"
+                        title={t("download_member_history_pdf")}
+                      >
+                        <FileDown size={14} className="text-emerald-700" />
+                        <span>{t("download_member_history_pdf")}</span>
                       </button>
                     )}
 

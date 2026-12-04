@@ -266,8 +266,79 @@ function AppContent() {
     };
   }, [showSignatureModal, userProfile?.role]);
   const [isSubmittingPdf, setIsSubmittingPdf] = useState(false);
+  const [isPrintingVoucher, setIsPrintingVoucher] = useState(false);
+  const [isDownloadingHistoryPdf, setIsDownloadingHistoryPdf] = useState(false);
+  const [signatureModalFeedback, setSignatureModalFeedback] = useState<{
+    type: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
+  const [showVoucherPreview, setShowVoucherPreview] = useState(false);
+  const [voucherPreviewMode, setVoucherPreviewMode] = useState<"single" | "history">("single");
+  const [voucherPreviewHtml, setVoucherPreviewHtml] = useState("");
   const [picSignatureData, setPicSignatureData] = useState<string | null>(null);
   const [memberSignatureData, setMemberSignatureData] = useState<string | null>(null);
+
+  // Reset modal feedback when modal opens/closes or record changes
+  useEffect(() => {
+    if (!showSignatureModal) {
+      setSignatureModalFeedback(null);
+      setShowVoucherPreview(false);
+      setVoucherPreviewMode("single");
+      setVoucherPreviewHtml("");
+    }
+  }, [showSignatureModal]);
+
+  // Build isolated live preview HTML inside Signature Modal when expanded
+  useEffect(() => {
+    if (!showSignatureModal || !showVoucherPreview || !selectedUniformRecord) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const templates = await import("./utils/uniformPdfTemplates");
+        let bodyContent = "";
+        let title = "Voucher Preview";
+
+        if (voucherPreviewMode === "history") {
+          const userRecords = await getUserRelatedUniformRecords(selectedUniformRecord);
+          bodyContent = templates.generateMemberHistoryHTML(
+            selectedUniformRecord,
+            userRecords,
+            picSignatureData || undefined,
+            memberSignatureData || undefined,
+            t,
+          );
+          title = `Member Uniform Statement - ${selectedUniformRecord.userName || "Member"}`;
+        } else {
+          bodyContent = templates.generateSingleRecordVoucherHTML(
+            selectedUniformRecord,
+            picSignatureData || undefined,
+            memberSignatureData || undefined,
+            t,
+          );
+          title = `Uniform Voucher - ${selectedUniformRecord.userName || "Member"}`;
+        }
+
+        if (!cancelled) {
+          setVoucherPreviewHtml(templates.buildFullVoucherHtmlDocument(title, bodyContent));
+        }
+      } catch (err) {
+        console.error("Failed to build voucher preview:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    showSignatureModal,
+    showVoucherPreview,
+    voucherPreviewMode,
+    selectedUniformRecord,
+    picSignatureData,
+    memberSignatureData,
+    t,
+  ]);
   const [recipientEmailInput, setRecipientEmailInput] = useState<string>("");
 
   useEffect(() => {
@@ -2867,10 +2938,7 @@ function AppContent() {
     }
   };
 
-  const handleExportUniformHistoryPDF = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-
+  const handleExportUniformHistoryPDF = async () => {
     const filteredRecords = uniformRecords.filter(
       (record) =>
         !uniformHistorySearch ||
@@ -2881,159 +2949,10 @@ function AppContent() {
           ?.toLowerCase()
           .includes(uniformHistorySearch.toLowerCase()),
     );
-
-    const recordsHtml = filteredRecords
-      .map(
-        (record) => `
-      <tr style="border-bottom: 1px solid #eee;">
-        <td style="padding: 10px; font-size: 11px;">${escapeHtml(formatDateTime(record.timestamp))}</td>
-        <td style="padding: 10px; font-size: 11px;">
-          <span style="font-weight: bold; color: ${
-            record.transactionType === "issue" ||
-            record.transactionType === "reversal"
-              ? "#10b981"
-              : record.transactionType === "exchange"
-                ? "#3b82f6"
-                : record.transactionType === "return"
-                  ? "#ef4444"
-                  : "#f59e0b"
-          }">
-            ${escapeHtml(
-              record.transactionType === "issue"
-                ? t("issue_label")
-                : record.transactionType === "exchange"
-                  ? t("exchange_label")
-                  : record.transactionType === "return"
-                    ? t("return_label")
-                    : record.transactionType === "reversal"
-                      ? t("reversal_label")
-                      : record.transactionType === "restock"
-                        ? t("restock_label")
-                        : t("backorder_label"),
-            )}
-          </span>
-        </td>
-        <td style="padding: 10px; font-size: 11px;">
-          <div style="font-weight: bold;">${escapeHtml(record.userName)}</div>
-          <div style="font-size: 9px; color: #666;">${escapeHtml(record.userRank)} | ${escapeHtml(record.userMemberNo)}</div>
-        </td>
-        <td style="padding: 10px; font-size: 11px;">
-          ${record.items
-            .map(
-              (item) => `
-            <div style="${
-              item.exchangeType === "return"
-                ? "color: #ef4444;"
-                : item.exchangeType === "issue"
-                  ? "color: #3b82f6;"
-                  : ""
-            }">
-              ${
-                record.transactionType === "exchange"
-                  ? item.exchangeType === "return"
-                    ? `<b>[${escapeHtml(t("return_tag_short"))}]</b> `
-                    : `<b>[${escapeHtml(t("issue_tag_short"))}]</b> `
-                  : ""
-              }
-              ${escapeHtml(item.itemName)} x${escapeHtml(item.quantity)} 
-              ${item.size ? `(${escapeHtml(item.size)})` : ""} 
-            </div>
-          `,
-            )
-            .join("")}
-        </td>
-        <td style="padding: 10px; font-size: 11px; font-weight: bold; color: #f59e0b;">
-          ${record.items
-            .map(
-              (item) => `
-            <div style="${
-              record.transactionType === "exchange"
-                ? item.exchangeType === "return"
-                  ? "color: #ef4444;"
-                  : "color: #3b82f6;"
-                : ""
-            }">
-              ${item.secondaryQuantity ? `x${escapeHtml(item.secondaryQuantity)}` : "-"}
-            </div>
-          `,
-            )
-            .join("")}
-        </td>
-        <td style="padding: 10px; font-size: 11px; font-weight: bold; color: #6366f1;">
-          ${record.items
-            .map(
-              (item) => `
-            <div style="${
-              record.transactionType === "exchange"
-                ? item.exchangeType === "return"
-                  ? "color: #ef4444;"
-                  : "color: #3b82f6;"
-                : ""
-            }">
-              ${item.loanedQuantity ? `x${escapeHtml(item.loanedQuantity)}` : "-"}
-            </div>
-          `,
-            )
-            .join("")}
-        </td>
-        <td style="padding: 10px; font-size: 10px; color: #666;">${escapeHtml(record.remarks || "-")}</td>
-      </tr>
-    `,
-      )
-      .join("");
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Uniform History Report - ${escapeHtml(format(new Date(), "yyyy-MM-dd"))}</title>
-          <style>
-            body { font-family: sans-serif; padding: 40px; color: #141414; }
-            .header { text-align: center; border-bottom: 3px solid #141414; padding-bottom: 20px; margin-bottom: 30px; }
-            .header h1 { margin: 0; font-size: 24px; text-transform: uppercase; letter-spacing: 2px; }
-            .header p { margin: 5px 0 0; font-size: 12px; font-weight: bold; opacity: 0.6; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-            th { text-align: left; background: #f9f9f9; padding: 12px 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 2px solid #141414; }
-            .footer { margin-top: 50px; border-top: 1px solid #eee; padding-top: 10px; font-size: 9px; color: #999; text-align: right; }
-            @media print {
-              .no-print { display: none; }
-              body { padding: 0; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="no-print" style="position: fixed; top: 20px; right: 20px;">
-            <button onclick="window.print()" style="padding: 10px 20px; background: #141414; color: white; border: none; font-weight: bold; cursor: pointer; border-radius: 5px;">
-              ${escapeHtml(t("print_or_pdf"))}
-            </button>
-          </div>
-          <div class="header">
-            <h1>${escapeHtml(t("st_john_title"))}</h1>
-            <p>${escapeHtml(t("uniform_history_report_title_long"))}</p>
-            <div style="font-size: 10px; margin-top: 10px;">${escapeHtml(t("report_generated"))}${escapeHtml(formatDateTime(new Date()))}</div>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>${escapeHtml(t("header_date"))}</th>
-                <th>${escapeHtml(t("header_type"))}</th>
-                <th>${escapeHtml(t("header_member"))}</th>
-                <th>${escapeHtml(t("header_items"))}</th>
-                <th>${escapeHtml(t("header_pending"))}</th>
-                <th>${escapeHtml(t("header_loaned"))}</th>
-                <th>${escapeHtml(t("header_remarks"))}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${recordsHtml}
-            </tbody>
-          </table>
-          <div class="footer">
-            © ${new Date().getFullYear()} St. John Ambulance Brigade - Causeway Bay Division. Printed for official use only.
-          </div>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    const { printAllUniformRecordsReport } = await import("./utils/uniformPdfTemplates");
+    await printAllUniformRecordsReport(filteredRecords, t, (msg) => {
+      setQuickActionResult({ type: "error", message: msg });
+    });
   };
 
   const handleReverseUniformRecord = (record: UniformRecord) => {
@@ -3145,15 +3064,46 @@ function AppContent() {
     return matched;
   };
 
+  const downloadGeneratedPdf = (blob: Blob, pdf: any, fileName: string) => {
+    try {
+      const downloadUrl = URL.createObjectURL(blob);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = downloadUrl;
+      downloadLink.download = fileName;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      setTimeout(() => {
+        if (document.body.contains(downloadLink)) {
+          document.body.removeChild(downloadLink);
+        }
+        URL.revokeObjectURL(downloadUrl);
+      }, 3000);
+    } catch (dlErr) {
+      console.warn("Direct link download failed, fallback to pdf.save:", dlErr);
+      pdf.save(fileName);
+    }
+  };
+
   const handleExportSingleRecordPDF = async (
     record: UniformRecord,
     picSig?: string,
     memberSig?: string,
   ) => {
-    const { printSingleRecordVoucher } = await import("./utils/uniformPdfTemplates");
-    printSingleRecordVoucher(record, picSig, memberSig, t, (msg) => {
+    setIsPrintingVoucher(true);
+    setSignatureModalFeedback(null);
+    try {
+      const { printSingleRecordVoucher } = await import("./utils/uniformPdfTemplates");
+      await printSingleRecordVoucher(record, picSig, memberSig, t, (msg) => {
+        setSignatureModalFeedback({ type: "error", message: msg });
+        setQuickActionResult({ type: "error", message: msg });
+      });
+    } catch (err: any) {
+      const msg = err?.message || "列印當次紀錄憑證失敗";
+      setSignatureModalFeedback({ type: "error", message: msg });
       setQuickActionResult({ type: "error", message: msg });
-    });
+    } finally {
+      setIsPrintingVoucher(false);
+    }
   };
 
   const handleExportMemberHistoryPDF = async (
@@ -3161,13 +3111,57 @@ function AppContent() {
     picSig?: string,
     memberSig?: string,
   ) => {
-    const [userRecords, { printMemberHistoryVoucher }] = await Promise.all([
-      getUserRelatedUniformRecords(record),
-      import("./utils/uniformPdfTemplates"),
-    ]);
-    printMemberHistoryVoucher(record, userRecords, picSig, memberSig, t, (msg) => {
+    setIsPrintingVoucher(true);
+    setSignatureModalFeedback(null);
+    try {
+      const [userRecords, { printMemberHistoryVoucher }] = await Promise.all([
+        getUserRelatedUniformRecords(record),
+        import("./utils/uniformPdfTemplates"),
+      ]);
+      await printMemberHistoryVoucher(record, userRecords, picSig, memberSig, t, (msg) => {
+        setSignatureModalFeedback({ type: "error", message: msg });
+        setQuickActionResult({ type: "error", message: msg });
+      });
+    } catch (err: any) {
+      const msg = err?.message || "列印隊員完整往來歷史失敗";
+      setSignatureModalFeedback({ type: "error", message: msg });
       setQuickActionResult({ type: "error", message: msg });
-    });
+    } finally {
+      setIsPrintingVoucher(false);
+    }
+  };
+
+  const handleDownloadMemberHistoryPDF = async (
+    record: UniformRecord,
+    picSig?: string,
+    memberSig?: string,
+  ) => {
+    setIsDownloadingHistoryPdf(true);
+    setSignatureModalFeedback(null);
+    try {
+      const [userRecords, { createMemberHistoryPDF }] = await Promise.all([
+        getUserRelatedUniformRecords(record),
+        import("./utils/uniformPdfTemplates"),
+      ]);
+      const { pdf, blob, fileName } = await createMemberHistoryPDF(
+        record,
+        userRecords,
+        picSig,
+        memberSig,
+        t,
+      );
+      downloadGeneratedPdf(blob, pdf, fileName);
+      const successMsg = `已成功產生並下載隊員完整往來歷史 PDF【${fileName}】`;
+      setSignatureModalFeedback({ type: "success", message: successMsg });
+      setQuickActionResult({ type: "success", message: successMsg });
+    } catch (err: any) {
+      console.error("Error generating member history PDF:", err);
+      const msg = `產生隊員完整歷史 PDF 失敗: ${err?.message || "發生未知錯誤"}`;
+      setSignatureModalFeedback({ type: "error", message: msg });
+      setQuickActionResult({ type: "error", message: msg });
+    } finally {
+      setIsDownloadingHistoryPdf(false);
+    }
   };
 
   const generateRecordPDF = async (
@@ -3196,31 +3190,18 @@ function AppContent() {
   const handleSubmitSignaturesToGAS = async () => {
     if (!selectedUniformRecord) return;
     setIsSubmittingPdf(true);
+    setSignatureModalFeedback(null);
 
     try {
-      // 1. Generate the official PDF voucher
+      // 1. Generate the official PDF voucher inside isolated iframe
       const { base64, pdf, blob, fileName } = await generateRecordPDF(
         selectedUniformRecord,
         picSignatureData || undefined,
         memberSignatureData || undefined,
       );
 
-      // 2. Automatically trigger download in user's browser (guarantees the user receives the PDF file immediately)
-      try {
-        const downloadUrl = URL.createObjectURL(blob);
-        const downloadLink = document.createElement("a");
-        downloadLink.href = downloadUrl;
-        downloadLink.download = fileName;
-        document.body.appendChild(downloadLink);
-        downloadLink.click();
-        setTimeout(() => {
-          document.body.removeChild(downloadLink);
-          URL.revokeObjectURL(downloadUrl);
-        }, 3000);
-      } catch (dlErr) {
-        console.warn("Direct link download failed, fallback to pdf.save:", dlErr);
-        pdf.save(fileName);
-      }
+      // 2. Automatically trigger download in user's browser
+      downloadGeneratedPdf(blob, pdf, fileName);
 
       // 3. Send to Google Apps Script (GAS) via strictly server-locked Admin backend proxy
       let gasStatusMsg = "";
@@ -3278,9 +3259,14 @@ function AppContent() {
       setMemberSignatureData(null);
     } catch (error: any) {
       console.error("Error generating or submitting PDF:", error);
+      const errMsg = `產生憑證失敗: ${error?.message || "發生未知錯誤"}`;
+      setSignatureModalFeedback({
+        type: "error",
+        message: errMsg,
+      });
       setQuickActionResult({
         type: "error",
-        message: `產生憑證失敗: ${error.message || "發生未知錯誤"}`,
+        message: errMsg,
       });
     } finally {
       setIsSubmittingPdf(false);
@@ -4895,7 +4881,27 @@ function AppContent() {
               </button>
             </div>
 
-            <div className="space-y-12 mb-8">
+            {signatureModalFeedback && (
+              <div
+                className={cn(
+                  "mb-6 p-4 rounded-2xl border flex items-center gap-3 text-xs font-bold",
+                  signatureModalFeedback.type === "success"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                    : signatureModalFeedback.type === "info"
+                      ? "bg-blue-50 border-blue-200 text-blue-800"
+                      : "bg-red-50 border-red-200 text-red-700",
+                )}
+              >
+                {signatureModalFeedback.type === "success" ? (
+                  <CheckCircle2 size={18} className="shrink-0" />
+                ) : (
+                  <AlertCircle size={18} className="shrink-0" />
+                )}
+                <span>{signatureModalFeedback.message}</span>
+              </div>
+            )}
+
+            <div className="space-y-8 mb-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* PIC Signature */}
                 <div className="space-y-4">
@@ -5057,50 +5063,134 @@ function AppContent() {
                   />
                 </div>
               </div>
+
+              {/* Expandable Live Voucher Layout Preview */}
+              <div className="bg-m3-surface-container/60 rounded-[24px] border border-m3-outline/10 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowVoucherPreview((prev) => !prev)}
+                    className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-m3-primary hover:opacity-80 transition-all"
+                  >
+                    <FileText size={16} />
+                    <span>
+                      {showVoucherPreview ? t("hide_preview") : t("preview_voucher_layout")}
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      className={cn(
+                        "transition-transform duration-200",
+                        showVoucherPreview ? "rotate-180" : "",
+                      )}
+                    />
+                  </button>
+
+                  {showVoucherPreview && (
+                    <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-m3-outline/15 shadow-xs">
+                      <button
+                        type="button"
+                        onClick={() => setVoucherPreviewMode("single")}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all",
+                          voucherPreviewMode === "single"
+                            ? "bg-m3-primary text-white shadow-xs"
+                            : "text-m3-on-surface-variant hover:bg-m3-surface-container",
+                        )}
+                      >
+                        {t("preview_single_tab")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVoucherPreviewMode("history")}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all",
+                          voucherPreviewMode === "history"
+                            ? "bg-m3-primary text-white shadow-xs"
+                            : "text-m3-on-surface-variant hover:bg-m3-surface-container",
+                        )}
+                      >
+                        {t("preview_history_tab")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {showVoucherPreview && (
+                  <div className="px-4 pb-5 pt-1 border-t border-m3-outline/10 bg-[#eef2ec]">
+                    <iframe
+                      title="Voucher Layout Preview"
+                      sandbox=""
+                      srcDoc={voucherPreviewHtml}
+                      className="w-full h-[460px] rounded-2xl border border-m3-outline/20 bg-white shadow-sm"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row justify-end gap-3 border-t border-m3-outline/10 pt-8">
+            <div className="flex flex-wrap justify-end items-center gap-2.5 border-t border-m3-outline/10 pt-6">
               <button
                 type="button"
                 onClick={() => setShowSignatureModal(false)}
-                className="px-6 py-4 rounded-2xl font-black uppercase tracking-widest text-m3-on-surface-variant hover:text-m3-on-surface transition-all"
+                className="px-5 py-3.5 rounded-2xl font-black uppercase tracking-widest text-xs text-m3-on-surface-variant hover:text-m3-on-surface transition-all"
               >
                 {t("cancel")}
               </button>
               <button
                 type="button"
+                disabled={isPrintingVoucher}
                 onClick={() => {
-                  handleExportSingleRecordPDF(
+                  void handleExportSingleRecordPDF(
                     selectedUniformRecord,
                     picSignatureData || undefined,
                     memberSignatureData || undefined,
                   );
                 }}
-                className="px-5 py-4 rounded-2xl font-black uppercase tracking-wider bg-blue-50 text-blue-800 hover:bg-blue-100 transition-all flex items-center justify-center gap-2 border border-blue-200 shadow-sm"
+                className="px-4 py-3.5 rounded-2xl font-black text-xs bg-blue-50 text-blue-800 hover:bg-blue-100 transition-all flex items-center justify-center gap-2 border border-blue-200 shadow-sm disabled:opacity-50"
               >
-                <Printer size={18} />
+                <Printer size={16} />
                 <span>{t("print_single_voucher")}</span>
               </button>
               <button
                 type="button"
+                disabled={isPrintingVoucher}
                 onClick={() => {
-                  handleExportMemberHistoryPDF(
+                  void handleExportMemberHistoryPDF(
                     selectedUniformRecord,
                     picSignatureData || undefined,
                     memberSignatureData || undefined,
                   );
                 }}
-                className="px-5 py-4 rounded-2xl font-black uppercase tracking-wider bg-amber-50 text-amber-900 hover:bg-amber-100 transition-all flex items-center justify-center gap-2 border border-amber-200 shadow-sm"
+                className="px-4 py-3.5 rounded-2xl font-black text-xs bg-amber-50 text-amber-900 hover:bg-amber-100 transition-all flex items-center justify-center gap-2 border border-amber-200 shadow-sm disabled:opacity-50"
               >
-                <History size={18} />
+                <History size={16} />
                 <span>{t("print_member_history")}</span>
               </button>
               <button
                 type="button"
-                onClick={handleSubmitSignaturesToGAS}
+                disabled={isDownloadingHistoryPdf}
+                onClick={() => {
+                  void handleDownloadMemberHistoryPDF(
+                    selectedUniformRecord,
+                    picSignatureData || undefined,
+                    memberSignatureData || undefined,
+                  );
+                }}
+                className="px-4 py-3.5 rounded-2xl font-black text-xs bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 border border-emerald-200 shadow-sm disabled:opacity-50"
+              >
+                {isDownloadingHistoryPdf ? (
+                  <div className="w-4 h-4 border-2 border-emerald-700 border-t-transparent rounded-full animate-spin"></div>
+                ) : (
+                  <FileDown size={16} />
+                )}
+                <span>{t("download_member_history_pdf")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSubmitSignaturesToGAS()}
                 disabled={isSubmittingPdf || (!picSignatureData && !memberSignatureData)}
                 className={cn(
-                  "px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-white transition-all shadow-lg flex items-center justify-center gap-2",
+                  "px-6 py-3.5 rounded-2xl font-black uppercase tracking-wider text-xs text-white transition-all shadow-lg flex items-center justify-center gap-2",
                   (isSubmittingPdf || (!picSignatureData && !memberSignatureData))
                     ? "bg-m3-outline/20 text-m3-on-surface/30 cursor-not-allowed"
                     : "m3-button-primary shadow-m3-primary/20",
@@ -5113,7 +5203,7 @@ function AppContent() {
                   </>
                 ) : (
                   <>
-                    <FileDown size={18} />
+                    <FileDown size={16} />
                     <span>{t("generate_and_download_pdf")}</span>
                   </>
                 )}
@@ -8547,6 +8637,7 @@ function AppContent() {
               handleReverseUniformRecord={handleReverseUniformRecord}
               handleExportSingleRecordPDF={handleExportSingleRecordPDF}
               handleExportMemberHistoryPDF={handleExportMemberHistoryPDF}
+              handleDownloadMemberHistoryPDF={handleDownloadMemberHistoryPDF}
               t={t}
             />
           </Suspense>

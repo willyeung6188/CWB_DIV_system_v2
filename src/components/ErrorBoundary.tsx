@@ -1,5 +1,6 @@
 import React, { Component } from "react";
 import { AlertCircle } from "lucide-react";
+import { recordClientDiagnostic } from "../lib/clientDiagnostics";
 
 export class ErrorBoundary extends Component<
   { children: React.ReactNode },
@@ -12,6 +13,15 @@ export class ErrorBoundary extends Component<
 
   static getDerivedStateFromError(error: any) {
     return { hasError: true, error };
+  }
+
+  componentDidCatch(error: any, info: React.ErrorInfo) {
+    recordClientDiagnostic({
+      level: "error",
+      category: "react",
+      message: error?.message || "React ErrorBoundary caught an error",
+      detail: info?.componentStack?.slice(0, 220),
+    });
   }
 
   render() {

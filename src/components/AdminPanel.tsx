@@ -1,8 +1,10 @@
 import * as React from "react";
 import { 
   Shield, ArrowLeftRight, RefreshCw, LogOut, User as UserIcon, Plus, FileSpreadsheet, 
-  Key, MoreVertical, Edit, Check, UserX, Trash2, QrCode, FileDown, Upload, Package 
+  Key, MoreVertical, Edit, Check, UserX, Trash2, QrCode, FileDown, Upload, Package, Bug 
 } from "lucide-react";
+
+const AdminDiagnostics = React.lazy(() => import("./AdminDiagnostics"));
 import Papa from "papaparse";
 import { format } from "date-fns";
 import { collection, doc, writeBatch, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
@@ -77,6 +79,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   formatDateTime,
   handleImportCSV: propHandleImportCSV,
 }) => {
+  const [adminSubTab, setAdminSubTab] = React.useState<"console" | "debug">("console");
   
   const generateHexID = () => {
     const chars = "0123456789ABCDEF";
@@ -372,23 +375,68 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-3">
+          <div className="inline-flex p-1 rounded-2xl bg-m3-surface-container border border-m3-outline/15 shadow-sm">
+            <button
+              onClick={() => setAdminSubTab("console")}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all",
+                adminSubTab === "console"
+                  ? "bg-m3-primary text-m3-on-primary shadow-sm"
+                  : "text-m3-on-surface-variant hover:text-m3-on-surface",
+              )}
+            >
+              <Shield size={15} />
+              <span>{t("admin_tab_console")}</span>
+            </button>
+            <button
+              onClick={() => setAdminSubTab("debug")}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all",
+                adminSubTab === "debug"
+                  ? "bg-m3-primary text-m3-on-primary shadow-sm"
+                  : "text-m3-on-surface-variant hover:text-m3-on-surface",
+              )}
+            >
+              <Bug size={15} />
+              <span>{t("admin_tab_debug")}</span>
+            </button>
+          </div>
           <button
             onClick={() => setActiveTab("inventory")}
-            className="m3-button-tonal px-6 py-3.5 flex items-center gap-3 shadow-sm"
+            className="m3-button-tonal px-5 py-3 flex items-center gap-2.5 shadow-sm text-sm"
           >
-            <ArrowLeftRight size={18} />
+            <ArrowLeftRight size={17} />
             <span>{t("nav_inventory")}</span>
           </button>
           <button
             onClick={logout}
-            className="m3-button-tonal bg-red-50 text-red-700 hover:bg-red-100 px-6 py-3.5 flex items-center gap-3 shadow-sm border-none"
+            className="m3-button-tonal bg-red-50 text-red-700 hover:bg-red-100 px-5 py-3 flex items-center gap-2.5 shadow-sm border-none text-sm"
           >
-            <LogOut size={18} />
+            <LogOut size={17} />
             <span>{t("logout_system")}</span>
           </button>
         </div>
       </div>
+
+      {adminSubTab === "debug" ? (
+        <React.Suspense
+          fallback={
+            <div className="p-12 text-center text-sm font-bold text-m3-on-surface-variant animate-pulse">
+              正在載入診斷面板 Loading Diagnostics...
+            </div>
+          }
+        >
+          <AdminDiagnostics
+            user={user}
+            userProfile={userProfile}
+            usersCount={users.length}
+            equipmentCount={equipment.length}
+            t={t}
+          />
+        </React.Suspense>
+      ) : (
+        <>
 
       {/* User Management */}
       <div className="bg-m3-surface-container rounded-[32px] shadow-sm border border-m3-outline/10">
@@ -934,6 +982,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

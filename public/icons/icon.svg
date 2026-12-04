@@ -1,6 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#1b6d34"/>
-  <rect x="36" y="36" width="440" height="440" rx="88" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="10"/>
-  <path d="M214 116h84v98h98v84h-98v98h-84v-98h-98v-84h98z" fill="#ffffff"/>
-  <text x="256" y="458" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="44" font-weight="800" letter-spacing="6" fill="#ffffff" fill-opacity="0.92">CWB DIV</text>
+  <rect width="512" height="512" rx="136" fill="#1b6d34"/>
+  <svg x="96" y="96" width="320" height="320" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/>
+    <path d="M12 22V12"/>
+    <polyline points="3.29 7 12 12 20.71 7"/>
+    <path d="m7.5 4.27 9 5.15"/>
+  </svg>
 </svg>

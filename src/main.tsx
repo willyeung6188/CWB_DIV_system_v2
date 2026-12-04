@@ -2,6 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { initClientDiagnostics } from './lib/clientDiagnostics';
+
+initClientDiagnostics();
 
 // Register PWA Service Worker in production builds only
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
