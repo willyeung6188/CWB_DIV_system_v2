@@ -914,26 +914,49 @@ async function startServer() {
   // Telegram Notification Helpers & Authenticated Endpoint (Server-Side Only)
   // =========================================================================
 
-  const getServerTelegramConfig = (): { token: string; chatId: string } => {
-    // Support both canonical server env vars and legacy VITE_* names if Cloud Run hasn't renamed them yet
-    const rawToken = process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN || "";
-    const rawChatId = process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID || "";
-
-    let cleanToken = stripOuterQuotes(rawToken);
-    // Extract token in case a full Telegram URL was accidentally pasted
-    if (cleanToken.includes("api.telegram.org/bot")) {
-      const parts = cleanToken.split("api.telegram.org/bot");
-      if (parts.length > 1) cleanToken = parts[1].split("/")[0].trim();
-    } else if (cleanToken.includes("/bot")) {
-      const parts = cleanToken.split("/bot");
-      if (parts.length > 1) cleanToken = parts[1].split("/")[0].trim();
+  const cleanTelegramTokenValue = (raw: string): string => {
+    let val = stripOuterQuotes(raw).replace(/[\r\n\s]+/g, "");
+    if (!val) return "";
+    if (val.includes("api.telegram.org/bot")) {
+      const parts = val.split("api.telegram.org/bot");
+      if (parts.length > 1) val = parts[1].split("/")[0];
+    } else if (val.includes("/bot")) {
+      const parts = val.split("/bot");
+      if (parts.length > 1) val = parts[1].split("/")[0];
     }
-    if (cleanToken.toLowerCase().startsWith("bot")) {
-      cleanToken = cleanToken.slice(3).trim();
+    if (val.toLowerCase().startsWith("bot") && /^\d+:/.test(val.slice(3))) {
+      val = val.slice(3);
+    }
+    const tokenMatch = val.match(/(\d{6,15}:[A-Za-z0-9_-]{20,})/);
+    return tokenMatch ? tokenMatch[1] : val;
+  };
+
+  const getServerTelegramConfig = (): {
+    token: string;
+    chatId: string;
+    tokenSource: string;
+    chatIdSource: string;
+  } => {
+    const primaryToken = cleanTelegramTokenValue(process.env.TELEGRAM_BOT_TOKEN || "");
+    const legacyToken = cleanTelegramTokenValue(process.env.VITE_TELEGRAM_BOT_TOKEN || "");
+    const tokenRegex = /^\d{6,15}:[A-Za-z0-9_-]{20,}$/;
+
+    let token = primaryToken;
+    let tokenSource = primaryToken ? "TELEGRAM_BOT_TOKEN" : "none";
+    if ((!primaryToken || !tokenRegex.test(primaryToken)) && legacyToken && tokenRegex.test(legacyToken)) {
+      token = legacyToken;
+      tokenSource = "VITE_TELEGRAM_BOT_TOKEN";
+    } else if (!primaryToken && legacyToken) {
+      token = legacyToken;
+      tokenSource = "VITE_TELEGRAM_BOT_TOKEN";
     }
 
-    const cleanChatId = stripOuterQuotes(rawChatId);
-    return { token: cleanToken, chatId: cleanChatId };
+    const primaryChat = stripOuterQuotes(process.env.TELEGRAM_CHAT_ID || "").replace(/[\r\n\s]+/g, "");
+    const legacyChat = stripOuterQuotes(process.env.VITE_TELEGRAM_CHAT_ID || "").replace(/[\r\n\s]+/g, "");
+    const chatId = primaryChat || legacyChat;
+    const chatIdSource = primaryChat ? "TELEGRAM_CHAT_ID" : legacyChat ? "VITE_TELEGRAM_CHAT_ID" : "none";
+
+    return { token, chatId, tokenSource, chatIdSource };
   };
 
   async function sendTelegramMessage(text: string): Promise<boolean> {
@@ -1524,10 +1547,11 @@ async function startServer() {
     }
 
     if (target === "telegram") {
-      const { token: rawToken, chatId: rawChatId } = getServerTelegramConfig();
+      const { token: rawToken, chatId: rawChatId, tokenSource, chatIdSource } = getServerTelegramConfig();
       if (!rawToken || !rawChatId) {
         return res.json({ target, ok: false, latencyMs: 0, detail: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured" });
       }
+      const validTokenShape = /^\d{6,15}:[A-Za-z0-9_-]{20,}$/.test(rawToken);
       try {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 8000);
@@ -1539,7 +1563,10 @@ async function startServer() {
         if (!resp.ok || !parsed?.ok) {
           clearTimeout(timeout);
           const latencyMs = Date.now() - startMs;
-          const msg = `Telegram Bot token error (HTTP ${resp.status}): ${sanitizeDiagnosticText(parsed?.description || "getMe failed", 120)}`;
+          const shapeHint = validTokenShape
+            ? `Token format OK (${tokenSource}, len=${rawToken.length}) — please verify/regenerate token in @BotFather`
+            : `Invalid token format in ${tokenSource} (expected <digits>:<secret>, len=${rawToken.length})`;
+          const msg = `Telegram Bot token error (HTTP ${resp.status}): ${sanitizeDiagnosticText(parsed?.description || "getMe failed", 100)}. ${shapeHint}`;
           recordServerDiagnosticEvent({ level: "warn", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: resp.status, message: msg });
           return res.json({ target, ok: false, latencyMs, detail: msg });
         }
@@ -1554,7 +1581,7 @@ async function startServer() {
         const chatParsed = await chatResp.json().catch(() => null);
         if (!chatResp.ok || !chatParsed?.ok) {
           const chatErr = sanitizeDiagnosticText(chatParsed?.description || `HTTP ${chatResp.status}`, 120);
-          const msg = `Bot ${botName} OK, but TELEGRAM_CHAT_ID failed: ${chatErr}`;
+          const msg = `Bot ${botName} OK, but ${chatIdSource} failed: ${chatErr}`;
           recordServerDiagnosticEvent({ level: "warn", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: chatResp.status, message: msg });
           return res.json({ target, ok: false, latencyMs, detail: msg });
         }
