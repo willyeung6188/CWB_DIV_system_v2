@@ -1,4 +1,5 @@
 import { auth } from "../firebase";
+import { recordClientDiagnostic } from "./clientDiagnostics";
 
 export type TelegramEventType =
   | "borrow"
@@ -15,10 +16,15 @@ export type TelegramEventType =
 export async function sendTelegramEvent(
   eventType: TelegramEventType,
   payload: Record<string, unknown> = {},
-): Promise<{ success: boolean; sent: boolean; count?: number }> {
+): Promise<{ success: boolean; sent: boolean; configured?: boolean; count?: number }> {
   try {
     const idToken = await auth.currentUser?.getIdToken();
     if (!idToken) {
+      recordClientDiagnostic({
+        level: "warn",
+        category: "telegram",
+        message: `Telegram (${eventType}) skipped: missing Firebase ID token`,
+      });
       return { success: false, sent: false };
     }
 
@@ -32,18 +38,37 @@ export async function sendTelegramEvent(
     });
 
     if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
       console.warn(`Telegram notification API returned ${response.status}`);
+      recordClientDiagnostic({
+        level: "warn",
+        category: "telegram",
+        message: `Telegram (${eventType}) HTTP ${response.status}: ${errData?.error || "failed"}`,
+      });
       return { success: false, sent: false };
     }
 
     const data = await response.json().catch(() => ({}));
+    if (!data.sent) {
+      recordClientDiagnostic({
+        level: "warn",
+        category: "telegram",
+        message: `Telegram (${eventType}) not delivered (configured=${String(data.configured ?? "unknown")})`,
+      });
+    }
     return {
       success: Boolean(data.success),
       sent: Boolean(data.sent),
+      configured: typeof data.configured === "boolean" ? data.configured : undefined,
       count: typeof data.count === "number" ? data.count : undefined,
     };
-  } catch (error) {
+  } catch (error: any) {
     console.error("Failed to dispatch server-side Telegram notification:", error);
+    recordClientDiagnostic({
+      level: "error",
+      category: "telegram",
+      message: `Telegram (${eventType}) exception: ${error?.message || "network error"}`,
+    });
     return { success: false, sent: false };
   }
 }

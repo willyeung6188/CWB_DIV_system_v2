@@ -914,19 +914,13 @@ async function startServer() {
   // Telegram Notification Helpers & Authenticated Endpoint (Server-Side Only)
   // =========================================================================
 
-  async function sendTelegramMessage(text: string): Promise<boolean> {
-    const rawToken = process.env.TELEGRAM_BOT_TOKEN;
-    const rawChatId = process.env.TELEGRAM_CHAT_ID;
+  const getServerTelegramConfig = (): { token: string; chatId: string } => {
+    // Support both canonical server env vars and legacy VITE_* names if Cloud Run hasn't renamed them yet
+    const rawToken = process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN || "";
+    const rawChatId = process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID || "";
 
-    if (!rawToken || !rawChatId) {
-      console.warn("Telegram API Configuration missing. Notification skipped.");
-      return false;
-    }
-
-    let cleanToken = rawToken.trim();
-    if ((cleanToken.startsWith('"') && cleanToken.endsWith('"')) || (cleanToken.startsWith("'") && cleanToken.endsWith("'"))) {
-      cleanToken = cleanToken.slice(1, -1).trim();
-    }
+    let cleanToken = stripOuterQuotes(rawToken);
+    // Extract token in case a full Telegram URL was accidentally pasted
     if (cleanToken.includes("api.telegram.org/bot")) {
       const parts = cleanToken.split("api.telegram.org/bot");
       if (parts.length > 1) cleanToken = parts[1].split("/")[0].trim();
@@ -938,13 +932,20 @@ async function startServer() {
       cleanToken = cleanToken.slice(3).trim();
     }
 
-    let cleanChatId = rawChatId.trim();
-    if ((cleanChatId.startsWith('"') && cleanChatId.endsWith('"')) || (cleanChatId.startsWith("'") && cleanChatId.endsWith("'"))) {
-      cleanChatId = cleanChatId.slice(1, -1).trim();
-    }
+    const cleanChatId = stripOuterQuotes(rawChatId);
+    return { token: cleanToken, chatId: cleanChatId };
+  };
+
+  async function sendTelegramMessage(text: string): Promise<boolean> {
+    const { token: cleanToken, chatId: cleanChatId } = getServerTelegramConfig();
 
     if (!cleanToken || !cleanChatId) {
-      console.warn("Telegram API configuration is empty post-sanitization. Notification skipped.");
+      console.warn("Telegram API configuration missing or empty. Notification skipped.");
+      recordServerDiagnosticEvent({
+        level: "warn",
+        category: "telegram",
+        message: "Telegram notification skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured",
+      });
       return false;
     }
 
@@ -960,12 +961,24 @@ async function startServer() {
       });
 
       if (!response.ok) {
+        const errBody = await response.text().catch(() => "");
         console.error(`Telegram API error: ${response.status}`);
+        recordServerDiagnosticEvent({
+          level: "error",
+          category: "telegram",
+          status: response.status,
+          message: `Telegram sendMessage failed (HTTP ${response.status}): ${errBody || "API error"}`,
+        });
         return false;
       }
       return true;
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error sending Telegram message:", error);
+      recordServerDiagnosticEvent({
+        level: "error",
+        category: "telegram",
+        message: `Telegram sendMessage network error: ${error?.message || "unknown"}`,
+      });
       return false;
     }
   }
@@ -1058,7 +1071,9 @@ async function startServer() {
       }
 
       const sent = await sendTelegramMessage(telegramMsg);
-      return res.json({ success: true, sent });
+      const { token, chatId } = getServerTelegramConfig();
+      const configured = Boolean(token && chatId);
+      return res.json({ success: true, sent, configured });
     } catch (error: any) {
       console.error("Telegram notification endpoint error:", error.message || error);
       return res.status(500).json({ error: "Failed to dispatch notification" });
@@ -1402,8 +1417,7 @@ async function startServer() {
     }
 
     const firestoreLatencyMs = Date.now() - startMs;
-    const rawTelegramToken = stripOuterQuotes(process.env.TELEGRAM_BOT_TOKEN || "");
-    const rawTelegramChat = stripOuterQuotes(process.env.TELEGRAM_CHAT_ID || "");
+    const { token: rawTelegramToken, chatId: rawTelegramChat } = getServerTelegramConfig();
     const rawResendKey = stripOuterQuotes(process.env.RESEND_API_KEY || "");
     const rawGeminiKey = stripOuterQuotes(process.env.GEMINI_API_KEY || "");
     const rawCronSecret = stripOuterQuotes(process.env.CRON_SECRET || "");
@@ -1510,8 +1524,7 @@ async function startServer() {
     }
 
     if (target === "telegram") {
-      const rawToken = stripOuterQuotes(process.env.TELEGRAM_BOT_TOKEN || "");
-      const rawChatId = stripOuterQuotes(process.env.TELEGRAM_CHAT_ID || "");
+      const { token: rawToken, chatId: rawChatId } = getServerTelegramConfig();
       if (!rawToken || !rawChatId) {
         return res.json({ target, ok: false, latencyMs: 0, detail: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured" });
       }
@@ -1521,16 +1534,32 @@ async function startServer() {
         const resp = await fetch(`https://api.telegram.org/bot${rawToken}/getMe`, {
           method: "GET",
           signal: controller.signal,
-        }).finally(() => clearTimeout(timeout));
-        const latencyMs = Date.now() - startMs;
+        });
         const parsed = await resp.json().catch(() => null);
         if (!resp.ok || !parsed?.ok) {
-          const msg = `Telegram Bot API HTTP ${resp.status}`;
+          clearTimeout(timeout);
+          const latencyMs = Date.now() - startMs;
+          const msg = `Telegram Bot token error (HTTP ${resp.status}): ${sanitizeDiagnosticText(parsed?.description || "getMe failed", 120)}`;
           recordServerDiagnosticEvent({ level: "warn", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: resp.status, message: msg });
           return res.json({ target, ok: false, latencyMs, detail: msg });
         }
         const botName = parsed?.result?.username ? `@${sanitizeSingleLine(parsed.result.username, 64)}` : "Bot verified";
-        return res.json({ target, ok: true, latencyMs, detail: `Telegram Bot OK (${botName})` });
+
+        // Also verify TELEGRAM_CHAT_ID is reachable by the bot (read-only getChat, sends no messages)
+        const chatResp = await fetch(
+          `https://api.telegram.org/bot${rawToken}/getChat?chat_id=${encodeURIComponent(rawChatId)}`,
+          { method: "GET", signal: controller.signal },
+        ).finally(() => clearTimeout(timeout));
+        const latencyMs = Date.now() - startMs;
+        const chatParsed = await chatResp.json().catch(() => null);
+        if (!chatResp.ok || !chatParsed?.ok) {
+          const chatErr = sanitizeDiagnosticText(chatParsed?.description || `HTTP ${chatResp.status}`, 120);
+          const msg = `Bot ${botName} OK, but TELEGRAM_CHAT_ID failed: ${chatErr}`;
+          recordServerDiagnosticEvent({ level: "warn", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: chatResp.status, message: msg });
+          return res.json({ target, ok: false, latencyMs, detail: msg });
+        }
+        const chatLabel = sanitizeSingleLine(chatParsed?.result?.title || chatParsed?.result?.username || chatParsed?.result?.type || "chat", 48);
+        return res.json({ target, ok: true, latencyMs, detail: `Telegram OK (${botName} -> ${chatLabel})` });
       } catch (err: any) {
         const msg = sanitizeDiagnosticText(err?.name === "AbortError" ? "Telegram probe timed out (8s)" : err?.message || "Telegram probe failed", 160);
         recordServerDiagnosticEvent({ level: "error", category: "probe", method: "POST", path: "/api/admin/diagnostics/probe", status: 502, message: msg });
@@ -1640,6 +1669,13 @@ async function startServer() {
       const cleanResendKey = stripOuterQuotes(process.env.RESEND_API_KEY || "");
       if (!cleanResendKey) {
         console.warn("RESEND_API_KEY is not configured. Equipment result email skipped.");
+        recordServerDiagnosticEvent({
+          level: "warn",
+          category: "email",
+          method: "POST",
+          path: "/api/equipment/notify-email",
+          message: "Equipment email skipped: RESEND_API_KEY is not configured",
+        });
         return res.json({
           success: true,
           sent: false,
@@ -1957,14 +1993,26 @@ async function startServer() {
       }
 
       if (!resendResp.ok) {
-        console.warn(`Resend API rejected email (${resendResp.status})`);
+        const providerMsg = sanitizeDiagnosticText(
+          resendData?.message || resendData?.name || `HTTP ${resendResp.status}`,
+          180,
+        );
+        console.warn(`Resend API rejected email (${resendResp.status}): ${providerMsg}`);
+        recordServerDiagnosticEvent({
+          level: "error",
+          category: "email",
+          method: "POST",
+          path: "/api/equipment/notify-email",
+          status: resendResp.status,
+          message: `Resend rejected email (${resendResp.status}): ${providerMsg}`,
+        });
         return res.json({
           success: false,
           sent: false,
           configured: true,
           recipient: cleanRecipient,
           statusCode: resendResp.status,
-          error: "Email delivery rejected by provider",
+          error: `Email delivery rejected (${providerMsg})`,
         });
       }
 
