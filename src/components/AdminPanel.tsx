@@ -1,6 +1,6 @@
 import * as React from "react";
 import { 
-  Shield, ArrowLeftRight, RefreshCw, LogOut, User as UserIcon, Plus, FileSpreadsheet, 
+  Shield, RefreshCw, LogOut, User as UserIcon, Plus, FileSpreadsheet, 
   Key, MoreVertical, Edit, Check, UserX, Trash2, QrCode, FileDown, Upload, Package, Bug 
 } from "lucide-react";
 
@@ -402,13 +402,6 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               <span>{t("admin_tab_debug")}</span>
             </button>
           </div>
-          <button
-            onClick={() => setActiveTab("inventory")}
-            className="m3-button-tonal px-5 py-3 flex items-center gap-2.5 shadow-sm text-sm"
-          >
-            <ArrowLeftRight size={17} />
-            <span>{t("nav_inventory")}</span>
-          </button>
           <button
             onClick={logout}
             className="m3-button-tonal bg-red-50 text-red-700 hover:bg-red-100 px-5 py-3 flex items-center gap-2.5 shadow-sm border-none text-sm"
