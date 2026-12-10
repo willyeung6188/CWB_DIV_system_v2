@@ -124,6 +124,7 @@ import {
   MessageSquare,
   Send,
   Loader2,
+  BookOpen,
 } from "lucide-react";
 import {
   format,
@@ -140,6 +141,7 @@ const AdminPanel = lazy(() => import("./components/AdminPanel"));
 const UniformHistory = lazy(() => import("./components/UniformHistory"));
 const FeedbackForm = lazy(() => import("./components/FeedbackForm"));
 const SignatureCanvas = lazy(() => import("react-signature-canvas"));
+const UserGuideModal = lazy(() => import("./components/UserGuideModal"));
 
 enum OperationType {
   CREATE = "create",
@@ -194,6 +196,57 @@ function AppContent() {
     | "audit-log"
     | "feedback"
   >("borrow");
+
+  // First-login User Guide Modal state (with per-user "never show again" persistence)
+  const [showUserGuide, setShowUserGuide] = useState(false);
+  const [neverShowUserGuide, setNeverShowUserGuide] = useState(false);
+  const guideCheckedUidRef = React.useRef<string | null>(null);
+
+  const getUserGuideDismissKey = (uid: string) => `cwb_guide_dismissed_v1_${uid}`;
+
+  useEffect(() => {
+    if (loading || !user || !userProfile || userProfile.disabled) {
+      if (!user) {
+        guideCheckedUidRef.current = null;
+        setShowUserGuide(false);
+      }
+      return;
+    }
+
+    if (guideCheckedUidRef.current === user.uid) return;
+    guideCheckedUidRef.current = user.uid;
+
+    try {
+      const dismissed =
+        localStorage.getItem(getUserGuideDismissKey(user.uid)) === "true";
+      setNeverShowUserGuide(dismissed);
+      if (!dismissed) {
+        setShowUserGuide(true);
+      }
+    } catch {
+      setShowUserGuide(true);
+    }
+  }, [loading, user, userProfile]);
+
+  const handleCloseUserGuide = (forceDismissForever?: boolean) => {
+    const shouldDismissForever = forceDismissForever === true || neverShowUserGuide;
+    if (forceDismissForever === true) {
+      setNeverShowUserGuide(true);
+    }
+    if (user?.uid) {
+      try {
+        const key = getUserGuideDismissKey(user.uid);
+        if (shouldDismissForever) {
+          localStorage.setItem(key, "true");
+        } else {
+          localStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    setShowUserGuide(false);
+  };
 
 
   const seedInventory = async () => {
@@ -5222,6 +5275,23 @@ function AppContent() {
           </div>
         </div>
       )}
+      {showUserGuide && (
+        <Suspense fallback={null}>
+          <UserGuideModal
+            isOpen={showUserGuide}
+            lang={lang}
+            neverShowAgain={neverShowUserGuide}
+            onChangeNeverShowAgain={setNeverShowUserGuide}
+            onClose={(forceDismissForever) => {
+              handleCloseUserGuide(forceDismissForever);
+              setActiveTab("borrow");
+            }}
+            onNavigateTab={setActiveTab}
+            onToggleLang={setLang}
+            userDisplayName={userProfile?.displayName || user?.displayName || undefined}
+          />
+        </Suspense>
+      )}
     </>
   );
 
@@ -5666,6 +5736,16 @@ function AppContent() {
                 <MessageSquare size={20} />
                 {t("nav_feedback")}
               </button>
+              <button
+                onClick={() => {
+                  setShowUserGuide(true);
+                  setIsSidebarOpen(false);
+                }}
+                className="w-full px-4 py-3 rounded-2xl text-sm font-medium flex items-center gap-4 transition-all text-m3-on-surface-variant hover:bg-m3-surface-variant/20"
+              >
+                <BookOpen size={20} />
+                {t("nav_user_guide")}
+              </button>
             </div>
 
             {/* Admin Group */}
@@ -5801,6 +5881,7 @@ function AppContent() {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
             <button
+              data-tour-id="tour-menu-btn"
               onClick={() => setIsSidebarOpen(true)}
               className="p-2.5 hover:bg-m3-surface-variant/20 rounded-full transition-colors text-m3-on-surface touch-manipulation shrink-0"
               title="Open Menu"
@@ -5821,13 +5902,13 @@ function AppContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-6 shrink-0">
+          <div data-tour-id="tour-header-actions" className="flex items-center gap-1.5 sm:gap-4 lg:gap-6 shrink-0">
             {/* Language Toggle */}
-            <div className="flex bg-m3-surface-variant/20 rounded-full p-1 border border-m3-outline/5 transition-all shadow-inner">
+            <div className="flex bg-m3-surface-variant/20 rounded-full p-0.5 sm:p-1 border border-m3-outline/5 transition-all shadow-inner">
               <button
                 onClick={() => setLang("zh")}
                 className={cn(
-                  "px-3 py-1 rounded-full text-[10px] font-bold transition-all uppercase tracking-tighter",
+                  "px-2 sm:px-3 py-1 rounded-full text-[10px] font-bold transition-all uppercase tracking-tighter",
                   lang === "zh"
                     ? "bg-m3-primary text-m3-on-primary shadow-sm scale-105"
                     : "text-m3-on-surface-variant hover:text-m3-on-surface",
@@ -5838,7 +5919,7 @@ function AppContent() {
               <button
                 onClick={() => setLang("en")}
                 className={cn(
-                  "px-3 py-1 rounded-full text-[10px] font-bold transition-all uppercase tracking-tighter",
+                  "px-2 sm:px-3 py-1 rounded-full text-[10px] font-bold transition-all uppercase tracking-tighter",
                   lang === "en"
                     ? "bg-m3-primary text-m3-on-primary shadow-sm scale-105"
                     : "text-m3-on-surface-variant hover:text-m3-on-surface",
@@ -5849,7 +5930,7 @@ function AppContent() {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="hidden md:inline-flex bg-m3-primary-container text-m3-on-primary-container px-3 py-1.5 text-xs uppercase font-bold tracking-widest rounded-full shadow-sm border border-m3-primary/10">
+              <span className="inline-flex items-center bg-m3-primary-container text-m3-on-primary-container px-2.5 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-xs uppercase font-bold tracking-wider sm:tracking-widest rounded-full shadow-sm border border-m3-primary/10 whitespace-nowrap">
                 {t("home")} /{" "}
                 {activeTab === "inventory"
                   ? t("nav_inventory")
@@ -5934,6 +6015,16 @@ function AppContent() {
                       >
                         <Lock size={18} className="text-m3-primary" />
                         {t("change_password")}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowUserGuide(true);
+                          setActiveMenuId(null);
+                        }}
+                        className="flex items-center gap-3 px-4 py-3 text-sm font-bold text-m3-on-surface w-full text-left hover:bg-m3-surface-variant/30 rounded-2xl transition-colors"
+                      >
+                        <BookOpen size={18} className="text-m3-primary" />
+                        {t("nav_user_guide")}
                       </button>
                       <div className="h-px bg-m3-outline/10 my-1 mx-2" />
                       <button
@@ -6318,7 +6409,7 @@ function AppContent() {
               </div>
             )}
 
-            <div className="space-y-6">
+            <div data-tour-id="tour-borrow-list" className="space-y-6">
               {/* Available Items (Quick List) */}
               <div className="space-y-6">
                 <div className="flex items-center justify-between border-b border-m3-outline/10 pb-4">
@@ -6370,7 +6461,7 @@ function AppContent() {
 
         {activeTab === "return" && (
           <div className="space-y-8">
-            <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
+            <div data-tour-id="tour-return-identity-card" className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
               <div className="flex items-center justify-between mb-8 relative z-10">
                 <div className="flex items-center gap-4">
@@ -6460,7 +6551,7 @@ function AppContent() {
                     className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
                   />
                 </div>
-                <div className="space-y-2">
+                <div data-tour-id="tour-return-date-field" className="space-y-2">
                   <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Calendar size={14} /> {t("return_date")}
                   </label>
@@ -6587,7 +6678,7 @@ function AppContent() {
               </div>
             )}
 
-            <div className="space-y-6">
+            <div data-tour-id="tour-return-list" className="space-y-6">
               <div className="flex items-center justify-between border-b border-m3-outline/10 pb-4">
                 <h3 className="text-xl font-bold text-m3-on-surface tracking-tight">
                   {t("borrowed_items_list")}
@@ -6720,6 +6811,7 @@ function AppContent() {
                 <div className="space-y-4">
                   <div
                     id="qr-reader"
+                    data-tour-id="tour-qr-reader-box"
                     className="bg-black text-white overflow-hidden rounded-[24px] border-4 border-m3-outline/10 shadow-lg aspect-video md:aspect-square flex items-center justify-center"
                   >
                     {/* QR reader will be initialized here */}
@@ -6729,7 +6821,7 @@ function AppContent() {
                   </p>
                 </div>
 
-                <div className="space-y-6">
+                <div data-tour-id="tour-qr-result-panel" className="space-y-6">
                   {scannedItem ? (
                     <div className="bg-m3-surface-container-low rounded-[32px] p-8 space-y-6 animate-in zoom-in-95 duration-500 relative overflow-hidden flex flex-col h-full shadow-sm border border-m3-outline/10">
                       <div className="absolute top-0 right-0 w-24 h-24 bg-m3-primary/5 rounded-full -mr-12 -mt-12 blur-xl" />
@@ -6905,7 +6997,7 @@ function AppContent() {
         {activeTab === "extend" && (
           <div className="space-y-8">
             {/* Identity Verification */}
-            <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
+            <div data-tour-id="tour-extend-identity-card" className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
               <div className="flex items-center justify-between mb-8 relative z-10">
                 <div className="flex items-center gap-4">
@@ -7000,7 +7092,7 @@ function AppContent() {
             </div>
 
             {/* Extension Details */}
-            <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
+            <div data-tour-id="tour-extend-details-card" className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 rounded-full -mr-16 -mt-16 blur-2xl" />
               <div className="flex items-center gap-4 mb-8 relative z-10">
                 <div className="w-12 h-12 bg-amber-500 text-white flex items-center justify-center rounded-2xl shadow-md">
@@ -7054,7 +7146,7 @@ function AppContent() {
             </div>
 
             {/* Borrowed Items for Extension */}
-            <div className="space-y-6">
+            <div data-tour-id="tour-extend-list" className="space-y-6">
               <div className="flex items-center justify-between border-b border-m3-outline/10 pb-4">
                   <h3 className="text-xl font-bold text-m3-on-surface tracking-tight">
                   {t("renewable_list")}
@@ -7165,7 +7257,7 @@ function AppContent() {
         {activeTab === "exchange" && (
           <div className="space-y-8">
             {/* Step 1: Original Borrower */}
-            <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
+            <div data-tour-id="tour-exchange-card" className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
               <div className="flex items-center justify-between mb-8 relative z-10">
                 <div className="flex items-center gap-4">
@@ -7216,7 +7308,7 @@ function AppContent() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end relative z-10">
+              <div data-tour-id="tour-exchange-holder-inputs" className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end relative z-10">
                 <div className="space-y-2">
                   <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Shield size={14} /> {t("rank")}
@@ -10158,6 +10250,7 @@ function DutyInfoForm({
             {t("reset")}
           </button>
           <button
+            data-tour-id="tour-borrow-fill-myself"
             onClick={fillMyself}
             className="m3-button-primary py-2.5 px-5 text-xs font-bold flex items-center gap-2"
           >
@@ -10218,7 +10311,7 @@ function DutyInfoForm({
             className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
-        <div className="space-y-2">
+        <div data-tour-id="tour-duty-matter-field" className="space-y-2">
           <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
             <FileText size={14} /> {t("duty_matter")}
           </label>
