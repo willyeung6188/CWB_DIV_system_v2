@@ -323,11 +323,18 @@ const auth = admin.auth();
 
 // Gemini AI Setup
 const getGeminiAI = () => {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = stripOuterQuotes(process.env.GEMINI_API_KEY || "");
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured");
   }
-  return new GoogleGenAI({ apiKey });
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
 };
 
 async function startServer() {
@@ -878,13 +885,21 @@ async function startServer() {
 
       const ai = getGeminiAI();
       const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
+        model: "gemini-4-hydrogen",
         contents: message.trim(),
       });
 
-      res.json({ reply: response.text });
+      res.json({ reply: response.text ?? "" });
     } catch (error: any) {
-      console.error("Gemini API Error:", error.message || error);
+      const errMsg = String(error?.message || "");
+      console.error("Gemini API Error:", errMsg || error);
+      if (errMsg.includes("GEMINI_API_KEY is not configured")) {
+        return res.status(503).json({ error: "GEMINI_API_KEY is not configured on the server" });
+      }
+      const statusCode = Number(error?.status || error?.statusCode);
+      if (statusCode === 400 || statusCode === 403 || statusCode === 429) {
+        return res.status(statusCode).json({ error: sanitizeDiagnosticText(errMsg || "AI service request failed", 200) });
+      }
       res.status(500).json({ error: "AI service request failed" });
     }
   });

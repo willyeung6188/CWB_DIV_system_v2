@@ -2,7 +2,7 @@
 // Caches ONLY static shell & immutable build assets using Network-First so updates apply immediately.
 // NEVER caches /api/* requests, non-GET requests, or Firebase/Google Auth/Firestore traffic.
 
-const CACHE_NAME = "cwb-div-static-v12";
+const CACHE_NAME = "cwb-div-static-v7";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",

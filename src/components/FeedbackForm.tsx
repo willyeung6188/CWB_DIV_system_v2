@@ -167,7 +167,7 @@ export default function FeedbackForm({ user, userProfile, t }: FeedbackFormProps
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Category Selector */}
-          <div data-tour-id="tour-feedback-categories" className="space-y-3">
+          <div className="space-y-3">
             <label className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider">
               {t("feedback_category") || "問題類型 Category"}
             </label>
@@ -229,7 +229,7 @@ export default function FeedbackForm({ user, userProfile, t }: FeedbackFormProps
           </div>
 
           {/* Title Input */}
-          <div data-tour-id="tour-feedback-fields" className="space-y-2">
+          <div className="space-y-2">
             <label htmlFor="feedback-title-input" className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider">
               {t("equipment_name") || "主題"} / Title
             </label>
@@ -283,7 +283,6 @@ export default function FeedbackForm({ user, userProfile, t }: FeedbackFormProps
             <button
               type="submit"
               id="feedback-submit-btn"
-              data-tour-id="tour-feedback-submit"
               disabled={isSubmitting || !title.trim() || !description.trim()}
               className="w-full m3-button-primary h-14 flex items-center justify-center gap-3 transition-transform text-sm font-black uppercase tracking-widest border-none cursor-pointer"
             >
