@@ -135,10 +135,13 @@ const renderItemsTable = (
   translate: (k: string, vars?: any) => string,
   accentColor: string = "#1b6d34",
   emptyText?: string,
+  preserveSign: boolean = false,
 ): string => {
   let totalQty = 0;
   let totalPending = 0;
   let totalLoaned = 0;
+
+  const formatSignedQty = (val: number) => (val < 0 ? `${val}` : `x${val}`);
 
   const rowsHtml =
     items.length === 0
@@ -146,8 +149,10 @@ const renderItemsTable = (
       : items
           .map((item, idx) => {
             const qty = Math.abs(Number(item.quantity) || 0);
-            const pending = Math.abs(Number(item.secondaryQuantity) || 0);
-            const loaned = Math.abs(Number(item.loanedQuantity) || 0);
+            const rawPending = Number(item.secondaryQuantity) || 0;
+            const rawLoaned = Number(item.loanedQuantity) || 0;
+            const pending = preserveSign ? rawPending : Math.abs(rawPending);
+            const loaned = preserveSign ? rawLoaned : Math.abs(rawLoaned);
             totalQty += qty;
             totalPending += pending;
             totalLoaned += loaned;
@@ -158,8 +163,8 @@ const renderItemsTable = (
                 <td class="col-name">${escapeHtml(item.itemName || (item as any).name || "Unknown")}</td>
                 <td class="col-size">${escapeHtml(item.size || "-")}</td>
                 <td class="col-qty num" style="color: ${accentColor};">x${qty}</td>
-                <td class="col-pending num">${pending > 0 ? `<span class="pill-pending">x${pending}</span>` : "-"}</td>
-                <td class="col-loaned num">${loaned > 0 ? `<span class="pill-loaned">x${loaned}</span>` : "-"}</td>
+                <td class="col-pending num">${pending !== 0 ? `<span class="pill-pending"${pending < 0 ? ' style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;"' : ""}>${formatSignedQty(pending)}</span>` : "-"}</td>
+                <td class="col-loaned num">${loaned !== 0 ? `<span class="pill-loaned"${loaned < 0 ? ' style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;"' : ""}>${formatSignedQty(loaned)}</span>` : "-"}</td>
                 <td class="col-remarks">${escapeHtml(item.remarks || "-")}</td>
               </tr>
             `;
@@ -173,8 +178,8 @@ const renderItemsTable = (
           <tr class="total-row">
             <td colspan="3" class="total-label">合計 Total（共 ${items.length} 項 / ${items.length} item${items.length > 1 ? "s" : ""}）</td>
             <td class="col-qty num" style="color: ${accentColor};">x${totalQty}</td>
-            <td class="col-pending num">${totalPending > 0 ? `x${totalPending}` : "-"}</td>
-            <td class="col-loaned num">${totalLoaned > 0 ? `x${totalLoaned}` : "-"}</td>
+            <td class="col-pending num">${totalPending !== 0 ? formatSignedQty(totalPending) : "-"}</td>
+            <td class="col-loaned num">${totalLoaned !== 0 ? formatSignedQty(totalLoaned) : "-"}</td>
             <td class="col-remarks"></td>
           </tr>
         </tfoot>
@@ -310,7 +315,13 @@ export const generateSingleRecordVoucherHTML = (
         <div class="section-header">
           <span class="section-title">${escapeHtml(translate("selected_transaction_title"))} (${rawItems.length})</span>
         </div>
-        ${renderItemsTable(rawItems, translate, "#1b6d34")}
+        ${renderItemsTable(
+          rawItems,
+          translate,
+          "#1b6d34",
+          undefined,
+          record.transactionType === "restock" || record.transactionType === "reversal",
+        )}
       </div>
     `;
   }
@@ -444,8 +455,15 @@ export const generateMemberHistoryHTML = (
         pendingQty: 0,
         netQty: 0,
       };
-      if (item.loanedQuantity) existing.loanedQty += Math.abs(item.loanedQuantity);
-      if (item.secondaryQuantity) existing.pendingQty += Math.abs(item.secondaryQuantity);
+      if (r.transactionType === "restock") {
+        // Restock records use signed secondaryQuantity/loanedQuantity to offset prior requests.
+        if (item.loanedQuantity) existing.loanedQty += Number(item.loanedQuantity) || 0;
+        if (item.secondaryQuantity) existing.pendingQty += Number(item.secondaryQuantity) || 0;
+      } else {
+        // Keep Math.abs for issue/exchange/backorder/return so legacy isOOS records (saved negative) still count as pending.
+        if (item.loanedQuantity) existing.loanedQty += Math.abs(item.loanedQuantity);
+        if (item.secondaryQuantity) existing.pendingQty += Math.abs(item.secondaryQuantity);
+      }
 
       const qty = Math.abs(item.quantity || 0);
       if (r.transactionType === "issue" || r.transactionType === "backorder") {
@@ -463,12 +481,12 @@ export const generateMemberHistoryHTML = (
   activeItemsMap.forEach((existing) => {
     existing.netQty =
       existing.quantity >= 0
-        ? Math.max(0, existing.quantity - existing.pendingQty)
+        ? Math.max(0, existing.quantity - Math.max(0, existing.pendingQty))
         : existing.quantity;
   });
 
   const activeHoldingList = Array.from(activeItemsMap.values()).filter(
-    (item) => item.quantity !== 0 || item.netQty !== 0 || item.loanedQty > 0 || item.pendingQty > 0,
+    (item) => item.quantity !== 0 || item.netQty !== 0 || item.loanedQty !== 0 || item.pendingQty !== 0,
   );
 
   // All related uniform records table
@@ -484,14 +502,25 @@ export const generateMemberHistoryHTML = (
             const itemsDetail = rItems
               .map((i) => {
                 const extra: string[] = [];
-                if (i.loanedQuantity)
+                const preserveRecordSign =
+                  r.transactionType === "restock" || r.transactionType === "reversal";
+                const formatSigned = (val: number) => (val < 0 ? `${val}` : `x${val}`);
+                if (i.loanedQuantity) {
+                  const val = preserveRecordSign
+                    ? Number(i.loanedQuantity) || 0
+                    : Math.abs(i.loanedQuantity);
                   extra.push(
-                    `<span style="color: #4f46e5; font-weight: bold;">${escapeHtml(translate("loaned_label"))}: x${Math.abs(i.loanedQuantity)}</span>`,
+                    `<span style="color: ${val < 0 ? "#b91c1c" : "#4f46e5"}; font-weight: bold;">${escapeHtml(translate("loaned_label"))}: ${formatSigned(val)}</span>`,
                   );
-                if (i.secondaryQuantity)
+                }
+                if (i.secondaryQuantity) {
+                  const val = preserveRecordSign
+                    ? Number(i.secondaryQuantity) || 0
+                    : Math.abs(i.secondaryQuantity);
                   extra.push(
-                    `<span style="color: #d97706; font-weight: bold;">${escapeHtml(translate("pending_label"))}: x${Math.abs(i.secondaryQuantity)}</span>`,
+                    `<span style="color: ${val < 0 ? "#b91c1c" : "#d97706"}; font-weight: bold;">${escapeHtml(translate("pending_label"))}: ${formatSigned(val)}</span>`,
                   );
+                }
                 if (r.transactionType === "exchange") {
                   const isRet = isReturnItem(i);
                   extra.push(
@@ -542,9 +571,9 @@ export const generateMemberHistoryHTML = (
           <td class="col-name">${escapeHtml(h.name)}</td>
           <td class="col-size">${escapeHtml(h.size)}</td>
           <td class="col-center num" style="font-weight: 700;">x${h.quantity}</td>
-          <td class="col-pending num">${h.pendingQty > 0 ? `<span class="pill-pending">x${h.pendingQty}</span>` : "-"}</td>
+          <td class="col-pending num">${h.pendingQty !== 0 ? `<span class="pill-pending"${h.pendingQty < 0 ? ' style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;"' : ""}>${h.pendingQty < 0 ? h.pendingQty : `x${h.pendingQty}`}</span>` : "-"}</td>
           <td class="col-center num" style="font-weight: 800; color: ${h.netQty > 0 ? "#166534" : h.netQty < 0 ? "#dc2626" : "#4b5563"};">x${h.netQty}</td>
-          <td class="col-loaned num">${h.loanedQty > 0 ? `<span class="pill-loaned">x${h.loanedQty}</span>` : "-"}</td>
+          <td class="col-loaned num">${h.loanedQty !== 0 ? `<span class="pill-loaned"${h.loanedQty < 0 ? ' style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;"' : ""}>${h.loanedQty < 0 ? h.loanedQty : `x${h.loanedQty}`}</span>` : "-"}</td>
         </tr>
       `,
           )

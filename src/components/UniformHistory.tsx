@@ -75,6 +75,8 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
         [t("item_name")]: item.itemName,
         [t("size")]: item.size || "-",
         [t("quantity")]: item.quantity,
+        [t("pending_label")]: item.secondaryQuantity || 0,
+        [t("loaned_label")]: item.loanedQuantity || 0,
         [t("action_label")]: item.exchangeType === "return" ? t("return_action") : t("issue_action"),
         [t("remarks_label")]: record.remarks || "",
       })),
@@ -365,6 +367,19 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                       const isRet =
                         item.exchangeType === "return" ||
                         (typeof item.quantity === "number" && item.quantity < 0);
+                      const preserveSign =
+                        record.transactionType === "restock" ||
+                        record.transactionType === "reversal";
+                      const pendingDisplay = item.secondaryQuantity
+                        ? preserveSign
+                          ? item.secondaryQuantity
+                          : Math.abs(item.secondaryQuantity)
+                        : 0;
+                      const loanedDisplay = item.loanedQuantity
+                        ? preserveSign
+                          ? item.loanedQuantity
+                          : Math.abs(item.loanedQuantity)
+                        : 0;
 
                       return (
                         <div
@@ -402,13 +417,27 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                             </div>
                           )}
                           {item.secondaryQuantity ? (
-                            <div className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded text-[10px] font-black">
-                              {t("pending_label")}: {Math.abs(item.secondaryQuantity)}
+                            <div
+                              className={cn(
+                                "px-2 py-0.5 rounded text-[10px] font-black",
+                                preserveSign && item.secondaryQuantity < 0
+                                  ? "bg-red-50 text-red-700 border border-red-200"
+                                  : "bg-amber-50 text-amber-700",
+                              )}
+                            >
+                              {t("pending_label")}: {pendingDisplay}
                             </div>
                           ) : null}
                           {item.loanedQuantity ? (
-                            <div className="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-[10px] font-black">
-                              {t("loaned_label")}: {Math.abs(item.loanedQuantity)}
+                            <div
+                              className={cn(
+                                "px-2 py-0.5 rounded text-[10px] font-black",
+                                preserveSign && item.loanedQuantity < 0
+                                  ? "bg-red-50 text-red-700 border border-red-200"
+                                  : "bg-indigo-50 text-indigo-700",
+                              )}
+                            >
+                              {t("loaned_label")}: {loanedDisplay}
                             </div>
                           ) : null}
                           {item.remarks && (

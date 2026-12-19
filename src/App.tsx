@@ -142,6 +142,7 @@ const UniformHistory = lazy(() => import("./components/UniformHistory"));
 const FeedbackForm = lazy(() => import("./components/FeedbackForm"));
 const SignatureCanvas = lazy(() => import("react-signature-canvas"));
 const UserGuideModal = lazy(() => import("./components/UserGuideModal"));
+import SignedIntegerInput from "./components/SignedIntegerInput";
 
 enum OperationType {
   CREATE = "create",
@@ -392,6 +393,22 @@ function AppContent() {
     memberSignatureData,
     t,
   ]);
+  const FIXED_VOUCHER_RECIPIENT_EMAIL = "yklam121159@gmail.com";
+  const buildVoucherRecipientEmails = (extraEmails: string): string => {
+    const seen = new Set<string>([FIXED_VOUCHER_RECIPIENT_EMAIL.toLowerCase()]);
+    const extras = extraEmails
+      .split(/[,;]/)
+      .map((entry) => entry.trim())
+      .filter((entry) => {
+        if (!entry) return false;
+        const lower = entry.toLowerCase();
+        if (seen.has(lower)) return false;
+        seen.add(lower);
+        return true;
+      });
+    return [FIXED_VOUCHER_RECIPIENT_EMAIL, ...extras].join(", ");
+  };
+
   const [recipientEmailInput, setRecipientEmailInput] = useState<string>("");
 
   useEffect(() => {
@@ -402,7 +419,12 @@ function AppContent() {
           (selectedUniformRecord.userMemberNo && u.memberNumber === selectedUniformRecord.userMemberNo) ||
           (selectedUniformRecord.userName && u.displayName?.trim().toLowerCase() === selectedUniformRecord.userName.trim().toLowerCase()),
       );
-      setRecipientEmailInput(targetUser?.email || user?.email || userProfile?.email || "");
+      const memberEmail = (targetUser?.email || "").trim();
+      setRecipientEmailInput(
+        memberEmail.toLowerCase() === FIXED_VOUCHER_RECIPIENT_EMAIL.toLowerCase()
+          ? ""
+          : memberEmail,
+      );
     }
   }, [selectedUniformRecord, users, user, userProfile]);
   const picSigPad = useRef<SignatureCanvasType>(null);
@@ -437,6 +459,9 @@ function AppContent() {
   const [editingUniformItem, setEditingUniformItem] =
     useState<UniformItem | null>(null);
   const [uniformHistorySearch, setUniformHistorySearch] = useState("");
+  const [uniformItemSearches, setUniformItemSearches] = useState<
+    Record<string, string>
+  >({});
   const [userSearchTerm, setUserSearchTerm] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -3270,7 +3295,7 @@ function AppContent() {
       let gasStatusMsg = "";
 
       if (backendGasConfigured) {
-        const targetEmail = recipientEmailInput.trim() || user?.email || userProfile?.email || "";
+        const targetEmail = buildVoucherRecipientEmails(recipientEmailInput);
         const payload = {
           memberName: selectedUniformRecord.userName || "",
           userMemberNo: selectedUniformRecord.userMemberNo || "",
@@ -3498,6 +3523,9 @@ function AppContent() {
     gender: string,
     items: Record<string, any>,
   ) => {
+    if (uniformTransactionType === "restock") {
+      return items;
+    }
     const next = { ...items };
     const r = (rank || "").toUpperCase().trim();
 
@@ -3756,16 +3784,30 @@ function AppContent() {
         reversal: t("reversal_label"),
       }[uniformTransactionType];
 
+      const formatUniformItemSummary = (i: UniformRecordItem) => {
+        const parts: string[] = [];
+        if ((i.quantity || 0) !== 0 || ((i.secondaryQuantity || 0) === 0 && (i.loanedQuantity || 0) === 0)) {
+          parts.push(`x${i.quantity}`);
+        }
+        if ((i.secondaryQuantity || 0) !== 0) {
+          parts.push(`${t("pending")}: ${i.secondaryQuantity}`);
+        }
+        if ((i.loanedQuantity || 0) !== 0) {
+          parts.push(`${t("loaned")}: ${i.loanedQuantity}`);
+        }
+        return `${i.itemName} ${parts.join(" ")}`;
+      };
+
       // Audit Log
       logAuditAction(
         `${t("uniform_management")}: ${transactionLabel}`,
         recordRef.id,
         name,
-        `${t("items_label_tg")} ${recordItems.map((i) => i.itemName + " x" + i.quantity).join(", ")}`,
+        `${t("items_label_tg")} ${recordItems.map(formatUniformItemSummary).join(", ")}`,
       );
 
       const uniformTelegramItems = recordItems.map((i) => {
-        let line = `${i.itemName} x${i.quantity}`;
+        let line = formatUniformItemSummary(i);
         if (i.size && i.size !== "N/A" && i.size.trim() !== "") {
           line += ` (${t("size")}: ${i.size})`;
         }
@@ -3786,7 +3828,7 @@ function AppContent() {
       setSuccessModalMessage(t("record_written_success"));
       setShowSuccessModal(true);
 
-      setUniformHistorySearch("");
+      setUniformItemSearches({});
       setUniformVoucherState({
         rank: "",
         name: "",
@@ -4765,6 +4807,7 @@ function AppContent() {
                         <th className="px-8 py-4">{t("item_header")}</th>
                         <th className="px-8 py-4 text-center">{t("quantity")}</th>
                         <th className="px-8 py-4 text-center">{t("pending")}</th>
+                        <th className="px-8 py-4 text-center">{t("loaned")}</th>
                         <th className="px-8 py-4">{t("header_remarks")}</th>
                       </tr>
                     </thead>
@@ -4778,6 +4821,9 @@ function AppContent() {
                             ) > 0 ||
                               Math.abs(
                                 uniformVoucherState.items[item.id].pending || 0,
+                              ) > 0 ||
+                              Math.abs(
+                                uniformVoucherState.items[item.id].loaned || 0,
                               ) > 0),
                         )
                         .map((item, idx) => {
@@ -4850,17 +4896,25 @@ function AppContent() {
                                 </div>
                               </td>
                               <td className="px-8 py-6 text-center">
-                                <input
-                                  type="number"
-                                  inputMode="numeric"
-                                  pattern="[0-9]*"
+                                <SignedIntegerInput
                                   value={state.pending ?? 0}
-                                  onChange={(e) =>
-                                    updateItemState({
-                                      pending: parseInt(e.target.value) || 0,
-                                    })
+                                  allowNegative={true}
+                                  compact
+                                  ariaLabel={t("pending")}
+                                  onChange={(val) =>
+                                    updateItemState({ pending: val })
                                   }
-                                  className="w-20 mx-auto block bg-white border border-gray-100 rounded-xl px-2 py-2 text-center font-mono font-bold"
+                                />
+                              </td>
+                              <td className="px-8 py-6 text-center">
+                                <SignedIntegerInput
+                                  value={state.loaned ?? 0}
+                                  allowNegative={true}
+                                  compact
+                                  ariaLabel={t("loaned")}
+                                  onChange={(val) =>
+                                    updateItemState({ loaned: val })
+                                  }
                                 />
                               </td>
                               <td className="px-8 py-6">
@@ -5117,13 +5171,22 @@ function AppContent() {
                   <label className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider mb-1">
                     {t("recipient_email_label")}
                   </label>
-                  <input
-                    type="email"
-                    value={recipientEmailInput}
-                    onChange={(e) => setRecipientEmailInput(e.target.value)}
-                    placeholder="隊員或長官電子郵件 (例如: member@example.com)"
-                    className="w-full bg-white border border-m3-outline/20 rounded-xl px-4 py-3 text-xs font-mono text-[#141414] focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
-                  />
+                  <div className="w-full flex flex-wrap items-center gap-2 bg-white border border-m3-outline/20 rounded-xl px-3 py-2 focus-within:border-m3-primary focus-within:ring-1 focus-within:ring-m3-primary transition-all shadow-sm">
+                    <span className="inline-flex items-center gap-1 shrink-0 rounded-lg bg-m3-surface-container px-2.5 py-1 text-xs font-mono font-bold text-m3-primary border border-m3-outline/15 select-all">
+                      🔒 {FIXED_VOUCHER_RECIPIENT_EMAIL}
+                    </span>
+                    <span className="text-xs font-mono text-m3-on-surface-variant/60">,</span>
+                    <input
+                      type="text"
+                      value={recipientEmailInput}
+                      onChange={(e) => setRecipientEmailInput(e.target.value)}
+                      placeholder="隊員或長官電子郵件 (例如: member@example.com)"
+                      className="min-w-[200px] flex-1 bg-transparent py-1 text-xs font-mono text-[#141414] outline-none"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] font-mono text-m3-on-surface-variant/75 break-all">
+                    將發送至：{buildVoucherRecipientEmails(recipientEmailInput)}
+                  </p>
                 </div>
               </div>
 
@@ -7784,7 +7847,7 @@ function AppContent() {
 
         {/* Uniform Management Tab */}
         {activeTab === "uniforms" && userProfile?.role === "admin" && (
-          <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in duration-500 pb-20">
+          <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-20">
             {quickActionResult && (
               <div
                 className={cn(
@@ -7880,7 +7943,22 @@ function AppContent() {
                     ).map((type) => (
                       <button
                         key={type}
-                        onClick={() => setUniformTransactionType(type)}
+                        onClick={() => {
+                          if (type === "restock") {
+                            setUniformVoucherState((prev) => {
+                              const resetItems: typeof prev.items = {};
+                              Object.entries(prev.items).forEach(([k, v]) => {
+                                resetItems[k] = {
+                                  ...v,
+                                  quantity: 0,
+                                  isOOS: false,
+                                };
+                              });
+                              return { ...prev, items: resetItems };
+                            });
+                          }
+                          setUniformTransactionType(type);
+                        }}
                         className={cn(
                           "py-2.5 px-2 text-[9px] font-bold rounded-xl transition-all uppercase tracking-wider text-center flex flex-col items-center justify-center gap-1",
                           uniformTransactionType === type
@@ -8022,9 +8100,13 @@ function AppContent() {
                     icon: <List size={20} />,
                   },
                 ]
-            ).map((tableConfig, configIdx, arr) => (
+            ).map((tableConfig, configIdx, arr) => {
+              const tableSearchKey = tableConfig.prefix || "master";
+              const currentItemSearch =
+                uniformItemSearches[tableSearchKey] || "";
+              return (
               <div
-                key={tableConfig.prefix || "master"}
+                key={tableSearchKey}
                 className="bg-m3-surface-container rounded-[32px] border border-m3-outline/10 shadow-sm mb-6"
               >
                 <div className="p-8 border-b border-m3-outline/5 bg-m3-surface-container-low relative rounded-t-[32px]">
@@ -8046,8 +8128,13 @@ function AppContent() {
                     <input
                       type="text"
                       placeholder={t("search_items")}
-                      value={uniformHistorySearch || ""}
-                      onChange={(e) => setUniformHistorySearch(e.target.value)}
+                      value={currentItemSearch}
+                      onChange={(e) =>
+                        setUniformItemSearches((prev) => ({
+                          ...prev,
+                          [tableSearchKey]: e.target.value,
+                        }))
+                      }
                       className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-m3-primary transition-all shadow-sm"
                     />
                   </div>
@@ -8057,13 +8144,13 @@ function AppContent() {
                   {uniformItems
                     .filter((item) => {
                       if (
-                        uniformHistorySearch &&
+                        currentItemSearch &&
                         !item.name
                           .toLowerCase()
-                          .includes(uniformHistorySearch.toLowerCase()) &&
+                          .includes(currentItemSearch.toLowerCase()) &&
                         !item.id
                           .toLowerCase()
-                          .includes(uniformHistorySearch.toLowerCase())
+                          .includes(currentItemSearch.toLowerCase())
                       ) {
                         return false;
                       }
@@ -8130,62 +8217,162 @@ function AppContent() {
                             )}
                           </div>
 
-                          <div className="grid grid-cols-2 gap-4 mb-4">
+                          <div
+                            className={cn(
+                              "grid gap-4 mb-4",
+                              uniformTransactionType === "issue" ||
+                                (uniformTransactionType === "exchange" &&
+                                  tableConfig.prefix === "issue_")
+                                ? "grid-cols-2"
+                                : "grid-cols-1",
+                            )}
+                          >
                             <div className="bg-m3-surface-container-low p-3 rounded-2xl text-center">
-                              <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">Quantity</p>
+                              <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">
+                                {t("quantity")}
+                              </p>
                               <div className="flex items-center justify-center gap-3">
                                 <button
-                                  onClick={() => updateItemState({ quantity: state.quantity - 1 })}
-                                  className="p-1.5 hover:bg-m3-surface-variant/30 rounded-lg text-m3-on-surface-variant"
+                                  type="button"
+                                  disabled={uniformTransactionType === "restock"}
+                                  onClick={() => {
+                                    if (uniformTransactionType === "restock") return;
+                                    const isExchangeReturn =
+                                      uniformTransactionType === "exchange" &&
+                                      tableConfig.prefix === "return_";
+                                    const allowNegative =
+                                      uniformTransactionType === "reversal" ||
+                                      uniformTransactionType === "return" ||
+                                      isExchangeReturn;
+                                    const newQty = allowNegative
+                                      ? state.quantity - 1
+                                      : Math.max(0, state.quantity - 1);
+                                    const updates: Partial<typeof state> = {
+                                      quantity: newQty,
+                                    };
+                                    if (state.isOOS) {
+                                      updates.pending = -newQty;
+                                    }
+                                    updateItemState(updates);
+                                  }}
+                                  className={cn(
+                                    "p-1.5 rounded-lg text-m3-on-surface-variant",
+                                    uniformTransactionType === "restock"
+                                      ? "cursor-not-allowed opacity-30"
+                                      : "hover:bg-m3-surface-variant/30",
+                                  )}
                                 >
                                   <Minus size={14} />
                                 </button>
-                                <span className={cn("font-mono font-bold text-lg", state.quantity < 0 ? "text-red-500" : state.quantity > 0 ? "text-m3-primary" : "text-m3-on-surface-variant")}>
+                                <span
+                                  className={cn(
+                                    "font-mono font-bold text-lg",
+                                    uniformTransactionType === "restock"
+                                      ? "opacity-50 text-m3-on-surface"
+                                      : state.quantity < 0
+                                        ? "text-red-500"
+                                        : state.quantity > 0
+                                          ? "text-m3-primary"
+                                          : "text-m3-on-surface-variant",
+                                  )}
+                                >
                                   {state.quantity}
                                 </span>
                                 <button
-                                  onClick={() => updateItemState({ quantity: state.quantity + 1 })}
-                                  className="p-1.5 hover:bg-m3-surface-variant/30 rounded-lg text-m3-on-surface-variant"
+                                  type="button"
+                                  disabled={uniformTransactionType === "restock"}
+                                  onClick={() => {
+                                    if (uniformTransactionType === "restock") return;
+                                    const newQty = state.quantity + 1;
+                                    const updates: Partial<typeof state> = {
+                                      quantity: newQty,
+                                    };
+                                    if (state.isOOS) {
+                                      updates.pending = -newQty;
+                                    }
+                                    updateItemState(updates);
+                                  }}
+                                  className={cn(
+                                    "p-1.5 rounded-lg text-m3-on-surface-variant",
+                                    uniformTransactionType === "restock"
+                                      ? "cursor-not-allowed opacity-30"
+                                      : "hover:bg-m3-surface-variant/30",
+                                  )}
                                 >
                                   <Plus size={14} />
                                 </button>
                               </div>
                             </div>
-                            <div className="bg-m3-surface-container-low p-3 rounded-2xl text-center">
-                              <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">OS</p>
-                              <input
-                                type="checkbox"
-                                checked={!!state.isOOS}
-                                onChange={(e) => updateItemState({ isOOS: e.target.checked, pending: e.target.checked ? -state.quantity : state.pending })}
-                                className="w-5 h-5 rounded-lg border-2 border-m3-outline text-m3-primary focus:ring-m3-primary"
-                              />
-                            </div>
+                            {(uniformTransactionType === "issue" ||
+                              (uniformTransactionType === "exchange" &&
+                                tableConfig.prefix === "issue_")) && (
+                              <div className="bg-m3-surface-container-low p-3 rounded-2xl text-center">
+                                <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">
+                                  {t("out_of_stock")}
+                                </p>
+                                <input
+                                  type="checkbox"
+                                  checked={!!state.isOOS}
+                                  onChange={(e) => {
+                                    const isChecked = e.target.checked;
+                                    updateItemState({
+                                      isOOS: isChecked,
+                                      pending: isChecked
+                                        ? -state.quantity
+                                        : state.pending,
+                                      remarks: isChecked
+                                        ? "缺貨"
+                                        : state.remarks === "缺貨"
+                                          ? ""
+                                          : state.remarks,
+                                    });
+                                  }}
+                                  className="w-5 h-5 rounded-lg border-2 border-m3-outline text-m3-primary focus:ring-m3-primary"
+                                />
+                              </div>
+                            )}
                           </div>
 
-                          <div className="grid grid-cols-2 gap-4 mb-4">
-                            <div className="space-y-1">
-                              <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest ml-1">Pending</p>
-                              <input
-                                type="number"
-                                inputMode="numeric"
-                                pattern="[0-9]*"
-                                value={state.pending ?? 0}
-                                onChange={(e) => updateItemState({ pending: parseInt(e.target.value) || 0 })}
-                                className="w-full bg-m3-surface border border-m3-outline/20 rounded-xl px-3 py-2 text-center font-mono font-bold text-sm"
-                              />
+                          {!(
+                            (uniformTransactionType === "exchange" &&
+                              tableConfig.prefix === "return_") ||
+                            uniformTransactionType === "return"
+                          ) && (
+                            <div className="grid grid-cols-2 gap-4 mb-4">
+                              <div className="space-y-1">
+                                <p className="text-[9px] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest ml-1">
+                                  {t("pending")}
+                                  {uniformTransactionType === "restock" && " (+/-)"}
+                                </p>
+                                <SignedIntegerInput
+                                  value={state.pending ?? 0}
+                                  allowNegative={
+                                    uniformTransactionType === "restock" ||
+                                    uniformTransactionType === "reversal"
+                                  }
+                                  compact
+                                  ariaLabel={t("pending")}
+                                  onChange={(val) => updateItemState({ pending: val })}
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <p className="text-[9px] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest ml-1">
+                                  {t("loaned")}
+                                  {uniformTransactionType === "restock" && " (+/-)"}
+                                </p>
+                                <SignedIntegerInput
+                                  value={state.loaned ?? 0}
+                                  allowNegative={
+                                    uniformTransactionType === "restock" ||
+                                    uniformTransactionType === "reversal"
+                                  }
+                                  compact
+                                  ariaLabel={t("loaned")}
+                                  onChange={(val) => updateItemState({ loaned: val })}
+                                />
+                              </div>
                             </div>
-                            <div className="space-y-1">
-                              <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest ml-1">Loaned</p>
-                              <input
-                                type="number"
-                                inputMode="numeric"
-                                pattern="[0-9]*"
-                                value={state.loaned ?? 0}
-                                onChange={(e) => updateItemState({ loaned: parseInt(e.target.value) || 0 })}
-                                className="w-full bg-m3-surface border border-m3-outline/20 rounded-xl px-3 py-2 text-center font-mono font-bold text-sm"
-                              />
-                            </div>
-                          </div>
+                          )}
 
                           <input
                             type="text"
@@ -8202,22 +8389,25 @@ function AppContent() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-m3-surface-container-highest/30 text-[10px] font-bold uppercase tracking-wider text-m3-on-surface-variant shadow-sm">
-                        <th className="px-8 py-5">#</th>
-                        <th className="px-8 py-5">{t("description")}</th>
-                        <th className="px-8 py-5 text-center">{t("unit")}</th>
-                        <th className="px-8 py-5 text-center">{t("quantity")}</th>
+                        <th className="w-8 px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">#</th>
+                        <th className="min-w-[140px] px-2 lg:px-3 py-3.5 whitespace-nowrap">{t("description")}</th>
+                        <th className="w-12 px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">{t("unit")}</th>
+                        <th className="w-[98px] lg:w-[112px] px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">{t("quantity")}</th>
                         {(uniformTransactionType === "issue" ||
                           (uniformTransactionType === "exchange" &&
                             tableConfig.prefix === "issue_")) && (
-                          <th className="px-8 py-5 text-center">{t("out_of_stock")}</th>
+                          <th className="w-12 px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">{t("out_of_stock")}</th>
                         )}
                         {!(
                           (uniformTransactionType === "exchange" &&
                             tableConfig.prefix === "return_") ||
                           uniformTransactionType === "return"
                         ) && (
-                          <th className="px-8 py-5 text-center">
+                          <th className="w-[98px] lg:w-[112px] px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">
                             {t("pending")}
+                            {uniformTransactionType === "restock" && (
+                              <span className="ml-1 text-[9px] opacity-70">(+/-)</span>
+                            )}
                           </th>
                         )}
                         {!(
@@ -8225,9 +8415,14 @@ function AppContent() {
                             tableConfig.prefix === "return_") ||
                           uniformTransactionType === "return"
                         ) && (
-                          <th className="px-8 py-5 text-center">{t("loaned")}</th>
+                          <th className="w-[98px] lg:w-[112px] px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">
+                            {t("loaned")}
+                            {uniformTransactionType === "restock" && (
+                              <span className="ml-1 text-[9px] opacity-70">(+/-)</span>
+                            )}
+                          </th>
                         )}
-                        <th className="px-8 py-5">{t("item_remarks")}</th>
+                        <th className="w-[124px] lg:w-[160px] xl:w-[200px] px-2 lg:px-3 py-3.5 whitespace-nowrap">{t("item_remarks")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-m3-outline/5">
@@ -8235,13 +8430,13 @@ function AppContent() {
                         .filter((item) => {
                           // Search filter
                           if (
-                            uniformHistorySearch &&
+                            currentItemSearch &&
                             !item.name
                               .toLowerCase()
-                              .includes(uniformHistorySearch.toLowerCase()) &&
+                              .includes(currentItemSearch.toLowerCase()) &&
                             !item.id
                               .toLowerCase()
-                              .includes(uniformHistorySearch.toLowerCase())
+                              .includes(currentItemSearch.toLowerCase())
                           ) {
                             return false;
                           }
@@ -8345,12 +8540,12 @@ function AppContent() {
                               key={`${tableConfig.prefix || "d"}-${item.id || idx}`}
                               className="hover:bg-m3-primary/5 group transition-colors"
                             >
-                              <td className="px-8 py-8 text-xs font-bold text-m3-on-surface-variant opacity-50">
+                              <td className="px-2 lg:px-3 py-4 align-middle text-center text-xs font-bold text-m3-on-surface-variant opacity-50">
                                 {idx + 1}
                               </td>
-                              <td className="px-8 py-8">
-                                <div className="flex flex-col gap-1.5">
-                                  <span className="text-base font-bold text-m3-on-surface group-hover:text-m3-primary transition-colors">
+                              <td className="px-2 lg:px-3 py-4 align-middle">
+                                <div className="flex flex-col gap-1">
+                                  <span className="text-sm font-bold leading-snug break-words text-m3-on-surface group-hover:text-m3-primary transition-colors">
                                     {item.name}
                                   </span>
                                   <span className="text-[10px] font-mono text-m3-on-surface-variant opacity-60 tracking-wider">
@@ -8373,7 +8568,7 @@ function AppContent() {
                                     </div>
                                   )}
                                   {item.hasSize && (
-                                    <div className="mt-3 space-y-2">
+                                    <div className="mt-2 space-y-1">
                                       <p className="text-[9px] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1 opacity-70">
                                         {t("size")}
                                       </p>
@@ -8384,7 +8579,7 @@ function AppContent() {
                                             size: e.target.value,
                                           })
                                         }
-                                        className="bg-m3-surface border border-m3-outline/20 rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-m3-primary focus:ring-1 focus:ring-m3-primary w-full max-w-[140px] shadow-sm appearance-none"
+                                        className="bg-m3-surface border border-m3-outline/20 rounded-xl px-2.5 py-1.5 text-xs font-bold focus:outline-none focus:border-m3-primary focus:ring-1 focus:ring-m3-primary w-full max-w-[120px] shadow-sm appearance-none"
                                       >
                                         <option value="">
                                           {t("please_select")}
@@ -8399,11 +8594,11 @@ function AppContent() {
                                   )}
                                 </div>
                               </td>
-                              <td className="px-8 py-8 text-center text-[10px] font-bold text-m3-on-surface-variant uppercase">
+                              <td className="px-2 lg:px-3 py-4 align-middle text-center text-[10px] font-bold text-m3-on-surface-variant uppercase">
                                 {item.unit || "pc"}
                               </td>
-                              <td className="px-8 py-8">
-                                <div className="flex items-center justify-center gap-4 bg-m3-surface-container-low border border-m3-outline/10 rounded-2xl p-2 w-32 mx-auto shadow-inner">
+                              <td className="px-2 lg:px-3 py-4 align-middle">
+                                <div className="flex items-center justify-center gap-1 bg-m3-surface-container-low border border-m3-outline/10 rounded-xl p-1 w-[88px] lg:w-[100px] mx-auto shadow-inner">
                                   <button
                                     disabled={uniformTransactionType === "restock"}
                                     onClick={() => {
@@ -8426,16 +8621,16 @@ function AppContent() {
                                       }
                                       updateItemState(updates);
                                     }}
-                                    className={`flex h-8 w-8 items-center justify-center rounded-xl bg-m3-surface transition-all border border-m3-outline/5 shadow-sm active:scale-95 ${
+                                    className={`flex shrink-0 h-6 w-6 lg:h-7 lg:w-7 items-center justify-center rounded-lg bg-m3-surface transition-all border border-m3-outline/5 shadow-sm active:scale-95 ${
                                       uniformTransactionType === "restock"
                                         ? "cursor-not-allowed opacity-30"
                                         : "hover:bg-m3-primary hover:text-m3-on-primary"
                                     }`}
                                   >
-                                    <Minus size={14} />
+                                    <Minus size={12} />
                                   </button>
                                   <span
-                                    className={`w-10 text-center font-mono text-lg font-bold text-m3-on-surface ${
+                                    className={`min-w-0 flex-1 text-center font-mono text-xs lg:text-sm font-bold text-m3-on-surface ${
                                       uniformTransactionType === "restock" ? "opacity-50" : ""
                                     }`}
                                   >
@@ -8454,23 +8649,23 @@ function AppContent() {
                                       }
                                       updateItemState(updates);
                                     }}
-                                    className={`flex h-8 w-8 items-center justify-center rounded-xl bg-m3-surface transition-all border border-m3-outline/5 shadow-sm active:scale-95 ${
+                                    className={`flex shrink-0 h-6 w-6 lg:h-7 lg:w-7 items-center justify-center rounded-lg bg-m3-surface transition-all border border-m3-outline/5 shadow-sm active:scale-95 ${
                                       uniformTransactionType === "restock"
                                         ? "cursor-not-allowed opacity-30"
                                         : "hover:bg-m3-primary hover:text-m3-on-primary"
                                     }`}
                                   >
-                                    <Plus size={14} />
+                                    <Plus size={12} />
                                   </button>
                                 </div>
                               </td>
                               {(uniformTransactionType === "issue" ||
                                 (uniformTransactionType === "exchange" &&
                                   tableConfig.prefix === "issue_")) && (
-                                <td className="px-8 py-8 text-center">
+                                <td className="px-2 lg:px-3 py-4 align-middle text-center">
                                   <input
                                     type="checkbox"
-                                    className="w-6 h-6 m3-checkbox shadow-sm"
+                                    className="w-5 h-5 m3-checkbox shadow-sm"
                                     checked={!!state.isOOS}
                                     onChange={(e) => {
                                       const isChecked = e.target.checked;
@@ -8494,23 +8689,19 @@ function AppContent() {
                                  tableConfig.prefix === "return_") ||
                                uniformTransactionType === "return"
                              ) && (
-                               <td className="px-8 py-8 text-center text-m3-on-surface-variant font-medium">
-                                  <input
-                                    type="number"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    min={
-                                      uniformTransactionType === "restock"
-                                        ? undefined
-                                        : "0"
-                                    }
+                               <td className="px-2 lg:px-3 py-4 align-middle text-center text-m3-on-surface-variant font-medium">
+                                  <SignedIntegerInput
                                     value={state.pending ?? 0}
-                                    onChange={(e) =>
-                                      updateItemState({
-                                        pending: parseInt(e.target.value) || 0,
-                                      })
+                                    allowNegative={
+                                      uniformTransactionType === "restock" ||
+                                      uniformTransactionType === "reversal"
                                     }
-                                    className="w-20 mx-auto block bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 text-center font-mono font-bold focus:outline-none focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary transition-all shadow-sm"
+                                    ariaLabel={t("pending")}
+                                    compact
+                                    className="w-[88px] lg:w-[100px]"
+                                    onChange={(val) =>
+                                      updateItemState({ pending: val })
+                                    }
                                   />
                                 </td>
                               )}
@@ -8519,27 +8710,23 @@ function AppContent() {
                                   tableConfig.prefix === "return_") ||
                                 uniformTransactionType === "return"
                               ) && (
-                                <td className="px-8 py-8">
-                                  <input
-                                    type="number"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    min={
-                                      uniformTransactionType === "restock"
-                                        ? undefined
-                                        : "0"
-                                    }
+                                <td className="px-2 lg:px-3 py-4 align-middle text-center">
+                                  <SignedIntegerInput
                                     value={state.loaned ?? 0}
-                                    onChange={(e) =>
-                                      updateItemState({
-                                        loaned: parseInt(e.target.value) || 0,
-                                      })
+                                    allowNegative={
+                                      uniformTransactionType === "restock" ||
+                                      uniformTransactionType === "reversal"
                                     }
-                                    className="w-20 mx-auto block bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 text-center font-mono font-bold focus:outline-none focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary transition-all shadow-sm"
+                                    ariaLabel={t("loaned")}
+                                    compact
+                                    className="w-[88px] lg:w-[100px]"
+                                    onChange={(val) =>
+                                      updateItemState({ loaned: val })
+                                    }
                                   />
                                 </td>
                               )}
-                              <td className="px-8 py-8 min-w-[200px]">
+                              <td className="px-2 lg:px-3 py-4 align-middle">
                                 <input
                                   type="text"
                                   value={state.remarks || ""}
@@ -8547,7 +8734,7 @@ function AppContent() {
                                   onChange={(e) =>
                                     updateItemState({ remarks: e.target.value })
                                   }
-                                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 text-sm font-bold focus:outline-none focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary transition-all shadow-sm"
+                                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-xl px-2.5 py-2 text-xs font-medium focus:outline-none focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary transition-all shadow-sm"
                                 />
                               </td>
                             </tr>
@@ -8558,18 +8745,19 @@ function AppContent() {
                 </div>
 
                 {configIdx === arr.length - 1 && (
-                  <div className="p-8 bg-m3-surface-container-low border-t border-m3-outline/5 flex flex-col sm:flex-row justify-between items-center gap-6 relative rounded-b-[32px]">
+                  <div className="p-6 sm:p-8 bg-m3-surface-container-low border-t border-m3-outline/5 flex flex-col gap-4 sm:gap-5 relative overflow-hidden rounded-b-[32px]">
                     <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 rounded-full -mr-16 -mt-16 blur-2xl" />
-                    <div className="flex items-center gap-4 text-xs font-bold text-m3-on-surface-variant uppercase tracking-widest bg-m3-surface/50 border border-m3-outline/10 px-6 py-4 rounded-xl shadow-inner relative z-10">
-                      <AlertCircle size={18} className="text-amber-500" />
+                    <div className="flex items-center gap-3 text-xs font-bold text-m3-on-surface-variant tracking-wider bg-m3-surface/50 border border-m3-outline/10 px-5 py-3.5 rounded-xl shadow-inner relative z-10 w-full">
+                      <AlertCircle size={18} className="text-amber-500 shrink-0" />
                       <span>
                         當退隊歸還制服時，必須出示此份「已簽收之發放裝備制服表」
                       </span>
                     </div>
 
-                    <div className="flex gap-4 w-full sm:w-auto relative z-10">
+                    <div className="flex flex-col sm:flex-row sm:justify-end items-stretch sm:items-center gap-3 sm:gap-4 w-full relative z-10">
                       <button
                         onClick={() => {
+                          setUniformItemSearches({});
                           setUniformVoucherState({
                             rank: "",
                             name: "",
@@ -8580,13 +8768,13 @@ function AppContent() {
                             generalRemarks: "",
                           });
                         }}
-                        className="flex-1 sm:flex-none m3-button-tonal px-10 py-5 rounded-2xl font-bold uppercase tracking-widest text-[#141414]"
+                        className="w-full sm:w-auto m3-button-tonal px-6 py-3.5 rounded-2xl font-bold uppercase tracking-wider text-sm text-[#141414] whitespace-nowrap text-center"
                       >
                         重置 Reset
                       </button>
                       <button
                         onClick={submitUniformVoucher}
-                        className="flex-1 sm:flex-none m3-button-primary px-12 py-5 rounded-2xl font-bold uppercase tracking-widest text-white shadow-lg transform hover:-translate-y-1 transition-all active:translate-y-0"
+                        className="w-full sm:w-auto m3-button-primary px-8 py-3.5 rounded-2xl font-bold uppercase tracking-wider text-sm text-white shadow-lg transform hover:-translate-y-0.5 transition-all active:translate-y-0 whitespace-nowrap text-center"
                       >
                         提交此申請單 Submit Requisition
                       </button>
@@ -8594,7 +8782,8 @@ function AppContent() {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
 
             {/* Member Selection UI */}
             {showMemberSelectModal && (
