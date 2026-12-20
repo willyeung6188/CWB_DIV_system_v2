@@ -814,6 +814,15 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                   <h3 className="text-lg md:text-xl font-black text-m3-on-surface">
                                     {duty.title}
                                   </h3>
+                                  {duty.lastChangeSummary && (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                                      <AlertTriangle
+                                        size={12}
+                                        className="text-amber-600 fill-amber-200 shrink-0"
+                                      />
+                                      {t("duty_changed_badge")}
+                                    </span>
+                                  )}
                                   {isJoint && (
                                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                                       {t("duty_joint_badge")}
@@ -882,6 +891,38 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                 )}
                               </div>
                             </div>
+
+                            {/* Change Alert Box (Yellow Triangle Exclamation) */}
+                            {duty.lastChangeSummary && (
+                              <div className="bg-amber-50 border border-amber-300/80 rounded-2xl px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-900">
+                                <AlertTriangle
+                                  size={16}
+                                  className="text-amber-600 fill-amber-200 shrink-0 mt-0.5"
+                                />
+                                <div className="space-y-0.5 min-w-0">
+                                  <p className="font-black">
+                                    {t("duty_changed_notice_title")}
+                                    {(() => {
+                                      const val = duty.lastChangedAt;
+                                      if (!val) return "";
+                                      try {
+                                        const d =
+                                          typeof val?.toDate === "function"
+                                            ? val.toDate()
+                                            : new Date(val);
+                                        if (Number.isNaN(d.getTime())) return "";
+                                        return ` · ${format(d, "yyyy-MM-dd HH:mm")}`;
+                                      } catch {
+                                        return "";
+                                      }
+                                    })()}
+                                  </p>
+                                  <p className="font-semibold text-amber-800 break-words">
+                                    {duty.lastChangeSummary}
+                                  </p>
+                                </div>
+                              </div>
+                            )}
 
                             {/* Assigned Members */}
                             <div className="space-y-1.5">

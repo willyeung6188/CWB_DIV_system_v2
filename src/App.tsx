@@ -189,6 +189,41 @@ function AppContent() {
   const [lang, setLang] = useState<Language>("zh");
   const t = useMemo(() => createTranslator(lang), [lang]);
 
+  type FontSizePreference = "sm" | "md" | "lg" | "xl";
+  const [fontSize, setFontSize] = useState<FontSizePreference>(() => {
+    try {
+      const saved = localStorage.getItem("cwb_font_size_v1");
+      if (saved === "sm" || saved === "md" || saved === "lg" || saved === "xl") {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access error
+    }
+    return "md";
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.fontSize = fontSize;
+    try {
+      localStorage.setItem("cwb_font_size_v1", fontSize);
+    } catch {
+      // Ignore storage access error
+    }
+  }, [fontSize]);
+
+  const fontSizeOptions: {
+    id: FontSizePreference;
+    labelKey: string;
+    pct: string;
+  }[] = [
+    { id: "sm", labelKey: "font_size_sm", pct: "90%" },
+    { id: "md", labelKey: "font_size_md", pct: "100%" },
+    { id: "lg", labelKey: "font_size_lg", pct: "115%" },
+    { id: "xl", labelKey: "font_size_xl", pct: "130%" },
+  ];
+  const currentFontSizePct =
+    fontSizeOptions.find((opt) => opt.id === fontSize)?.pct || "100%";
+
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [equipment, setEquipment] = useState<Equipment[]>([]);
@@ -6626,6 +6661,35 @@ function AppContent() {
                 </p>
               </div>
             </div>
+            {/* Font Size Selector (Mobile & Desktop) */}
+            <div className="mb-3 rounded-2xl bg-white border border-m3-outline/10 p-3 space-y-2 shadow-xs">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[11px] font-bold text-m3-on-surface-variant">
+                  {t("font_size_label")}
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
+                  {currentFontSizePct}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 bg-m3-surface-container p-1 rounded-xl">
+                {fontSizeOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFontSize(opt.id)}
+                    aria-label={`${t("font_size_label")}: ${t(opt.labelKey)}`}
+                    className={cn(
+                      "py-1.5 rounded-lg text-[11px] font-bold transition-all",
+                      fontSize === opt.id
+                        ? "bg-m3-primary text-m3-on-primary shadow-sm"
+                        : "text-m3-on-surface-variant hover:text-m3-on-surface",
+                    )}
+                  >
+                    {t(opt.labelKey)}
+                  </button>
+                ))}
+              </div>
+            </div>
             <PushNotificationToggle
               userId={user.uid}
               variant="sidebar"
@@ -6670,6 +6734,30 @@ function AppContent() {
           </div>
 
           <div data-tour-id="tour-header-actions" className="flex items-center gap-1.5 sm:gap-4 lg:gap-6 shrink-0">
+            {/* Font Size Toggle (Desktop/Tablet Header) */}
+            <div
+              className="hidden md:flex items-center bg-m3-surface-variant/20 rounded-full p-1 border border-m3-outline/5 shadow-inner"
+              title={t("font_size_label")}
+              aria-label={t("font_size_label")}
+            >
+              {fontSizeOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFontSize(opt.id)}
+                  title={`${t("font_size_label")}：${t(opt.labelKey)} (${opt.pct})`}
+                  aria-label={`${t("font_size_label")}: ${t(opt.labelKey)}`}
+                  className={cn(
+                    "px-2.5 py-1 rounded-full text-[10px] font-bold transition-all whitespace-nowrap",
+                    fontSize === opt.id
+                      ? "bg-m3-primary text-m3-on-primary shadow-sm scale-105"
+                      : "text-m3-on-surface-variant hover:text-m3-on-surface",
+                  )}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
             {/* Language Toggle */}
             <div className="flex bg-m3-surface-variant/20 rounded-full p-0.5 sm:p-1 border border-m3-outline/5 transition-all shadow-inner">
               <button

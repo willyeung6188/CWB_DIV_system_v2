@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarCog,
   Plus,
@@ -18,8 +18,18 @@ import {
   Loader2,
   Hand,
   XCircle,
+  Copy,
+  FileDown,
+  RotateCcw,
+  Share2,
 } from "lucide-react";
-import { format } from "date-fns";
+import {
+  addMonths,
+  endOfMonth,
+  format,
+  parseISO,
+  startOfMonth,
+} from "date-fns";
 import {
   addDoc,
   collection,
@@ -39,6 +49,7 @@ import {
   isJointDivisionDuty,
   parseDutySpreadsheet,
 } from "../utils/dutyExcelParser";
+import { sendPushViaBackendOrFunction } from "../lib/pushNotifications";
 
 interface DutyManagementProps {
   duties: Duty[];
@@ -99,6 +110,16 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
   );
   const [rejectReason, setRejectReason] = useState("");
   const [isRejecting, setIsRejecting] = useState(false);
+
+  // Export understaffed duties recruitment text modal state
+  const [showExportShortageModal, setShowExportShortageModal] = useState(false);
+  const [exportScope, setExportScope] = useState<
+    "this_month" | "next_month" | "all"
+  >("this_month");
+  const [exportIncludeTbd, setExportIncludeTbd] = useState(true);
+  const [exportIncludeRemarks, setExportIncludeRemarks] = useState(false);
+  const [exportTextDraft, setExportTextDraft] = useState("");
+  const [copiedShortageText, setCopiedShortageText] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingDuty, setEditingDuty] = useState<Duty | null>(null);
   const [memberSearch, setMemberSearch] = useState("");
@@ -305,8 +326,44 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
 
     setIsSaving(true);
     try {
+      let notifyCount = 0;
+      let hasDetailChanges = false;
+
       if (editingDuty) {
-        await updateDoc(doc(db, "duties", editingDuty.id), {
+        const oldEndDate = editingDuty.endDate || editingDuty.date;
+        const oldDateLabel =
+          oldEndDate !== editingDuty.date
+            ? `${editingDuty.date} → ${oldEndDate}`
+            : editingDuty.date;
+        const newDateLabel =
+          form.endDate !== form.date
+            ? `${form.date} → ${form.endDate}`
+            : form.date;
+        const oldTimeLabel = `${editingDuty.startTime}–${editingDuty.endTime}`;
+        const newTimeLabel = `${form.startTime}–${form.endTime}`;
+        const oldLocation = (editingDuty.location || "").trim();
+        const oldTitle = (editingDuty.title || "").trim();
+
+        const changeLines: string[] = [];
+        const changedFieldKeys: string[] = [];
+        if (oldDateLabel !== newDateLabel) {
+          changeLines.push(`日期：${oldDateLabel} → ${newDateLabel}`);
+          changedFieldKeys.push("date");
+        }
+        if (oldTimeLabel !== newTimeLabel) {
+          changeLines.push(`時間：${oldTimeLabel} → ${newTimeLabel}`);
+          changedFieldKeys.push("time");
+        }
+        if (oldLocation !== location) {
+          changeLines.push(`地點：${oldLocation} → ${location}`);
+          changedFieldKeys.push("location");
+        }
+        if (oldTitle !== title) {
+          changeLines.push(`名稱：${oldTitle} → ${title}`);
+          changedFieldKeys.push("title");
+        }
+
+        const updatePayload: Record<string, any> = {
           title,
           date: form.date,
           endDate: form.endDate,
@@ -319,13 +376,38 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
           assignedMemberIds,
           remarks,
           updatedAt: serverTimestamp(),
-        });
+        };
+
+        const changeSummary = changeLines.join("；").slice(0, 500);
+        if (changeLines.length > 0) {
+          hasDetailChanges = true;
+          updatePayload.lastChangeSummary = changeSummary;
+          updatePayload.lastChangedFields = changedFieldKeys;
+          updatePayload.lastChangedAt = serverTimestamp();
+        }
+
+        await updateDoc(doc(db, "duties", editingDuty.id), updatePayload);
         void onAuditLog(
           "更新值勤 Update Duty",
           editingDuty.id,
           title,
-          `日期: ${dateRangeLabel} | 地點: ${location} | 人數: ${assignedMembers.length}/${requiredCount}`,
+          `日期: ${dateRangeLabel} | 地點: ${location} | 人數: ${assignedMembers.length}/${requiredCount}${changeSummary ? ` | 更改: ${changeSummary}` : ""}`,
         );
+
+        if (hasDetailChanges && assignedMemberIds.length > 0) {
+          const pushRes = await sendPushViaBackendOrFunction({
+            userIds: assignedMemberIds,
+            title: `⚠️ 值勤內容更改：${title}`,
+            body: changeSummary,
+            url: "/?tab=duties",
+            tab: "duties",
+            tag: `duty-change-${editingDuty.id}`,
+            allowCallableFallback: false,
+          });
+          if (pushRes.ok && pushRes.sent > 0) {
+            notifyCount = pushRes.sent;
+          }
+        }
       } else {
         const createdByName = currentUserProfile
           ? `${(currentUserProfile.rank || "").toUpperCase()} ${currentUserProfile.displayName || ""}`.trim()
@@ -355,7 +437,15 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
         );
       }
 
-      onNotify({ type: "success", message: t("duty_saved_success") });
+      onNotify({
+        type: "success",
+        message:
+          notifyCount > 0
+            ? t("duty_saved_and_notified", { count: notifyCount })
+            : hasDetailChanges
+              ? t("duty_saved_changed_notice")
+              : t("duty_saved_success"),
+      });
       setShowModal(false);
       setEditingDuty(null);
     } catch (error: any) {
@@ -775,6 +865,164 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     }
   };
 
+  const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
+
+  const formatDateWithWeekday = (dateStr: string): string => {
+    try {
+      const wd = WEEKDAYS_ZH[parseISO(dateStr).getDay()];
+      return wd ? `${dateStr} (星期${wd})` : dateStr;
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const { shortageDutiesForExport, exportPeriodLabel, exportFileTag } =
+    useMemo(() => {
+      const now = new Date();
+      let rangeStart = "";
+      let rangeEnd = "";
+      let periodLabel = "近期將來";
+      let fileTag = format(now, "yyyyMMdd");
+
+      if (exportScope === "this_month") {
+        rangeStart = format(startOfMonth(now), "yyyy-MM-dd");
+        rangeEnd = format(endOfMonth(now), "yyyy-MM-dd");
+        periodLabel = format(now, "yyyy年M月");
+        fileTag = format(now, "yyyy-MM");
+      } else if (exportScope === "next_month") {
+        const nextM = addMonths(now, 1);
+        rangeStart = format(startOfMonth(nextM), "yyyy-MM-dd");
+        rangeEnd = format(endOfMonth(nextM), "yyyy-MM-dd");
+        periodLabel = format(nextM, "yyyy年M月");
+        fileTag = format(nextM, "yyyy-MM");
+      }
+
+      const list = duties
+        .filter((duty) => {
+          const effectiveEndDate = duty.endDate || duty.date;
+          if (effectiveEndDate < todayStr) return false;
+          if (
+            rangeStart &&
+            rangeEnd &&
+            (effectiveEndDate < rangeStart || duty.date > rangeEnd)
+          ) {
+            return false;
+          }
+          const assignedCount = (duty.assignedMembers || []).length;
+          const req = duty.requiredCount || 0;
+          if (req > 0) return assignedCount < req;
+          return exportIncludeTbd;
+        })
+        .sort((a, b) =>
+          `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
+        );
+
+      return {
+        shortageDutiesForExport: list,
+        exportPeriodLabel: periodLabel,
+        exportFileTag: fileTag,
+      };
+    }, [duties, exportScope, exportIncludeTbd, todayStr]);
+
+  const buildShortageAppealText = () => {
+    if (shortageDutiesForExport.length === 0) return "";
+
+    const itemsText = shortageDutiesForExport
+      .map((duty, idx) => {
+        const effectiveEndDate = duty.endDate || duty.date;
+        const isOvernight = effectiveEndDate > duty.date;
+        const assignedCount = (duty.assignedMembers || []).length;
+        const req = duty.requiredCount || 0;
+
+        const dateLine = isOvernight
+          ? `${formatDateWithWeekday(duty.date)} → ${formatDateWithWeekday(effectiveEndDate)}`
+          : formatDateWithWeekday(duty.date);
+        const natureParts = [
+          isJointDivisionDuty(duty) ? "聯隊更" : "支隊更",
+          ...(isOvernight ? ["跨日更"] : []),
+        ];
+        const staffingLine =
+          req > 0
+            ? `尚缺 ${req - assignedCount} 人（已編排 ${assignedCount} / 要求 ${req} 人）`
+            : `人數待定（已編排 ${assignedCount} 人，誠邀支援）`;
+        const cleanedRemarks = exportIncludeRemarks
+          ? formatDutyRemarksForDisplay(duty.remarks)
+          : "";
+
+        const lines = [
+          `${idx + 1}. 【${duty.title}】`,
+          `   日期：${dateLine}`,
+          `   時間：${duty.startTime} – ${duty.endTime}`,
+          `   地點：${duty.location}`,
+          `   性質：${natureParts.join(" · ")}`,
+          `   人手：${staffingLine}`,
+        ];
+        if (cleanedRemarks) {
+          lines.push(`   備註：${cleanedRemarks}`);
+        }
+        return lines.join("\n");
+      })
+      .join("\n\n");
+
+    return [
+      `【銅鑼灣支隊 - ${exportPeriodLabel} 尚缺人手當值呼籲】`,
+      "",
+      "各位長官及隊友：",
+      `以下 ${exportPeriodLabel} 當值仍欠缺人手，誠邀各位抽空幫忙當值支援！如有意當值，請登入「支隊管理系統」於「值勤安排」提出當更請求，或直接聯絡值勤管理員。感謝各位支持！🙏`,
+      "",
+      itemsText,
+      "",
+      "🙏 如有興趣幫忙當值，歡迎隨時於系統內按「提出當更請求」，多謝各位隊友幫忙！",
+    ].join("\n");
+  };
+
+  useEffect(() => {
+    if (!showExportShortageModal) return;
+    setExportTextDraft(buildShortageAppealText());
+    setCopiedShortageText(false);
+  }, [
+    showExportShortageModal,
+    exportScope,
+    exportIncludeTbd,
+    exportIncludeRemarks,
+    shortageDutiesForExport,
+  ]);
+
+  const handleCopyShortageText = async () => {
+    if (!exportTextDraft.trim()) return;
+    try {
+      await navigator.clipboard.writeText(exportTextDraft);
+    } catch {
+      const temp = document.createElement("textarea");
+      temp.value = exportTextDraft;
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+    }
+    setCopiedShortageText(true);
+    onNotify({ type: "success", message: t("duty_export_copied_toast") });
+    window.setTimeout(() => setCopiedShortageText(false), 2500);
+  };
+
+  const handleDownloadShortageTxt = () => {
+    if (!exportTextDraft.trim()) return;
+    const blob = new Blob(["\ufeff" + exportTextDraft], {
+      type: "text/plain;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `CWB_缺人手當值呼籲_${exportFileTag}.txt`;
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-500 pb-20">
       {/* Header */}
@@ -801,6 +1049,14 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             onChange={handleImportFileChange}
             className="hidden"
           />
+          <button
+            type="button"
+            onClick={() => setShowExportShortageModal(true)}
+            className="px-4 py-2.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 flex items-center gap-2 text-xs md:text-sm font-bold transition-all"
+          >
+            <Share2 size={16} className="text-amber-700" />
+            <span>{t("duty_export_shortage_btn")}</span>
+          </button>
           <button
             type="button"
             disabled={isParsingImport}
@@ -1229,8 +1485,17 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                         </>
                       )}
                     </div>
-                    <h3 className="text-lg md:text-xl font-black text-m3-on-surface">
-                      {duty.title}
+                    <h3 className="text-lg md:text-xl font-black text-m3-on-surface flex flex-wrap items-center gap-2">
+                      <span>{duty.title}</span>
+                      {duty.lastChangeSummary && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                          <AlertTriangle
+                            size={12}
+                            className="text-amber-600 fill-amber-200 shrink-0"
+                          />
+                          {t("duty_changed_badge")}
+                        </span>
+                      )}
                     </h3>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs md:text-sm font-semibold text-m3-on-surface-variant">
                       <span className="inline-flex items-center gap-1.5">
@@ -1265,6 +1530,26 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {duty.lastChangeSummary && (
+                  <div className="bg-amber-50 border border-amber-300/80 rounded-2xl px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-900">
+                    <AlertTriangle
+                      size={16}
+                      className="text-amber-600 fill-amber-200 shrink-0 mt-0.5"
+                    />
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="font-black">
+                        {t("duty_changed_notice_title")}
+                        {formatReqTimestamp(duty.lastChangedAt)
+                          ? ` · ${formatReqTimestamp(duty.lastChangedAt)}`
+                          : ""}
+                      </p>
+                      <p className="font-semibold text-amber-800 break-words">
+                        {duty.lastChangeSummary}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {/* Assigned Members */}
                 <div className="space-y-1.5">
@@ -2029,6 +2314,167 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Export Understaffed Duties Appeal Text Modal */}
+      {showExportShortageModal && (
+        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-m3-outline/10 bg-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                  <Share2 size={20} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-black text-m3-on-surface truncate">
+                    {t("duty_export_shortage_title")}
+                  </h2>
+                  <p className="text-xs font-semibold text-m3-on-surface-variant">
+                    {exportPeriodLabel} ·{" "}
+                    {t("duty_export_found_count", {
+                      count: shortageDutiesForExport.length,
+                    })}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExportShortageModal(false)}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant shrink-0"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Controls */}
+            <div className="px-6 py-4 bg-m3-surface-container/60 border-b border-m3-outline/10 space-y-3 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-2xl border border-m3-outline/10">
+                  {(
+                    [
+                      { id: "this_month", label: t("duty_export_scope_this_month") },
+                      { id: "next_month", label: t("duty_export_scope_next_month") },
+                      { id: "all", label: t("duty_export_scope_all_upcoming") },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setExportScope(opt.id)}
+                      className={cn(
+                        "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
+                        exportScope === opt.id
+                          ? "bg-amber-500 text-white shadow-xs"
+                          : "text-m3-on-surface-variant hover:text-m3-on-surface",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                  {t("duty_export_found_count", {
+                    count: shortageDutiesForExport.length,
+                  })}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={exportIncludeTbd}
+                    onChange={(e) => setExportIncludeTbd(e.target.checked)}
+                    className="rounded border-m3-outline/40 text-amber-600 focus:ring-amber-500"
+                  />
+                  <span>{t("duty_export_include_tbd")}</span>
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={exportIncludeRemarks}
+                    onChange={(e) => setExportIncludeRemarks(e.target.checked)}
+                    className="rounded border-m3-outline/40 text-amber-600 focus:ring-amber-500"
+                  />
+                  <span>{t("duty_export_include_remarks")}</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 flex-1 overflow-y-auto bg-white">
+              {shortageDutiesForExport.length === 0 ? (
+                <div className="py-16 text-center space-y-3">
+                  <CheckCircle2
+                    size={44}
+                    className="mx-auto text-emerald-500/70"
+                  />
+                  <p className="text-sm font-bold text-m3-on-surface-variant">
+                    {t("duty_export_none_found")}
+                  </p>
+                </div>
+              ) : (
+                <textarea
+                  rows={14}
+                  value={exportTextDraft}
+                  onChange={(e) => setExportTextDraft(e.target.value)}
+                  className="w-full bg-m3-surface-container/50 border border-m3-outline/20 focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl p-4 text-xs sm:text-sm font-medium leading-relaxed text-m3-on-surface outline-none resize-y"
+                />
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-m3-outline/10 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={shortageDutiesForExport.length === 0}
+                onClick={() => {
+                  setExportTextDraft(buildShortageAppealText());
+                  setCopiedShortageText(false);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-m3-on-surface-variant hover:bg-m3-surface-container disabled:opacity-40 transition-colors"
+              >
+                <RotateCcw size={14} />
+                <span>{t("duty_export_reset_text")}</span>
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!exportTextDraft.trim()}
+                  onClick={handleDownloadShortageTxt}
+                  className="m3-button-tonal text-xs font-bold px-4 inline-flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  <FileDown size={15} />
+                  <span>{t("duty_export_download_txt")}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!exportTextDraft.trim()}
+                  onClick={handleCopyShortageText}
+                  className={cn(
+                    "px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-40",
+                    copiedShortageText
+                      ? "bg-emerald-600 text-white"
+                      : "bg-m3-primary text-white hover:opacity-95",
+                  )}
+                >
+                  {copiedShortageText ? (
+                    <Check size={15} strokeWidth={2.5} />
+                  ) : (
+                    <Copy size={15} />
+                  )}
+                  <span>
+                    {copiedShortageText
+                      ? t("duty_export_copied_btn")
+                      : t("duty_export_copy_btn")}
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

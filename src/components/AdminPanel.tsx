@@ -1,17 +1,30 @@
 import * as React from "react";
 import { 
   Shield, RefreshCw, LogOut, User as UserIcon, Plus, FileSpreadsheet, 
-  Key, MoreVertical, Edit, Check, UserX, Trash2, QrCode, FileDown, Upload, Package, Bug 
+  Key, MoreVertical, Edit, Check, UserX, Trash2, QrCode, FileDown, Upload, Package, Bug,
+  BellRing, Loader2, X, Send, Smartphone, AlertTriangle
 } from "lucide-react";
 
 const AdminDiagnostics = React.lazy(() => import("./AdminDiagnostics"));
 import Papa from "papaparse";
 import { format } from "date-fns";
-import { collection, doc, writeBatch, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  writeBatch,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  onSnapshot,
+} from "firebase/firestore";
 import { db, auth, adminCreateUser, resetPassword } from "../firebase";
-import { UserProfile, Equipment, UserRole } from "../types";
+import { UserProfile, Equipment, UserRole, PushTokenRecord } from "../types";
 import { cn } from "../lib/utils";
 import { sanitizeSpreadsheetCell, generateStrongRandomPassword } from "../lib/sanitize";
+import {
+  sendPushViaBackendOrFunction,
+  showLocalPreviewNotification,
+} from "../lib/pushNotifications";
 import { StatusBadge } from "./StatusBadge";
 
 interface AdminPanelProps {
@@ -93,6 +106,160 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   onAuditLog,
 }) => {
   const [adminSubTab, setAdminSubTab] = React.useState<"console" | "debug">("console");
+  const [pushTokens, setPushTokens] = React.useState<(PushTokenRecord & { id: string })[]>([]);
+  const [showPushTestModal, setShowPushTestModal] = React.useState(false);
+  const [pushTargetUid, setPushTargetUid] = React.useState<string>("");
+  const [pushTestTitle, setPushTestTitle] = React.useState<string>("銅鑼灣支隊 - 內部測試通知");
+  const [pushTestBody, setPushTestBody] = React.useState<string>("");
+  const [pushTestTab, setPushTestTab] = React.useState<"duties" | "return" | "duty-manage">("duties");
+  const [isSendingPushTest, setIsSendingPushTest] = React.useState(false);
+  const [pushTestResult, setPushTestResult] = React.useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (userProfile?.role !== "admin") {
+      setPushTokens([]);
+      return;
+    }
+    const unsub = onSnapshot(
+      collection(db, "push_tokens"),
+      (snap) => {
+        setPushTokens(
+          snap.docs.map(
+            (d) => ({ id: d.id, ...(d.data() as PushTokenRecord) }),
+          ),
+        );
+      },
+      (err) => {
+        console.warn("AdminPanel push_tokens listener warning:", err);
+      },
+    );
+    return () => unsub();
+  }, [userProfile?.role]);
+
+  const pushTokensByUserId = React.useMemo(() => {
+    const map = new Map<string, (PushTokenRecord & { id: string })[]>();
+    for (const tok of pushTokens) {
+      if (!tok.userId) continue;
+      const list = map.get(tok.userId) || [];
+      list.push(tok);
+      map.set(tok.userId, list);
+    }
+    return map;
+  }, [pushTokens]);
+
+  const sortedUsersForPushTest = React.useMemo(
+    () =>
+      [...users]
+        .filter((u) => !u.disabled)
+        .sort((a, b) => (a.displayName || "").localeCompare(b.displayName || "")),
+    [users],
+  );
+
+  const openPushTestModal = (targetUser?: UserProfile) => {
+    const chosen =
+      targetUser ||
+      sortedUsersForPushTest.find((u) => u.uid === user?.uid) ||
+      sortedUsersForPushTest[0] ||
+      null;
+    const chosenUid = chosen?.uid || "";
+    const chosenName = chosen?.displayName || "";
+    setPushTargetUid(chosenUid);
+    setPushTestTitle("銅鑼灣支隊 - 內部測試通知");
+    setPushTestBody(
+      chosenName
+        ? `您好 ${chosenName}，這是一則由管理員發出的手機推播測試訊息。`
+        : "這是一則由管理員發出的手機推播測試訊息。",
+    );
+    setPushTestTab("duties");
+    setPushTestResult(null);
+    setShowPushTestModal(true);
+  };
+
+  const selectedPushUser = React.useMemo(
+    () => users.find((u) => u.uid === pushTargetUid) || null,
+    [users, pushTargetUid],
+  );
+
+  const selectedUserTokens = React.useMemo(
+    () => (pushTargetUid ? pushTokensByUserId.get(pushTargetUid) || [] : []),
+    [pushTokensByUserId, pushTargetUid],
+  );
+
+  const handleSendPushTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pushTargetUid) return;
+    const title = pushTestTitle.trim();
+    const body = pushTestBody.trim();
+    if (!title || !body) {
+      setPushTestResult({ ok: false, message: "請填寫通知標題及內容。" });
+      return;
+    }
+
+    setIsSendingPushTest(true);
+    setPushTestResult(null);
+    try {
+      const targetUrl = `/?tab=${pushTestTab}`;
+      const res = await sendPushViaBackendOrFunction({
+        userIds: [pushTargetUid],
+        title,
+        body,
+        url: targetUrl,
+        tab: pushTestTab,
+        tag: "cwb-admin-test",
+        allowCallableFallback: true,
+      });
+
+      if (res.ok) {
+        const viaLabel =
+          res.via === "cloud_function" ? "Cloud Functions" : "後端 API";
+        const msg =
+          res.sent > 0
+            ? `發送成功（經 ${viaLabel}）：已送達 ${res.sent} 台裝置${res.removed > 0 ? `，並自動清除 ${res.removed} 個失效 Token` : ""}。`
+            : `已完成呼叫（經 ${viaLabel}），但該使用者目前沒有可送達的有效裝置 Token。`;
+        setPushTestResult({ ok: res.sent > 0, message: msg });
+        onNotify?.({
+          type: res.sent > 0 ? "success" : "info",
+          message: msg,
+        });
+        void onAuditLog?.(
+          "測試手機通知 Test Push Notification",
+          pushTargetUid,
+          selectedPushUser?.displayName || pushTargetUid,
+          `標題: ${title} | 結果: ${res.sent} 台已送達 (${viaLabel})`,
+        );
+      } else {
+        setPushTestResult({
+          ok: false,
+          message: res.error || "發送測試通知失敗，請確認後端憑證或 Cloud Functions 已部署。",
+        });
+      }
+    } finally {
+      setIsSendingPushTest(false);
+    }
+  };
+
+  const handleLocalPreviewPush = async () => {
+    try {
+      await showLocalPreviewNotification({
+        title: pushTestTitle.trim() || "銅鑼灣支隊 - 本機預覽通知",
+        body: pushTestBody.trim() || "這是本機 PWA 通知顯示預覽。",
+        url: `/?tab=${pushTestTab}`,
+        tab: pushTestTab,
+      });
+      setPushTestResult({
+        ok: true,
+        message: "已觸發本機通知預覽（請留意系統通知列）。",
+      });
+    } catch (err: any) {
+      setPushTestResult({
+        ok: false,
+        message: err?.message || "無法顯示本機通知預覽。",
+      });
+    }
+  };
   
   const generateHexID = () => {
     const chars = "0123456789ABCDEF";
@@ -494,6 +661,13 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               {t("export_users")}
             </button>
             <button
+              onClick={() => openPushTestModal()}
+              className="m3-button-tonal bg-sky-50 text-sky-700 hover:bg-sky-100 py-2 px-3 text-sm shadow-sm border-none flex items-center gap-1.5"
+            >
+              <BellRing size={14} />
+              {t("admin_push_test_btn")}
+            </button>
+            <button
               onClick={() => {
                 setSelectedBulkUserIds(users.map((u) => u.uid));
                 setShowBulkPasswordModal(true);
@@ -551,6 +725,18 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   >
                     {u.role === "duty_admin" ? t("duty_admin") : u.role}
                   </span>
+                  {(pushTokensByUserId.get(u.uid)?.length || 0) > 0 ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[9px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <BellRing size={10} />
+                      {t("admin_push_status_enabled", {
+                        count: pushTokensByUserId.get(u.uid)?.length || 0,
+                      })}
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-semibold text-m3-on-surface-variant/50">
+                      {t("admin_push_status_disabled")}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 pt-4 border-t border-m3-outline/5">
@@ -584,6 +770,16 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   >
                     <Edit size={16} className="text-blue-500" />
                     {t("edit_profile")}
+                  </button>
+                  <button
+                    onClick={() => {
+                      openPushTestModal(u);
+                      setActiveMenuId(null);
+                    }}
+                    className="flex items-center gap-3 px-4 py-3 text-sm font-bold text-sky-700 w-full text-left hover:bg-sky-50 rounded-xl transition-colors"
+                  >
+                    <BellRing size={16} className="text-sky-600" />
+                    {t("admin_push_test_user_action")}
                   </button>
                   <button
                     onClick={() => {
@@ -667,6 +863,18 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                           {t("status_disabled")}
                         </span>
                       )}
+                      {(pushTokensByUserId.get(u.uid)?.length || 0) > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit">
+                          <BellRing size={10} />
+                          {t("admin_push_status_enabled", {
+                            count: pushTokensByUserId.get(u.uid)?.length || 0,
+                          })}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-m3-on-surface-variant/45 pl-1">
+                          {t("admin_push_status_disabled")}
+                        </span>
+                      )}
                     </div>
                   </td>
                   <td className="px-6 py-5 text-right">
@@ -703,6 +911,19 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                                   className="text-blue-500"
                                 />
                                 {t("edit_profile")}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  openPushTestModal(u);
+                                  setActiveMenuId(null);
+                                }}
+                                className="flex items-center gap-3 px-4 py-3 text-sm font-bold text-sky-700 w-full text-left hover:bg-sky-50 rounded-2xl transition-colors"
+                              >
+                                <BellRing
+                                  size={18}
+                                  className="text-sky-600"
+                                />
+                                {t("admin_push_test_user_action")}
                               </button>
                               <button
                                 onClick={() => {
@@ -1027,6 +1248,203 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </div>
         </>
+      )}
+
+      {/* Targeted Mobile Push Notification Test Modal */}
+      {showPushTestModal && (
+        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-m3-outline/10 bg-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center">
+                  <BellRing size={20} />
+                </div>
+                <h2 className="text-lg font-black text-m3-on-surface">
+                  {t("admin_push_test_modal_title")}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isSendingPushTest}
+                onClick={() => setShowPushTestModal(false)}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSendPushTest}
+              className="p-6 space-y-4 overflow-y-auto flex-1"
+            >
+              {/* Target User Selector */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  {t("admin_push_test_target_user")} *
+                </label>
+                <select
+                  value={pushTargetUid}
+                  onChange={(e) => {
+                    const nextUid = e.target.value;
+                    setPushTargetUid(nextUid);
+                    setPushTestResult(null);
+                    const nextUser = users.find((u) => u.uid === nextUid);
+                    if (nextUser) {
+                      setPushTestBody(
+                        `您好 ${nextUser.displayName}，這是一則由管理員發出的手機推播測試訊息。`,
+                      );
+                    }
+                  }}
+                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                >
+                  {sortedUsersForPushTest.map((u) => {
+                    const count = pushTokensByUserId.get(u.uid)?.length || 0;
+                    return (
+                      <option key={u.uid} value={u.uid}>
+                        {u.rank ? `[${u.rank}] ` : ""}
+                        {u.displayName}
+                        {u.memberNumber ? ` (${u.memberNumber})` : ""} —{" "}
+                        {count > 0 ? `已開啟 (${count} 台裝置)` : "未開啟通知"}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {/* Registered Devices */}
+              <div className="bg-white border border-m3-outline/15 rounded-2xl p-3.5 space-y-2">
+                <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+                  {t("admin_push_test_devices")} ({selectedUserTokens.length})
+                </p>
+                {selectedUserTokens.length === 0 ? (
+                  <div className="flex items-start gap-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    <AlertTriangle
+                      size={15}
+                      className="text-amber-600 fill-amber-200 shrink-0 mt-0.5"
+                    />
+                    <span>{t("admin_push_test_no_tokens")}</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedUserTokens.map((tok) => (
+                      <span
+                        key={tok.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      >
+                        <Smartphone size={12} />
+                        <span>{tok.deviceType}</span>
+                        {tok.updatedAt && (
+                          <span className="opacity-65 font-semibold">
+                            · {formatDateTime(tok.updatedAt)}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Title */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  {t("admin_push_test_title_label")} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={150}
+                  value={pushTestTitle}
+                  onChange={(e) => setPushTestTitle(e.target.value)}
+                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-2.5 text-sm font-bold outline-none"
+                />
+              </div>
+
+              {/* Body */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  {t("admin_push_test_body_label")} *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={500}
+                  value={pushTestBody}
+                  onChange={(e) => setPushTestBody(e.target.value)}
+                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-2.5 text-sm font-medium outline-none resize-none"
+                />
+              </div>
+
+              {/* Target Page */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  {t("admin_push_test_target_tab")}
+                </label>
+                <select
+                  value={pushTestTab}
+                  onChange={(e) =>
+                    setPushTestTab(
+                      e.target.value as "duties" | "return" | "duty-manage",
+                    )
+                  }
+                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-2.5 text-sm font-bold outline-none"
+                >
+                  <option value="duties">{t("nav_duties")} (/?tab=duties)</option>
+                  <option value="return">{t("nav_return")} (/?tab=return)</option>
+                  <option value="duty-manage">
+                    {t("nav_duty_manage")} (/?tab=duty-manage)
+                  </option>
+                </select>
+              </div>
+
+              {pushTestResult && (
+                <div
+                  className={cn(
+                    "rounded-2xl px-4 py-3 text-xs font-bold border break-words",
+                    pushTestResult.ok
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-rose-50 text-rose-800 border-rose-200",
+                  )}
+                >
+                  {pushTestResult.message}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                {pushTargetUid === user?.uid && (
+                  <button
+                    type="button"
+                    disabled={isSendingPushTest}
+                    onClick={handleLocalPreviewPush}
+                    className="m3-button-tonal text-xs font-bold px-4 inline-flex items-center gap-1.5"
+                  >
+                    <Smartphone size={14} />
+                    <span>{t("admin_push_test_local_btn")}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isSendingPushTest}
+                  onClick={() => setShowPushTestModal(false)}
+                  className="m3-button-secondary text-xs font-bold"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSendingPushTest || !pushTargetUid}
+                  className="m3-button-primary text-xs font-bold px-5 inline-flex items-center gap-1.5"
+                >
+                  {isSendingPushTest ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Send size={14} />
+                  )}
+                  <span>{t("admin_push_test_send_btn")}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

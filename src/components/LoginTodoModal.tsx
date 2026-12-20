@@ -159,6 +159,15 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                               <span className="font-black text-sm text-m3-on-surface">
                                 {duty.title}
                               </span>
+                              {duty.lastChangeSummary && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                                  <AlertTriangle
+                                    size={11}
+                                    className="text-amber-600 fill-amber-200 shrink-0"
+                                  />
+                                  {t("duty_changed_badge")}
+                                </span>
+                              )}
                               {isJoint && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
                                   {t("duty_joint_badge")}
@@ -195,6 +204,17 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                               {duty.location}
                             </span>
                           </div>
+                          {duty.lastChangeSummary && (
+                            <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-300/80 rounded-xl px-2.5 py-1.5 flex items-start gap-1.5">
+                              <AlertTriangle
+                                size={13}
+                                className="text-amber-600 fill-amber-200 shrink-0 mt-0.5"
+                              />
+                              <span className="break-words">
+                                {duty.lastChangeSummary}
+                              </span>
+                            </p>
+                          )}
                           {displayRemarks && (
                             <p className="text-xs text-m3-on-surface-variant/80 bg-m3-surface-container/70 rounded-xl px-2.5 py-1.5">
                               {displayRemarks}

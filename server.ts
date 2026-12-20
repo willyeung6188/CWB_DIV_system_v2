@@ -604,6 +604,47 @@ async function startServer() {
     }
   };
 
+  // Middleware to verify active Admin or Duty Admin ID Token
+  const verifyDutyManager = async (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    const { decoded, status, error } = await extractAndVerifyToken(req);
+    if (!decoded) {
+      return res.status(status || 401).json({ error });
+    }
+    (req as any).user = decoded;
+
+    if (isVerifiedBootstrapAdmin(decoded)) {
+      (req as any).isAdmin = true;
+      (req as any).isDutyManager = true;
+      return next();
+    }
+
+    try {
+      const db = getDb();
+      const userDoc = await db.collection("users").doc(decoded.uid).get();
+      if (!userDoc.exists) {
+        return res.status(403).json({ error: "Forbidden: User profile not found" });
+      }
+      const userData = userDoc.data();
+      if (userData?.disabled === true) {
+        return res.status(403).json({ error: "Forbidden: Account is disabled" });
+      }
+      if (userData?.role !== "admin" && userData?.role !== "duty_admin") {
+        return res.status(403).json({ error: "Forbidden: Duty manager access required" });
+      }
+      (req as any).userProfile = userData;
+      (req as any).isAdmin = userData?.role === "admin";
+      (req as any).isDutyManager = true;
+      next();
+    } catch (err: any) {
+      console.error("VerifyDutyManager Firestore read error:", err.code || err.message);
+      return res.status(403).json({ error: "Forbidden: Duty manager verification failed" });
+    }
+  };
+
   // Middleware for Cron endpoints: accepts valid X-Cron-Secret OR verified Admin token
   const verifyCronOrAdmin = async (
     req: express.Request,
@@ -1667,6 +1708,104 @@ async function startServer() {
     }
     return null;
   };
+
+  // =========================================================================
+  // FCM Web Push Dispatch Endpoint (Duty Managers / Admins Only)
+  // =========================================================================
+  app.post("/api/push/send", verifyDutyManager, sensitiveActionLimiter, async (req, res) => {
+    try {
+      const rawUserIds = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
+      const uniqueUserIds: string[] = Array.from(
+        new Set<string>(
+          rawUserIds
+            .map((id: unknown) => sanitizeSingleLine(id, 128))
+            .filter((id: string) => isValidDocId(id)),
+        ),
+      ).slice(0, 200);
+
+      if (uniqueUserIds.length === 0) {
+        return res.status(400).json({ ok: false, error: "請提供有效的目標使用者 ID。" });
+      }
+
+      const title = sanitizeSingleLine(req.body?.title, 150) || "銅鑼灣支隊 - 系統通知";
+      const body = sanitizeMultiline(req.body?.body, 500) || "您有新的值勤通知。";
+      const rawUrl = sanitizeSingleLine(req.body?.url, 200) || "/?tab=duties";
+      const url = rawUrl.startsWith("/") ? rawUrl : "/?tab=duties";
+      const tab = sanitizeSingleLine(req.body?.tab, 40).replace(/[^a-zA-Z0-9_-]/g, "") || "duties";
+      const tag = sanitizeSingleLine(req.body?.tag, 100) || "cwb-div-push";
+
+      const db = getDb();
+      const messaging = admin.messaging();
+      const invalidCodes = new Set([
+        "messaging/registration-token-not-registered",
+        "messaging/invalid-registration-token",
+      ]);
+
+      let sent = 0;
+      let removed = 0;
+      let totalTokens = 0;
+
+      const CHUNK_SIZE = 30;
+      for (let i = 0; i < uniqueUserIds.length; i += CHUNK_SIZE) {
+        const chunk = uniqueUserIds.slice(i, i + CHUNK_SIZE);
+        const snap = await db
+          .collection("push_tokens")
+          .where("userId", "in", chunk)
+          .get();
+
+        totalTokens += snap.size;
+
+        await Promise.all(
+          snap.docs.map(async (tokenDoc) => {
+            const fcmToken = String(tokenDoc.data()?.fcmToken || "").trim();
+            if (!fcmToken) {
+              await tokenDoc.ref.delete();
+              removed += 1;
+              return;
+            }
+            try {
+              await messaging.send({
+                token: fcmToken,
+                data: { title, body, url, tab, tag },
+                webpush: {
+                  headers: { Urgency: "high" },
+                  fcmOptions: { link: url },
+                },
+              });
+              sent += 1;
+            } catch (sendErr: any) {
+              const code = String(sendErr?.code || "");
+              if (invalidCodes.has(code)) {
+                await tokenDoc.ref.delete();
+                removed += 1;
+              } else {
+                console.warn("FCM send warning:", tokenDoc.id, code || sendErr?.message);
+              }
+            }
+          }),
+        );
+      }
+
+      return res.json({ ok: true, sent, removed, totalTokens });
+    } catch (err: any) {
+      const msg = String(err?.message || "發送推播通知失敗");
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes("default credentials") ||
+        lower.includes("credential") ||
+        lower.includes("unauthorized") ||
+        lower.includes("permission")
+      ) {
+        return res.status(503).json({
+          ok: false,
+          code: "SERVER_CREDENTIALS_UNAVAILABLE",
+          error: "本機或後端尚未設定 Firebase Admin 服務帳號憑證，無法經 Express API 發送 FCM（請改用已部署的 Cloud Functions 或 GAS 發送）。",
+        });
+      }
+      console.error("/api/push/send error:", msg);
+      return res.status(500).json({ ok: false, error: msg });
+    }
+  });
 
   app.post("/api/equipment/notify-email", verifyAnyUser, emailRateLimiter, async (req, res) => {
     try {

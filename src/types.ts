@@ -75,6 +75,9 @@ export interface Duty {
   assignedMembers: DutyAssignedMember[];
   assignedMemberIds: string[];
   remarks?: string;
+  lastChangeSummary?: string;
+  lastChangedFields?: string[];
+  lastChangedAt?: any;
   createdBy?: string;
   createdByName?: string;
   createdAt?: any;

@@ -34,23 +34,41 @@
 }
 
 @layer base {
-  html {
-    font-size: 13px;
+  :root {
+    --cwb-base-font-size: 13px;
+    --cwb-font-scale: 1;
   }
   @media (min-width: 640px) {
-    html {
-      font-size: 14px;
+    :root {
+      --cwb-base-font-size: 14px;
     }
   }
   @media (min-width: 1024px) {
-    html {
-      font-size: 16px;
+    :root {
+      --cwb-base-font-size: 16px;
     }
   }
   @media (min-width: 1536px) {
-    html {
-      font-size: 18px;
+    :root {
+      --cwb-base-font-size: 18px;
     }
+  }
+
+  html[data-font-size="sm"] {
+    --cwb-font-scale: 0.9;
+  }
+  html[data-font-size="md"] {
+    --cwb-font-scale: 1;
+  }
+  html[data-font-size="lg"] {
+    --cwb-font-scale: 1.15;
+  }
+  html[data-font-size="xl"] {
+    --cwb-font-scale: 1.3;
+  }
+
+  html {
+    font-size: calc(var(--cwb-base-font-size) * var(--cwb-font-scale));
   }
 
   body {

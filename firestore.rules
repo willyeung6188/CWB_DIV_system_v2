@@ -358,7 +358,8 @@ service cloud.firestore {
       let allowed = [
         'id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'location',
         'requiredCount', 'assignedMembers', 'assignedMemberIds',
-        'remarks', 'isJointDuty', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        'remarks', 'isJointDuty', 'createdBy', 'createdByName', 'createdAt', 'updatedAt',
+        'lastChangeSummary', 'lastChangedFields', 'lastChangedAt'
       ];
       return data.keys().hasAll(required) &&
              data.keys().hasOnly(allowed) &&
@@ -377,7 +378,10 @@ service cloud.firestore {
              optionalString(data, 'createdBy', 128) &&
              optionalString(data, 'createdByName', 150) &&
              data.createdAt is timestamp &&
-             data.updatedAt is timestamp;
+             data.updatedAt is timestamp &&
+             optionalString(data, 'lastChangeSummary', 500) &&
+             (!('lastChangedFields' in data) || data.lastChangedFields == null || (data.lastChangedFields is list && data.lastChangedFields.size() <= 10)) &&
+             (!('lastChangedAt' in data) || data.lastChangedAt == null || data.lastChangedAt is timestamp);
     }
 
     match /duties/{dutyId} {

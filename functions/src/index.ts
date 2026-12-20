@@ -120,28 +120,63 @@ export const onDutyAssignedNotify = onDocumentWritten(
       : [];
 
     const newlyAddedIds = nextIds.filter((uid) => uid && !prevIds.has(uid));
-    if (newlyAddedIds.length === 0) return;
+    if (newlyAddedIds.length > 0) {
+      const title = `新值勤安排：${String(after.title || "值勤通知")}`;
+      const dateRange =
+        after.endDate && after.endDate > after.date
+          ? `${after.date} ${after.startTime} – ${after.endDate} ${after.endTime}`
+          : `${after.date || ""} ${after.startTime || ""}–${after.endTime || ""}`;
+      const body = `${dateRange} | 地點：${String(after.location || "-")}`.trim();
 
-    const title = `新值勤安排：${String(after.title || "值勤通知")}`;
-    const dateRange =
-      after.endDate && after.endDate > after.date
-        ? `${after.date} ${after.startTime} – ${after.endDate} ${after.endTime}`
-        : `${after.date || ""} ${after.startTime || ""}–${after.endTime || ""}`;
-    const body = `${dateRange} | 地點：${String(after.location || "-")}`.trim();
+      const result = await sendPushToUsers(newlyAddedIds, {
+        title,
+        body,
+        url: "/?tab=duties",
+        tab: "duties",
+        tag: `duty-${event.params.dutyId}`,
+      });
 
-    const result = await sendPushToUsers(newlyAddedIds, {
-      title,
-      body,
-      url: "/?tab=duties",
-      tab: "duties",
-      tag: `duty-${event.params.dutyId}`,
-    });
+      logger.info("onDutyAssignedNotify new assignment completed", {
+        dutyId: event.params.dutyId,
+        recipients: newlyAddedIds.length,
+        ...result,
+      });
+    }
 
-    logger.info("onDutyAssignedNotify completed", {
-      dutyId: event.params.dutyId,
-      recipients: newlyAddedIds.length,
-      ...result,
-    });
+    // Notify already-assigned members when duty date/time/location/title changes
+    const prevChangedAtMs =
+      typeof before?.lastChangedAt?.toMillis === "function"
+        ? before.lastChangedAt.toMillis()
+        : before?.lastChangedAt || null;
+    const nextChangedAtMs =
+      typeof after.lastChangedAt?.toMillis === "function"
+        ? after.lastChangedAt.toMillis()
+        : after.lastChangedAt || null;
+    const changeSummary = String(after.lastChangeSummary || "").trim();
+    const hasNewChange =
+      Boolean(before) &&
+      Boolean(changeSummary) &&
+      (changeSummary !== String(before?.lastChangeSummary || "").trim() ||
+        nextChangedAtMs !== prevChangedAtMs);
+
+    if (hasNewChange) {
+      const existingAssignedIds = nextIds.filter((uid) => uid && prevIds.has(uid));
+      if (existingAssignedIds.length > 0) {
+        const changeResult = await sendPushToUsers(existingAssignedIds, {
+          title: `⚠️ 值勤內容更改：${String(after.title || "值勤通知")}`,
+          body: changeSummary,
+          url: "/?tab=duties",
+          tab: "duties",
+          tag: `duty-change-${event.params.dutyId}`,
+        });
+
+        logger.info("onDutyAssignedNotify duty change alert completed", {
+          dutyId: event.params.dutyId,
+          recipients: existingAssignedIds.length,
+          ...changeResult,
+        });
+      }
+    }
   },
 );
 
@@ -189,20 +224,58 @@ export const onDutyRequestReviewedNotify = onDocumentUpdated(
 );
 
 /**
- * Callable test endpoint: sends a test notification to the signed-in user's device(s).
+ * Callable test endpoint: sends a test notification to the signed-in user's device(s),
+ * or to a specific targetUserId when invoked by an active admin.
  */
 export const sendTestPushNotification = onCall(
   { region: REGION },
   async (request) => {
-    if (!request.auth?.uid) {
+    const callerUid = request.auth?.uid;
+    if (!callerUid) {
       throw new HttpsError("unauthenticated", "請先登入系統後再發送測試通知。");
     }
 
-    const result = await sendPushToUsers([request.auth.uid], {
-      title: "銅鑼灣支隊 - 測試推播通知",
-      body: "恭喜！您的裝置已成功啟用 PWA 手機推播通知。",
-      url: "/?tab=duties",
-      tab: "duties",
+    const data = (request.data || {}) as {
+      targetUserId?: string;
+      title?: string;
+      body?: string;
+      url?: string;
+      tab?: string;
+    };
+
+    const targetUid = String(data.targetUserId || callerUid).trim();
+    if (!targetUid || targetUid.length > 128) {
+      throw new HttpsError("invalid-argument", "目標使用者 ID 無效。");
+    }
+
+    if (targetUid !== callerUid) {
+      const callerEmail = String(request.auth?.token?.email || "").toLowerCase();
+      const isBootstrapAdmin =
+        request.auth?.token?.email_verified === true &&
+        callerEmail === "yklam121159@gmail.com";
+      if (!isBootstrapAdmin) {
+        const callerSnap = await db.collection("users").doc(callerUid).get();
+        const callerProfile = callerSnap.data();
+        if (callerProfile?.role !== "admin" || callerProfile?.disabled === true) {
+          throw new HttpsError(
+            "permission-denied",
+            "只有系統管理員可以針對其他使用者發送測試通知。",
+          );
+        }
+      }
+    }
+
+    const title = String(data.title || "銅鑼灣支隊 - 測試推播通知").trim().slice(0, 150);
+    const body = String(data.body || "恭喜！您的裝置已成功啟用 PWA 手機推播通知。").trim().slice(0, 500);
+    const rawUrl = String(data.url || "/?tab=duties").trim();
+    const url = rawUrl.startsWith("/") ? rawUrl : "/?tab=duties";
+    const tab = String(data.tab || "duties").replace(/[^a-zA-Z0-9_-]/g, "") || "duties";
+
+    const result = await sendPushToUsers([targetUid], {
+      title,
+      body,
+      url,
+      tab,
       tag: "cwb-div-test",
     });
 

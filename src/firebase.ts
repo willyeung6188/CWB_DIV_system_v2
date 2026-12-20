@@ -25,6 +25,7 @@ import {
   type Messaging,
   type MessagePayload,
 } from 'firebase/messaging';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 
 // Import the Firebase public client configuration
 import firebaseConfig from '../firebase-applet-config.json';
@@ -227,4 +228,21 @@ export const subscribeForegroundMessages = (
     cancelled = true;
     if (unsubscribe) unsubscribe();
   };
+};
+
+export const functionsClient = getFunctions(app, 'asia-east1');
+
+export const callSendPushFunction = async (payload: {
+  targetUserId?: string;
+  title?: string;
+  body?: string;
+  url?: string;
+  tab?: string;
+}): Promise<{ sent: number; removed: number }> => {
+  const fn = httpsCallable<typeof payload, { sent: number; removed: number }>(
+    functionsClient,
+    'sendTestPushNotification',
+  );
+  const res = await fn(payload);
+  return res.data;
 };

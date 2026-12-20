@@ -1,5 +1,12 @@
 import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { db, requestFcmToken, revokeFcmToken } from "../firebase";
+import {
+  auth,
+  callSendPushFunction,
+  db,
+  registerMessagingServiceWorker,
+  requestFcmToken,
+  revokeFcmToken,
+} from "../firebase";
 import { PushDeviceType } from "../types";
 
 const STORAGE_KEY_PREFIX = "cwb_push_token_doc_v1_";
@@ -137,4 +144,131 @@ export const enableWebPushForUser = async (uid: string): Promise<string> => {
 export const disableWebPushForUser = async (uid: string): Promise<void> => {
   await removePushTokenFromFirestore(uid);
   await revokeFcmToken();
+};
+
+export interface SendPushResult {
+  ok: boolean;
+  via?: "server" | "cloud_function";
+  sent: number;
+  removed: number;
+  totalTokens?: number;
+  code?: string;
+  error?: string;
+}
+
+export const sendPushViaBackendOrFunction = async (params: {
+  userIds: string[];
+  title: string;
+  body: string;
+  url?: string;
+  tab?: string;
+  tag?: string;
+  allowCallableFallback?: boolean;
+}): Promise<SendPushResult> => {
+  const userIds = Array.from(new Set(params.userIds.filter(Boolean)));
+  if (userIds.length === 0) {
+    return { ok: false, sent: 0, removed: 0, error: "沒有目標使用者" };
+  }
+
+  let serverError = "";
+  let serverCode = "";
+
+  try {
+    const idToken = await auth.currentUser?.getIdToken();
+    const res = await fetch("/api/push/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
+      body: JSON.stringify({
+        userIds,
+        title: params.title,
+        body: params.body,
+        url: params.url || "/?tab=duties",
+        tab: params.tab || "duties",
+        tag: params.tag || "cwb-div-push",
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        via: "server",
+        sent: Number(data.sent || 0),
+        removed: Number(data.removed || 0),
+        totalTokens: Number(data.totalTokens || 0),
+      };
+    }
+
+    serverCode = String(data?.code || "");
+    serverError = String(data?.error || `HTTP ${res.status}`);
+  } catch (err: any) {
+    serverError = err?.message || "無法連接後端推播端點";
+  }
+
+  if (params.allowCallableFallback && userIds.length === 1) {
+    try {
+      const fnRes = await callSendPushFunction({
+        targetUserId: userIds[0],
+        title: params.title,
+        body: params.body,
+        url: params.url || "/?tab=duties",
+        tab: params.tab || "duties",
+      });
+      return {
+        ok: true,
+        via: "cloud_function",
+        sent: Number(fnRes?.sent || 0),
+        removed: Number(fnRes?.removed || 0),
+      };
+    } catch (fnErr: any) {
+      const fnMsg = fnErr?.message || "Cloud Function 尚未部署或呼叫失敗";
+      return {
+        ok: false,
+        sent: 0,
+        removed: 0,
+        code: serverCode || "ALL_SENDERS_FAILED",
+        error: `後端 API：${serverError}；Cloud Function：${fnMsg}`,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    sent: 0,
+    removed: 0,
+    code: serverCode || "SERVER_PUSH_FAILED",
+    error: serverError,
+  };
+};
+
+export const showLocalPreviewNotification = async (params: {
+  title: string;
+  body: string;
+  url?: string;
+  tab?: string;
+}): Promise<void> => {
+  if (!isPushApiSupported()) {
+    throw new Error("目前瀏覽器不支援本機通知預覽");
+  }
+  if (Notification.permission !== "granted") {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") {
+      throw new Error("請先允許瀏覽器通知權限");
+    }
+  }
+  const registration = await registerMessagingServiceWorker();
+  await registration.showNotification(params.title, {
+    body: params.body,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: "cwb-div-local-test",
+    renotify: true,
+    data: {
+      url: params.url || "/?tab=duties",
+      tab: params.tab || "duties",
+    },
+  } as NotificationOptions);
 };
