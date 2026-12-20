@@ -143,6 +143,7 @@ const FeedbackForm = lazy(() => import("./components/FeedbackForm"));
 const SignatureCanvas = lazy(() => import("react-signature-canvas"));
 const UserGuideModal = lazy(() => import("./components/UserGuideModal"));
 import SignedIntegerInput from "./components/SignedIntegerInput";
+import type { MemberUniformSummary } from "./utils/uniformHoldings";
 
 enum OperationType {
   CREATE = "create",
@@ -3091,6 +3092,184 @@ function AppContent() {
     setShowUniformVoucherModal(true);
   };
 
+  const normalizeVoucherGender = (gender?: string): "Male" | "Female" => {
+    const g = (gender || "").toLowerCase();
+    return g.includes("female") || g.includes("女") ? "Female" : "Male";
+  };
+
+  const handlePrefillRestockFromHistory = (payload: {
+    record: UniformRecord;
+    itemId: string;
+    itemName: string;
+    size?: string;
+    pendingOffset: number;
+    loanedOffset: number;
+  }) => {
+    const { record, itemId, itemName, size, pendingOffset, loanedOffset } =
+      payload;
+    const matchedItem =
+      uniformItems.find((i) => itemId && i.id === itemId) ||
+      uniformItems.find((i) => itemName && i.name === itemName);
+    if (!matchedItem) {
+      setQuickActionResult({
+        type: "error",
+        message: `找不到對應的制服項目：${itemName || itemId}`,
+      });
+      return;
+    }
+
+    const cleanSize =
+      size && size !== "-" && size !== "N/A" ? size : "";
+
+    setUniformTransactionType("restock");
+    setReversalOfRecordId(null);
+    setUniformItemSearches({});
+    setUniformVoucherState({
+      rank: (record.userRank || "").toUpperCase(),
+      name: record.userName || "",
+      memberNo: record.userMemberNo || "",
+      division: record.userDivision || "Causeway Bay Division",
+      gender: normalizeVoucherGender(record.userGender),
+      items: {
+        [matchedItem.id]: {
+          quantity: 0,
+          pending: pendingOffset,
+          loaned: loanedOffset,
+          size: cleanSize,
+          remarks: "補貨／清數",
+          isOOS: false,
+        },
+      },
+      generalRemarks: `由制服紀錄帶入補貨／清數：${matchedItem.name}${cleanSize ? ` (${cleanSize})` : ""}`,
+    });
+    setActiveTab("uniforms");
+    setQuickActionResult({
+      type: "info",
+      message: t("uh_prefill_restock_notice", {
+        name: record.userName || "-",
+        item: `${matchedItem.name}${cleanSize ? ` (${cleanSize})` : ""}`,
+      }),
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handlePrefillDischargeReturn = (summary: MemberUniformSummary) => {
+    const returnable = summary.holdings.filter(
+      (h) => h.netQty > 0 && !h.nonReturnable,
+    );
+    const skippedNonReturnable = summary.holdings.filter(
+      (h) => h.netQty > 0 && h.nonReturnable,
+    );
+
+    if (returnable.length === 0) {
+      setQuickActionResult({
+        type: "info",
+        message:
+          skippedNonReturnable.length > 0
+            ? t("uh_discharge_skipped_non_returnable", {
+                items: skippedNonReturnable.map((h) => h.itemName).join(", "),
+              })
+            : t("uh_no_member_holdings"),
+      });
+      return;
+    }
+
+    const nextItems: Record<
+      string,
+      {
+        quantity: number;
+        pending?: number;
+        loaned?: number;
+        remarks?: string;
+        size?: string;
+        isOOS?: boolean;
+      }
+    > = {};
+
+    const unresolved: string[] = [];
+
+    returnable.forEach((h) => {
+      const matched =
+        uniformItems.find((i) => h.itemId && i.id === h.itemId) ||
+        uniformItems.find((i) => h.itemName && i.name === h.itemName);
+      if (!matched) {
+        unresolved.push(h.itemName);
+        return;
+      }
+
+      const cleanSize =
+        h.size && h.size !== "-" && h.size !== "N/A" ? h.size : "";
+      const existing = nextItems[matched.id];
+      if (!existing) {
+        nextItems[matched.id] = {
+          quantity: h.netQty,
+          pending: 0,
+          loaned: 0,
+          size: cleanSize,
+          remarks: "退隊歸還清點",
+          isOOS: false,
+        };
+      } else {
+        existing.quantity += h.netQty;
+        const sizeLabel = cleanSize ? `${cleanSize} x${h.netQty}` : `x${h.netQty}`;
+        existing.remarks = existing.remarks
+          ? `${existing.remarks}; ${sizeLabel}`
+          : sizeLabel;
+      }
+    });
+
+    const prefilledCount = Object.keys(nextItems).length;
+    if (prefilledCount === 0) {
+      setQuickActionResult({
+        type: "error",
+        message: `找不到對應的制服目錄項目：${unresolved.join(", ")}`,
+      });
+      return;
+    }
+
+    setUniformTransactionType("return");
+    setReversalOfRecordId(null);
+    setUniformItemSearches({});
+    setUniformVoucherState({
+      rank: (summary.userRank || "").toUpperCase(),
+      name: summary.userName || "",
+      memberNo: summary.userMemberNo || "",
+      division: summary.userDivision || "Causeway Bay Division",
+      gender: normalizeVoucherGender(summary.userGender),
+      items: nextItems,
+      generalRemarks: "退隊歸還清點",
+    });
+    setActiveTab("uniforms");
+
+    const noticeParts = [
+      t("uh_discharge_return_notice", {
+        name: summary.userName || "-",
+        count: prefilledCount,
+      }),
+    ];
+    if (skippedNonReturnable.length > 0) {
+      noticeParts.push(
+        t("uh_discharge_skipped_non_returnable", {
+          items: skippedNonReturnable.map((h) => h.itemName).join(", "),
+        }),
+      );
+    }
+    if (summary.totalPendingQty > 0 || summary.totalLoanedQty > 0) {
+      noticeParts.push(
+        t("uh_discharge_pending_loaned_warning", {
+          pending: summary.totalPendingQty,
+          loaned: summary.totalLoanedQty,
+        }),
+      );
+    }
+
+    setQuickActionResult({
+      type: "info",
+      message: noticeParts.join(" "),
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const getUserRelatedUniformRecords = async (
     record: UniformRecord,
   ): Promise<UniformRecord[]> => {
@@ -3523,7 +3702,10 @@ function AppContent() {
     gender: string,
     items: Record<string, any>,
   ) => {
-    if (uniformTransactionType === "restock") {
+    if (
+      uniformTransactionType === "restock" ||
+      uniformTransactionType === "exchange"
+    ) {
       return items;
     }
     const next = { ...items };
@@ -3533,10 +3715,8 @@ function AppContent() {
     const normalizedRank = r;
     const category = getCategoryByRank(rank);
 
-    // If exchange mode, we usually apply defaults to the issue side
-    // If not exchange, prefix is empty
-    const prefixes =
-      uniformTransactionType === "exchange" ? ["issue_"] : [""];
+    // Exchange mode returns early above, so defaults only apply to non-prefixed keys
+    const prefixes = [""];
 
     const createItemState = (existing: any, quantity: number) => ({
       pending: 0,
@@ -3637,12 +3817,22 @@ function AppContent() {
       return;
     }
 
-    const itemEntries = Object.entries(items).filter(
-      ([_, data]) =>
+    const itemEntries = Object.entries(items).filter(([compositeId, data]) => {
+      const hasNonZero =
         (data as any).quantity !== 0 ||
         ((data as any).pending || 0) !== 0 ||
-        ((data as any).loaned || 0) !== 0,
-    );
+        ((data as any).loaned || 0) !== 0;
+      if (!hasNonZero) return false;
+      if (uniformTransactionType === "exchange") {
+        const [id, exType] = compositeId.split("_");
+        if (exType === "return") return true;
+        if (exType === "issue") {
+          return (items[`${id}_return`]?.quantity ?? 0) < 0;
+        }
+        return false;
+      }
+      return true;
+    });
     if (itemEntries.length === 0) {
       setQuickActionResult({
         type: "error",
@@ -7854,7 +8044,9 @@ function AppContent() {
                   "p-6 rounded-3xl border-2 flex items-center gap-4 animate-in fade-in slide-in-from-top-4 duration-300",
                   quickActionResult.type === "success"
                     ? "bg-green-50 border-green-200 text-green-700"
-                    : "bg-red-50 border-red-200 text-red-700",
+                    : quickActionResult.type === "info"
+                      ? "bg-blue-50 border-blue-200 text-blue-800"
+                      : "bg-red-50 border-red-200 text-red-700",
                 )}
               >
                 {quickActionResult.type === "success" ? (
@@ -8104,6 +8296,103 @@ function AppContent() {
               const tableSearchKey = tableConfig.prefix || "master";
               const currentItemSearch =
                 uniformItemSearches[tableSearchKey] || "";
+              const isExchangeReturn =
+                uniformTransactionType === "exchange" &&
+                tableConfig.prefix === "return_";
+              const isExchangeReissue =
+                uniformTransactionType === "exchange" &&
+                tableConfig.prefix === "issue_";
+
+              const allowedIds = !uniformVoucherState.rank
+                ? null
+                : (() => {
+                    const category = getCategoryByRank(uniformVoucherState.rank);
+                    if (category === "Officer") {
+                      return [
+                        "1",
+                        "3b",
+                        "4",
+                        "6",
+                        "7",
+                        "O6",
+                        "O7",
+                        "O8",
+                        "O9",
+                        "O10",
+                        "O11",
+                        "O12",
+                        "O13",
+                        "O14",
+                        "O15",
+                        "13",
+                        "14",
+                        "15",
+                        "16",
+                        "17",
+                      ];
+                    }
+                    if (category === "President") {
+                      return [
+                        "O6",
+                        "O7",
+                        "P3",
+                        "O8",
+                        "P5",
+                        "P6",
+                        "O11",
+                        "O12",
+                        "O13",
+                        "O14",
+                        "O15",
+                        "3b",
+                        "17",
+                      ];
+                    }
+                    return [
+                      "1",
+                      "2",
+                      "3",
+                      "4",
+                      "5",
+                      "6",
+                      "7",
+                      "8",
+                      "9",
+                      "10",
+                      "11",
+                      "12",
+                      "13",
+                      "14",
+                      "15",
+                      "16",
+                      "17",
+                    ];
+                  })();
+
+              const baseTableItems = uniformItems
+                .filter((item) => {
+                  if (allowedIds && !allowedIds.includes(item.id)) {
+                    return false;
+                  }
+                  if (isExchangeReissue) {
+                    return (
+                      (uniformVoucherState.items[`${item.id}_return`]
+                        ?.quantity ?? 0) < 0
+                    );
+                  }
+                  return true;
+                })
+                .sort((a, b) => (a.sortOrder || 999) - (b.sortOrder || 999));
+
+              const filteredTableItems = baseTableItems.filter((item) => {
+                if (!currentItemSearch) return true;
+                const q = currentItemSearch.toLowerCase();
+                return (
+                  item.name.toLowerCase().includes(q) ||
+                  item.id.toLowerCase().includes(q)
+                );
+              });
+
               return (
               <div
                 key={tableSearchKey}
@@ -8120,53 +8409,42 @@ function AppContent() {
                       {t("target_rank")}: {getUniformRankGroup(uniformVoucherState.rank)}
                     </span>
                   </h2>
-                  <div className="relative w-full md:w-80 z-10 mt-4">
-                    <Search
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-m3-on-surface-variant/50"
-                      size={16}
-                    />
-                    <input
-                      type="text"
-                      placeholder={t("search_items")}
-                      value={currentItemSearch}
-                      onChange={(e) =>
-                        setUniformItemSearches((prev) => ({
-                          ...prev,
-                          [tableSearchKey]: e.target.value,
-                        }))
-                      }
-                      className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-m3-primary transition-all shadow-sm"
-                    />
-                  </div>
+                  {!(isExchangeReissue && baseTableItems.length === 0 && !currentItemSearch) && (
+                    <div className="relative w-full md:w-80 z-10 mt-4">
+                      <Search
+                        className="absolute left-4 top-1/2 -translate-y-1/2 text-m3-on-surface-variant/50"
+                        size={16}
+                      />
+                      <input
+                        type="text"
+                        placeholder={t("search_items")}
+                        value={currentItemSearch}
+                        onChange={(e) =>
+                          setUniformItemSearches((prev) => ({
+                            ...prev,
+                            [tableSearchKey]: e.target.value,
+                          }))
+                        }
+                        className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-m3-primary transition-all shadow-sm"
+                      />
+                    </div>
+                  )}
                 </div>
 
+                {isExchangeReissue && baseTableItems.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-m3-on-surface-variant flex flex-col items-center justify-center gap-3">
+                    <Shirt size={24} />
+                    <span>{t("reissue_empty_hint")}</span>
+                  </div>
+                ) : (
+                  <>
                 <div className="md:hidden space-y-4 p-4 border-b border-m3-outline/10">
-                  {uniformItems
-                    .filter((item) => {
-                      if (
-                        currentItemSearch &&
-                        !item.name
-                          .toLowerCase()
-                          .includes(currentItemSearch.toLowerCase()) &&
-                        !item.id
-                          .toLowerCase()
-                          .includes(currentItemSearch.toLowerCase())
-                      ) {
-                        return false;
-                      }
-                      if (!uniformVoucherState.rank) return true;
-                      const category = getCategoryByRank(uniformVoucherState.rank);
-                      let allowedIds: string[] = [];
-                      if (category === "Officer") {
-                        allowedIds = ["1", "3b", "4", "6", "7", "O6", "O7", "O8", "O9", "O10", "O11", "O12", "O13", "O14", "O15", "13", "14", "15", "16", "17"];
-                      } else if (category === "President") {
-                        allowedIds = ["O6", "O7", "P3", "O8", "P5", "P6", "O11", "O12", "O13", "O14", "O15", "3b", "17"];
-                      } else {
-                        allowedIds = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17"];
-                      }
-                      return allowedIds.includes(item.id);
-                    })
-                    .map((item, idx) => {
+                  {filteredTableItems.length === 0 ? (
+                    <div className="p-6 text-center text-sm text-m3-on-surface-variant">
+                      {t("reissue_no_match")}
+                    </div>
+                  ) : (
+                  filteredTableItems.map((item, idx) => {
                       const stateKey = tableConfig.prefix
                         ? `${item.id}_${tableConfig.prefix.replace("_", "")}`
                         : item.id;
@@ -8181,12 +8459,28 @@ function AppContent() {
                       };
 
                       const updateItemState = (newData: Partial<any>) => {
-                        setUniformVoucherState({
-                          ...uniformVoucherState,
-                          items: {
-                            ...uniformVoucherState.items,
-                            [stateKey]: { ...state, ...newData },
-                          },
+                        setUniformVoucherState((prev) => {
+                          const prevRaw = prev.items[stateKey];
+                          const prevState = {
+                            quantity: prevRaw?.quantity ?? 0,
+                            loaned: prevRaw?.loaned ?? 0,
+                            pending: prevRaw?.pending ?? 0,
+                            remarks: prevRaw?.remarks ?? "",
+                            isOOS: prevRaw?.isOOS ?? false,
+                            size: prevRaw?.size ?? (item.sizeOptions?.[0] || ""),
+                          };
+                          const nextItemState = { ...prevState, ...newData };
+                          const nextItems = {
+                            ...prev.items,
+                            [stateKey]: nextItemState,
+                          };
+                          if (isExchangeReturn && nextItemState.quantity >= 0) {
+                            delete nextItems[`${item.id}_issue`];
+                          }
+                          return {
+                            ...prev,
+                            items: nextItems,
+                          };
                         });
                       };
 
@@ -8280,10 +8574,19 @@ function AppContent() {
                                 </span>
                                 <button
                                   type="button"
-                                  disabled={uniformTransactionType === "restock"}
+                                  disabled={
+                                    uniformTransactionType === "restock" ||
+                                    (isExchangeReturn && state.quantity >= 0)
+                                  }
                                   onClick={() => {
-                                    if (uniformTransactionType === "restock") return;
-                                    const newQty = state.quantity + 1;
+                                    if (
+                                      uniformTransactionType === "restock" ||
+                                      (isExchangeReturn && state.quantity >= 0)
+                                    )
+                                      return;
+                                    const newQty = isExchangeReturn
+                                      ? Math.min(0, state.quantity + 1)
+                                      : state.quantity + 1;
                                     const updates: Partial<typeof state> = {
                                       quantity: newQty,
                                     };
@@ -8294,7 +8597,8 @@ function AppContent() {
                                   }}
                                   className={cn(
                                     "p-1.5 rounded-lg text-m3-on-surface-variant",
-                                    uniformTransactionType === "restock"
+                                    uniformTransactionType === "restock" ||
+                                      (isExchangeReturn && state.quantity >= 0)
                                       ? "cursor-not-allowed opacity-30"
                                       : "hover:bg-m3-surface-variant/30",
                                   )}
@@ -8383,7 +8687,8 @@ function AppContent() {
                           />
                         </div>
                       );
-                    })}
+                    })
+                  )}
                 </div>
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
@@ -8426,90 +8731,17 @@ function AppContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-m3-outline/5">
-                      {uniformItems
-                        .filter((item) => {
-                          // Search filter
-                          if (
-                            currentItemSearch &&
-                            !item.name
-                              .toLowerCase()
-                              .includes(currentItemSearch.toLowerCase()) &&
-                            !item.id
-                              .toLowerCase()
-                              .includes(currentItemSearch.toLowerCase())
-                          ) {
-                            return false;
-                          }
-
-                          if (!uniformVoucherState.rank) return true;
-                          const category = getCategoryByRank(uniformVoucherState.rank);
-                          let allowedIds: string[] = [];
-                          if (category === "Officer") {
-                            allowedIds = [
-                              "1",
-                              "3b",
-                              "4",
-                              "6",
-                              "7",
-                              "O6",
-                              "O7",
-                              "O8",
-                              "O9",
-                              "O10",
-                              "O11",
-                              "O12",
-                              "O13",
-                              "O14",
-                              "O15",
-                              "13",
-                              "14",
-                              "15",
-                              "16",
-                              "17",
-                            ];
-                          } else if (category === "President") {
-                            allowedIds = [
-                              "O6",
-                              "O7",
-                              "P3",
-                              "O8",
-                              "P5",
-                              "P6",
-                              "O11",
-                              "O12",
-                              "O13",
-                              "O14",
-                              "O15",
-                              "3b",
-                              "17",
-                            ];
-                          } else {
-                            allowedIds = [
-                              "1",
-                              "2",
-                              "3",
-                              "4",
-                              "5",
-                              "6",
-                              "7",
-                              "8",
-                              "9",
-                              "10",
-                              "11",
-                              "12",
-                              "13",
-                              "14",
-                              "15",
-                              "16",
-                              "17",
-                            ];
-                          }
-                          return allowedIds.includes(item.id);
-                        })
-                        .sort(
-                          (a, b) => (a.sortOrder || 999) - (b.sortOrder || 999),
-                        )
-                        .map((item, idx) => {
+                      {filteredTableItems.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={8}
+                            className="px-4 py-8 text-center text-sm text-m3-on-surface-variant"
+                          >
+                            {t("reissue_no_match")}
+                          </td>
+                        </tr>
+                      ) : (
+                      filteredTableItems.map((item, idx) => {
                           const stateKey = tableConfig.prefix
                             ? `${item.id}_${tableConfig.prefix.replace("_", "")}`
                             : item.id;
@@ -8526,12 +8758,35 @@ function AppContent() {
                           const updateItemState = (
                             updates: Partial<typeof state>,
                           ) => {
-                            setUniformVoucherState({
-                              ...uniformVoucherState,
-                              items: {
-                                ...uniformVoucherState.items,
-                                [stateKey]: { ...state, ...updates },
-                              },
+                            setUniformVoucherState((prev) => {
+                              const prevRaw = prev.items[stateKey];
+                              const prevState = {
+                                quantity: prevRaw?.quantity ?? 0,
+                                pending: prevRaw?.pending ?? 0,
+                                loaned: prevRaw?.loaned ?? 0,
+                                remarks: prevRaw?.remarks ?? "",
+                                size:
+                                  prevRaw?.size ?? (item.sizeOptions?.[0] || ""),
+                                isOOS: prevRaw?.isOOS ?? false,
+                              };
+                              const nextItemState = {
+                                ...prevState,
+                                ...updates,
+                              };
+                              const nextItems = {
+                                ...prev.items,
+                                [stateKey]: nextItemState,
+                              };
+                              if (
+                                isExchangeReturn &&
+                                nextItemState.quantity >= 0
+                              ) {
+                                delete nextItems[`${item.id}_issue`];
+                              }
+                              return {
+                                ...prev,
+                                items: nextItems,
+                              };
                             });
                           };
 
@@ -8637,10 +8892,19 @@ function AppContent() {
                                     {state.quantity}
                                   </span>
                                   <button
-                                    disabled={uniformTransactionType === "restock"}
+                                    disabled={
+                                      uniformTransactionType === "restock" ||
+                                      (isExchangeReturn && state.quantity >= 0)
+                                    }
                                     onClick={() => {
-                                      if (uniformTransactionType === "restock") return;
-                                      const newQty = state.quantity + 1;
+                                      if (
+                                        uniformTransactionType === "restock" ||
+                                        (isExchangeReturn && state.quantity >= 0)
+                                      )
+                                        return;
+                                      const newQty = isExchangeReturn
+                                        ? Math.min(0, state.quantity + 1)
+                                        : state.quantity + 1;
                                       const updates: Partial<typeof state> = {
                                         quantity: newQty,
                                       };
@@ -8650,7 +8914,8 @@ function AppContent() {
                                       updateItemState(updates);
                                     }}
                                     className={`flex shrink-0 h-6 w-6 lg:h-7 lg:w-7 items-center justify-center rounded-lg bg-m3-surface transition-all border border-m3-outline/5 shadow-sm active:scale-95 ${
-                                      uniformTransactionType === "restock"
+                                      uniformTransactionType === "restock" ||
+                                      (isExchangeReturn && state.quantity >= 0)
                                         ? "cursor-not-allowed opacity-30"
                                         : "hover:bg-m3-primary hover:text-m3-on-primary"
                                     }`}
@@ -8739,10 +9004,13 @@ function AppContent() {
                               </td>
                             </tr>
                           );
-                        })}
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
+                  </>
+                )}
 
                 {configIdx === arr.length - 1 && (
                   <div className="p-6 sm:p-8 bg-m3-surface-container-low border-t border-m3-outline/5 flex flex-col gap-4 sm:gap-5 relative overflow-hidden rounded-b-[32px]">
@@ -8918,6 +9186,7 @@ function AppContent() {
           <Suspense fallback={<LoadingFallback />}>
             <UniformHistory 
               uniformRecords={uniformRecords}
+              uniformItems={uniformItems}
               uniformHistorySearch={uniformHistorySearch}
               setUniformHistorySearch={setUniformHistorySearch}
               quickActionResult={quickActionResult}
@@ -8930,6 +9199,8 @@ function AppContent() {
               handleExportSingleRecordPDF={handleExportSingleRecordPDF}
               handleExportMemberHistoryPDF={handleExportMemberHistoryPDF}
               handleDownloadMemberHistoryPDF={handleDownloadMemberHistoryPDF}
+              handlePrefillRestockFromHistory={handlePrefillRestockFromHistory}
+              handlePrefillDischargeReturn={handlePrefillDischargeReturn}
               t={t}
             />
           </Suspense>
