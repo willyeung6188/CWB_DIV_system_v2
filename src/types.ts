@@ -71,11 +71,37 @@ export interface Duty {
   endTime: string; // HH:mm
   location: string;
   requiredCount: number;
+  isJointDuty?: boolean;
   assignedMembers: DutyAssignedMember[];
   assignedMemberIds: string[];
   remarks?: string;
   createdBy?: string;
   createdByName?: string;
+  createdAt?: any;
+  updatedAt?: any;
+}
+
+export type DutyRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface DutyRequest {
+  id: string;
+  dutyId: string;
+  dutyTitle: string;
+  dutyDate: string; // YYYY-MM-DD
+  dutyEndDate?: string; // YYYY-MM-DD
+  dutyStartTime: string; // HH:mm
+  dutyEndTime: string; // HH:mm
+  dutyLocation: string;
+  userId: string;
+  displayName: string;
+  rank: string;
+  memberNumber: string;
+  note?: string;
+  status: DutyRequestStatus;
+  rejectionReason?: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: any;
   createdAt?: any;
   updatedAt?: any;
 }
@@ -135,4 +161,19 @@ export interface AuditLog {
   targetId: string;
   targetName: string;
   details: string;
+}
+
+export type PushDeviceType =
+  | 'ios-pwa'
+  | 'android-pwa'
+  | 'ios-web'
+  | 'android-web'
+  | 'desktop-web';
+
+export interface PushTokenRecord {
+  userId: string;
+  fcmToken: string;
+  deviceType: PushDeviceType;
+  userAgent?: string;
+  updatedAt?: any;
 }

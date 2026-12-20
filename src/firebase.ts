@@ -16,6 +16,15 @@ import {
 } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+import {
+  getMessaging,
+  getToken,
+  deleteToken,
+  onMessage,
+  isSupported as isMessagingSupported,
+  type Messaging,
+  type MessagePayload,
+} from 'firebase/messaging';
 
 // Import the Firebase public client configuration
 import firebaseConfig from '../firebase-applet-config.json';
@@ -104,3 +113,118 @@ export const adminCreateUser = async (email: string, pass: string, displayName: 
 };
 
 export const logout = () => signOut(auth);
+
+// ===============================================================
+// Firebase Cloud Messaging (Web Push)
+// ===============================================================
+
+export const FCM_VAPID_KEY = (import.meta.env.VITE_FIREBASE_VAPID_KEY || '').trim();
+export const FCM_SW_URL = '/firebase-messaging-sw.js';
+export const FCM_SW_SCOPE = '/firebase-cloud-messaging-push-scope';
+
+let cachedMessagingPromise: Promise<Messaging | null> | null = null;
+
+export const getMessagingIfSupported = (): Promise<Messaging | null> => {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (!cachedMessagingPromise) {
+    cachedMessagingPromise = isMessagingSupported()
+      .then((supported) => (supported ? getMessaging(app) : null))
+      .catch(() => null);
+  }
+  return cachedMessagingPromise;
+};
+
+export const registerMessagingServiceWorker = async (): Promise<ServiceWorkerRegistration> => {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    throw new Error('UNSUPPORTED_BROWSER');
+  }
+
+  const registration = await navigator.serviceWorker.register(FCM_SW_URL, {
+    scope: FCM_SW_SCOPE,
+  });
+
+  if (registration.active) {
+    return registration;
+  }
+
+  const worker = registration.installing || registration.waiting;
+  if (worker) {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = window.setTimeout(() => resolve(), 5000);
+      const onStateChange = () => {
+        if (worker.state === 'activated' || worker.state === 'redundant') {
+          window.clearTimeout(timeout);
+          worker.removeEventListener('statechange', onStateChange);
+          if (worker.state === 'redundant') {
+            reject(new Error('SW_ACTIVATION_FAILED'));
+          } else {
+            resolve();
+          }
+        }
+      };
+      worker.addEventListener('statechange', onStateChange);
+    });
+  }
+
+  return registration;
+};
+
+export const requestFcmToken = async (): Promise<string> => {
+  if (typeof window === 'undefined') throw new Error('UNSUPPORTED_BROWSER');
+  if (!FCM_VAPID_KEY) {
+    throw new Error('MISSING_VAPID_KEY');
+  }
+
+  const messaging = await getMessagingIfSupported();
+  if (!messaging) {
+    throw new Error('UNSUPPORTED_BROWSER');
+  }
+
+  if (!('Notification' in window)) {
+    throw new Error('UNSUPPORTED_BROWSER');
+  }
+
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    throw new Error(permission === 'denied' ? 'PERMISSION_DENIED' : 'PERMISSION_DISMISSED');
+  }
+
+  const serviceWorkerRegistration = await registerMessagingServiceWorker();
+  const token = await getToken(messaging, {
+    vapidKey: FCM_VAPID_KEY,
+    serviceWorkerRegistration,
+  });
+
+  if (!token) {
+    throw new Error('EMPTY_FCM_TOKEN');
+  }
+
+  return token;
+};
+
+export const revokeFcmToken = async (): Promise<void> => {
+  const messaging = await getMessagingIfSupported();
+  if (!messaging) return;
+  try {
+    await deleteToken(messaging);
+  } catch (err) {
+    console.warn('FCM deleteToken warning:', err);
+  }
+};
+
+export const subscribeForegroundMessages = (
+  callback: (payload: MessagePayload) => void,
+): (() => void) => {
+  let unsubscribe: (() => void) | null = null;
+  let cancelled = false;
+
+  getMessagingIfSupported().then((messaging) => {
+    if (cancelled || !messaging) return;
+    unsubscribe = onMessage(messaging, callback);
+  });
+
+  return () => {
+    cancelled = true;
+    if (unsubscribe) unsubscribe();
+  };
+};

@@ -4,5 +4,8 @@
     "location": "asia-east1",
     "edition": "enterprise",
     "rules": "firestore.rules"
+  },
+  "functions": {
+    "source": "functions"
   }
 }

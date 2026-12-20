@@ -1,6 +1,6 @@
 import { addDays, format, parseISO } from "date-fns";
 import Papa from "papaparse";
-import { Duty } from "../types";
+import { Duty, DutyAssignedMember, UserProfile } from "../types";
 
 export interface ParsedDutyImportRow {
   rowNumber: number;
@@ -20,6 +20,16 @@ export interface ParsedDutyImportRow {
   remarks: string;
   isPast: boolean;
   isDuplicate: boolean;
+  existingDutyId: string | null;
+  existingAssignedCount: number;
+  existingRemarks: string;
+  hasLegacyDivisionRemark: boolean;
+  rawMpValues: string[];
+  matchedMembers: DutyAssignedMember[];
+  unmatchedMpValues: string[];
+  hasMpInput: boolean;
+  hasRosterChanges: boolean;
+  canUpdateRoster: boolean;
   selected: boolean;
 }
 
@@ -28,11 +38,29 @@ export interface DutyImportParseResult {
   ignoredNotAssigned: number;
   ignoredNonCwb: number;
   invalidRows: number;
+  mpColumnLabels: string[];
   rows: ParsedDutyImportRow[];
 }
 
 const normalizeText = (raw: string): string =>
   raw.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+
+const LEGACY_DIVISION_REMARK_RE = /(?:^|\s*\|\s*)支隊:\s*[^|\n]+/g;
+
+export const isJointDivisionDuty = (
+  duty: Pick<Duty, "isJointDuty" | "remarks">,
+): boolean =>
+  Boolean(duty.isJointDuty) || /(?:^|\|\s*)支隊:\s*/.test(duty.remarks || "");
+
+export const formatDutyRemarksForDisplay = (remarks?: string): string => {
+  if (!remarks) return "";
+  return remarks
+    .replace(LEGACY_DIVISION_REMARK_RE, "")
+    .replace(/^\s*\|\s*/, "")
+    .replace(/\s*\|\s*$/, "")
+    .replace(/\s*\|\s*\|\s*/g, " | ")
+    .trim();
+};
 
 const extractCellValue = (val: unknown): unknown => {
   if (val === null || val === undefined) return "";
@@ -123,17 +151,154 @@ const parseHeadcount = (val: unknown): number => {
   return num;
 };
 
+const MP_PLACEHOLDERS = new Set([
+  "-",
+  "--",
+  "—",
+  "N/A",
+  "NA",
+  "NIL",
+  "TBC",
+  "TBD",
+  "NONE",
+  "無",
+]);
+
+const normalizeName = (str: string): string =>
+  str
+    .toUpperCase()
+    .replace(/[^A-Z0-9\u4e00-\u9fff]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const normalizeMemberNo = (str: string): string =>
+  str.trim().replace(/^0+(?=\d)/, "");
+
+const stripRankPrefix = (str: string): string =>
+  str
+    .trim()
+    .replace(
+      /^(?:\[?(?:ASUPT(?:\([A-Z]+\))?|SUPT|SAO(?:\([A-Z]+\))?|DSVP|DP|CP|SGT|CPL|DNO|AMO|SO|DO|NO|M|O)\]?[\s\-·:]+)+/i,
+      "",
+    )
+    .trim();
+
+const matchUserFromMpCell = (
+  rawValue: string,
+  activeUsers: UserProfile[],
+): UserProfile | null => {
+  const raw = normalizeText(rawValue);
+  if (!raw) return null;
+  if (MP_PLACEHOLDERS.has(raw.toUpperCase())) return null;
+
+  // 1. Pure digits -> exact memberNumber match
+  if (/^\d+$/.test(raw)) {
+    const targetNo = normalizeMemberNo(raw);
+    const matches = activeUsers.filter(
+      (u) => u.memberNumber && normalizeMemberNo(u.memberNumber) === targetNo,
+    );
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  // 2. Email -> exact case-insensitive match
+  if (raw.includes("@")) {
+    const lower = raw.toLowerCase();
+    const matches = activeUsers.filter(
+      (u) => u.email && u.email.trim().toLowerCase() === lower,
+    );
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  const stripped = stripRankPrefix(raw);
+  const rawNorm = normalizeName(raw);
+  const strippedNorm = normalizeName(stripped);
+  const nameTokens = strippedNorm.split(" ").filter(Boolean);
+
+  // 3. Embedded member number (e.g. "CPL 4821", "M4671", "YEUNG KING LAM (4821)")
+  const digitRuns = raw.match(/\d+/g);
+  if (digitRuns && digitRuns.length > 0) {
+    const digitSet = new Set(digitRuns.map((d) => normalizeMemberNo(d)));
+    const matches = activeUsers.filter(
+      (u) => u.memberNumber && digitSet.has(normalizeMemberNo(u.memberNumber)),
+    );
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) {
+      const disambiguated = matches.filter((u) => {
+        const uNameNorm = normalizeName(u.displayName || "");
+        if (!uNameNorm) return false;
+        const uTokens = uNameNorm.split(" ").filter(Boolean);
+        return nameTokens.some(
+          (tok) =>
+            !/^\d+$/.test(tok) &&
+            uTokens.some(
+              (ut) => ut === tok || (tok.length >= 2 && ut.startsWith(tok)),
+            ),
+        );
+      });
+      if (disambiguated.length === 1) return disambiguated[0];
+    }
+  }
+
+  // 4. Exact normalized displayName match
+  if (rawNorm || strippedNorm) {
+    const exactMatches = activeUsers.filter((u) => {
+      const uNorm = normalizeName(u.displayName || "");
+      return Boolean(uNorm) && (uNorm === rawNorm || uNorm === strippedNorm);
+    });
+    if (exactMatches.length === 1) return exactMatches[0];
+  }
+
+  // 5. Unique token-subset name match (length without spaces >= 3)
+  const strippedCompactLen = strippedNorm.replace(/\s+/g, "").length;
+  if (nameTokens.length > 0 && strippedCompactLen >= 3) {
+    const subsetMatches = activeUsers.filter((u) => {
+      const uNorm = normalizeName(u.displayName || "");
+      if (!uNorm) return false;
+      const uTokens = uNorm.split(" ").filter(Boolean);
+      return nameTokens.every((tok) =>
+        uTokens.some(
+          (ut) => ut === tok || (tok.length >= 2 && ut.startsWith(tok)),
+        ),
+      );
+    });
+    if (subsetMatches.length === 1) return subsetMatches[0];
+  }
+
+  return null;
+};
+
+interface MpColumnDef {
+  label: string;
+  order: number;
+  colIdx: number;
+}
+
 const findHeaderRow = (
   matrix: unknown[][],
-): { headerIdx: number; colMap: Record<string, number> } | null => {
+): {
+  headerIdx: number;
+  colMap: Record<string, number>;
+  mpColumns: MpColumnDef[];
+} | null => {
   const maxScan = Math.min(matrix.length, 5);
   for (let i = 0; i < maxScan; i++) {
     const row = matrix[i] || [];
     const colMap: Record<string, number> = {};
+    const mpColumns: MpColumnDef[] = [];
     row.forEach((cell, cIdx) => {
-      const key = extractCellText(cell).toLowerCase();
+      const text = extractCellText(cell);
+      const key = text.toLowerCase();
       if (key) {
         colMap[key] = cIdx;
+        const mpMatch = text.match(/^mp\s*(\d+)$/i);
+        if (mpMatch) {
+          const order = Number.parseInt(mpMatch[1], 10);
+          mpColumns.push({
+            label: `MP${order}`,
+            order,
+            colIdx: cIdx,
+          });
+        }
       }
     });
     if (
@@ -141,7 +306,8 @@ const findHeaderRow = (
       "duty date" in colMap &&
       "duty name" in colMap
     ) {
-      return { headerIdx: i, colMap };
+      mpColumns.sort((a, b) => a.order - b.order);
+      return { headerIdx: i, colMap, mpColumns };
     }
   }
   return null;
@@ -150,8 +316,10 @@ const findHeaderRow = (
 export async function parseDutySpreadsheet(
   file: File,
   existingDuties: Duty[],
+  activeUsers: UserProfile[],
   todayStr: string,
 ): Promise<DutyImportParseResult> {
+  const enabledUsers = activeUsers.filter((u) => !u.disabled);
   const lowerName = file.name.toLowerCase();
   let matrix: unknown[][] = [];
 
@@ -177,7 +345,11 @@ export async function parseDutySpreadsheet(
     }
     worksheet.eachRow({ includeEmpty: false }, (row) => {
       const rowValues: unknown[] = [];
-      const colCount = Math.max(row.cellCount, row.actualCellCount);
+      const colCount = Math.max(
+        row.cellCount,
+        row.actualCellCount,
+        worksheet.columnCount,
+      );
       for (let c = 1; c <= colCount; c++) {
         rowValues.push(row.getCell(c).value);
       }
@@ -194,7 +366,8 @@ export async function parseDutySpreadsheet(
     );
   }
 
-  const { headerIdx, colMap } = headerInfo;
+  const { headerIdx, colMap, mpColumns } = headerInfo;
+  const mpColumnLabels = mpColumns.map((col) => col.label);
   const getCell = (row: unknown[], key: string): unknown => {
     const idx = colMap[key];
     return idx !== undefined ? row[idx] : "";
@@ -256,7 +429,7 @@ export async function parseDutySpreadsheet(
     const maxCnt = parseHeadcount(getCell(rawRow, "hd cnt (max)"));
     const isMultiDivision = divTokens.length > 1;
     // Do not import total required headcount for multi-division duties; leave as 0 (TBD) to fill in later.
-    const requiredCount = isMultiDivision
+    const parsedRequiredCount = isMultiDivision
       ? 0
       : minCnt >= 1
         ? Math.min(200, minCnt)
@@ -267,11 +440,36 @@ export async function parseDutySpreadsheet(
     if (dutyNo) remarkParts.push(`Duty No.: ${dutyNo}`);
     if (requestNo) remarkParts.push(`Request: ${requestNo}`);
     if (organiser) remarkParts.push(`主辦: ${organiser}`);
-    if (isMultiDivision) remarkParts.push(`支隊: ${divTokens.join(", ")}`);
     if (ambulance) remarkParts.push(`救護車: ${ambulance}`);
     const remarks = remarkParts.join(" | ").slice(0, 1000);
 
-    const isDuplicate = existingDuties.some((existing) => {
+    // Parse MP1..MPn manpower assignments
+    const rawMpValues: string[] = [];
+    const matchedMembers: DutyAssignedMember[] = [];
+    const unmatchedMpValues: string[] = [];
+    const seenMatchedUids = new Set<string>();
+
+    for (const mpCol of mpColumns) {
+      const cellText = extractCellText(rawRow[mpCol.colIdx]);
+      if (!cellText || MP_PLACEHOLDERS.has(cellText.toUpperCase())) continue;
+      rawMpValues.push(cellText);
+      const matchedUser = matchUserFromMpCell(cellText, enabledUsers);
+      if (matchedUser) {
+        if (!seenMatchedUids.has(matchedUser.uid)) {
+          seenMatchedUids.add(matchedUser.uid);
+          matchedMembers.push({
+            uid: matchedUser.uid,
+            displayName: matchedUser.displayName || "",
+            rank: (matchedUser.rank || "").toUpperCase(),
+            memberNumber: matchedUser.memberNumber || "",
+          });
+        }
+      } else {
+        unmatchedMpValues.push(cellText);
+      }
+    }
+
+    const matchedExisting = existingDuties.find((existing) => {
       if (dutyNo && (existing.remarks || "").includes(dutyNo)) return true;
       return (
         existing.date === date &&
@@ -280,7 +478,44 @@ export async function parseDutySpreadsheet(
       );
     });
 
+    const isDuplicate = Boolean(matchedExisting);
+    const existingDutyId = matchedExisting ? matchedExisting.id : null;
+    const existingAssignedIds = matchedExisting
+      ? matchedExisting.assignedMemberIds &&
+        matchedExisting.assignedMemberIds.length > 0
+        ? matchedExisting.assignedMemberIds
+        : (matchedExisting.assignedMembers || []).map((m) => m.uid)
+      : [];
+    const existingAssignedCount = matchedExisting
+      ? (matchedExisting.assignedMembers || []).length
+      : 0;
+    const existingRemarks = matchedExisting ? matchedExisting.remarks || "" : "";
+    const hasLegacyDivisionRemark = Boolean(
+      matchedExisting && /(?:^|\|\s*)支隊:\s*/.test(existingRemarks),
+    );
+
+    // Preserve existing requiredCount (> 0) so re-uploading a multi-division Excel won't overwrite manually set headcount.
+    const requiredCount =
+      matchedExisting && (matchedExisting.requiredCount || 0) > 0
+        ? matchedExisting.requiredCount
+        : parsedRequiredCount;
+
+    const existingIdsSorted = [...new Set(existingAssignedIds)].sort().join(",");
+    const incomingIdsSorted = [...new Set(matchedMembers.map((m) => m.uid))]
+      .sort()
+      .join(",");
+
+    const hasMpInput = rawMpValues.length > 0;
+    const hasRosterChanges =
+      existingDutyId !== null &&
+      matchedMembers.length > 0 &&
+      existingIdsSorted !== incomingIdsSorted;
+    const canUpdateRoster = hasRosterChanges;
+
     const isPast = endDate < todayStr;
+    const selected = existingDutyId
+      ? hasRosterChanges && !isPast
+      : !isPast;
 
     rows.push({
       rowNumber: rIdx + 1,
@@ -300,7 +535,17 @@ export async function parseDutySpreadsheet(
       remarks,
       isPast,
       isDuplicate,
-      selected: !isDuplicate && !isPast,
+      existingDutyId,
+      existingAssignedCount,
+      existingRemarks,
+      hasLegacyDivisionRemark,
+      rawMpValues,
+      matchedMembers,
+      unmatchedMpValues,
+      hasMpInput,
+      hasRosterChanges,
+      canUpdateRoster,
+      selected,
     });
   }
 
@@ -309,6 +554,7 @@ export async function parseDutySpreadsheet(
     ignoredNotAssigned,
     ignoredNonCwb,
     invalidRows,
+    mpColumnLabels,
     rows,
   };
 }

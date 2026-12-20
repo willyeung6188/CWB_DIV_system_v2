@@ -358,7 +358,7 @@ service cloud.firestore {
       let allowed = [
         'id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'location',
         'requiredCount', 'assignedMembers', 'assignedMemberIds',
-        'remarks', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        'remarks', 'isJointDuty', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(required) &&
              data.keys().hasOnly(allowed) &&
@@ -373,6 +373,7 @@ service cloud.firestore {
              data.assignedMembers is list && data.assignedMembers.size() <= 200 &&
              data.assignedMemberIds is list && data.assignedMemberIds.size() <= 200 &&
              optionalString(data, 'remarks', 1000) &&
+             (!('isJointDuty' in data) || data.isJointDuty is bool) &&
              optionalString(data, 'createdBy', 128) &&
              optionalString(data, 'createdByName', 150) &&
              data.createdAt is timestamp &&
@@ -391,6 +392,98 @@ service cloud.firestore {
                     incoming().createdAt == existing().createdAt &&
                     incoming().updatedAt == request.time;
       allow delete: if isDutyManager();
+    }
+
+    // ===============================================================
+    // 8. Duty Requests (Member Applications)
+    // ===============================================================
+
+    function isValidDutyRequestCreate(data) {
+      let required = [
+        'dutyId', 'dutyTitle', 'dutyDate', 'dutyStartTime', 'dutyEndTime', 'dutyLocation',
+        'userId', 'displayName', 'rank', 'memberNumber', 'status', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'dutyId', 'dutyTitle', 'dutyDate', 'dutyEndDate', 'dutyStartTime', 'dutyEndTime', 'dutyLocation',
+        'userId', 'displayName', 'rank', 'memberNumber', 'note', 'status', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             data.dutyId is string && isValidId(data.dutyId) &&
+             exists(/databases/$(database)/documents/duties/$(data.dutyId)) &&
+             data.dutyTitle is string && data.dutyTitle.size() >= 1 && data.dutyTitle.size() <= 150 &&
+             data.dutyDate is string && data.dutyDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             (!('dutyEndDate' in data) || data.dutyEndDate == null || (data.dutyEndDate is string && data.dutyEndDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+             data.dutyStartTime is string && data.dutyStartTime.size() >= 1 && data.dutyStartTime.size() <= 10 &&
+             data.dutyEndTime is string && data.dutyEndTime.size() >= 1 && data.dutyEndTime.size() <= 10 &&
+             data.dutyLocation is string && data.dutyLocation.size() >= 1 && data.dutyLocation.size() <= 200 &&
+             data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.rank is string && data.rank.size() <= 20 &&
+             data.memberNumber is string && data.memberNumber.size() <= 20 &&
+             optionalString(data, 'note', 500) &&
+             data.status == 'pending' &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidDutyRequestReview(data) {
+      let allowed = [
+        'dutyId', 'dutyTitle', 'dutyDate', 'dutyEndDate', 'dutyStartTime', 'dutyEndTime', 'dutyLocation',
+        'userId', 'displayName', 'rank', 'memberNumber', 'note', 'status', 'rejectionReason',
+        'reviewedBy', 'reviewedByName', 'reviewedAt', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasOnly(allowed) &&
+             existing().status == 'pending' &&
+             data.status in ['approved', 'rejected'] &&
+             data.dutyId == existing().dutyId &&
+             data.userId == existing().userId &&
+             data.createdAt == existing().createdAt &&
+             data.dutyDate == existing().dutyDate &&
+             data.dutyTitle == existing().dutyTitle &&
+             data.displayName == existing().displayName &&
+             data.rank == existing().rank &&
+             data.memberNumber == existing().memberNumber &&
+             data.reviewedBy == request.auth.uid &&
+             optionalString(data, 'reviewedByName', 150) &&
+             data.reviewedAt == request.time &&
+             data.updatedAt == request.time &&
+             (
+               (data.status == 'rejected' && 'rejectionReason' in data && data.rejectionReason is string && data.rejectionReason.size() >= 1 && data.rejectionReason.size() <= 500) ||
+               (data.status == 'approved' && optionalString(data, 'rejectionReason', 500))
+             );
+    }
+
+    match /duty_requests/{requestId} {
+      allow get: if isDutyManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow list: if isDutyManager() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow create: if isActiveUser() && isValidId(requestId) && isValidDutyRequestCreate(incoming());
+      allow update: if isDutyManager() && isValidDutyRequestReview(incoming());
+      allow delete: if isDutyManager() || (isActiveUser() && resource.data.userId == request.auth.uid && resource.data.status == 'pending');
+    }
+
+    // ===============================================================
+    // 9. Push Notification Tokens (FCM)
+    // ===============================================================
+
+    function isValidPushToken(data) {
+      let required = ['userId', 'fcmToken', 'deviceType', 'updatedAt'];
+      let allowed = ['userId', 'fcmToken', 'deviceType', 'userAgent', 'updatedAt'];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             data.userId == request.auth.uid &&
+             data.fcmToken is string && data.fcmToken.size() >= 20 && data.fcmToken.size() <= 4096 &&
+             data.deviceType in ['ios-pwa', 'android-pwa', 'ios-web', 'android-web', 'desktop-web'] &&
+             optionalString(data, 'userAgent', 300) &&
+             data.updatedAt == request.time;
+    }
+
+    match /push_tokens/{tokenId} {
+      allow get: if isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow list: if isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid);
+      allow create: if isActiveUser() && isValidId(tokenId) && isValidPushToken(incoming());
+      allow update: if isActiveUser() && resource.data.userId == request.auth.uid && isValidPushToken(incoming()) && incoming().userId == existing().userId;
+      allow delete: if isAdmin() || (isActiveUser() && resource.data.userId == request.auth.uid);
     }
   }
 }

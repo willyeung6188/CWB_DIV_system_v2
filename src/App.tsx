@@ -42,6 +42,7 @@ import {
   confirmReset,
   reauthenticate,
   changePassword,
+  subscribeForegroundMessages,
 } from "./firebase";
 import {
   Equipment,
@@ -55,6 +56,7 @@ import {
   UniformCategory,
   AuditLog,
   Duty,
+  DutyRequest,
   UserRole,
 } from "./types";
 import { cn } from "./lib/utils";
@@ -150,6 +152,7 @@ const UserGuideModal = lazy(() => import("./components/UserGuideModal"));
 const DutySchedule = lazy(() => import("./components/DutySchedule"));
 const DutyManagement = lazy(() => import("./components/DutyManagement"));
 import LoginTodoModal from "./components/LoginTodoModal";
+import PushNotificationToggle from "./components/PushNotificationToggle";
 import SignedIntegerInput from "./components/SignedIntegerInput";
 import ToastNotification, { type ToastPayload } from "./components/ToastNotification";
 import type { MemberUniformSummary } from "./utils/uniformHoldings";
@@ -192,6 +195,7 @@ function AppContent() {
   const [records, setRecords] = useState<BorrowRecord[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [duties, setDuties] = useState<Duty[]>([]);
+  const [dutyRequests, setDutyRequests] = useState<DutyRequest[]>([]);
   const [dutiesLoaded, setDutiesLoaded] = useState(false);
   const [equipmentLoaded, setEquipmentLoaded] = useState(false);
   const [showLoginTodoModal, setShowLoginTodoModal] = useState(false);
@@ -331,7 +335,94 @@ function AppContent() {
     | "feedback"
     | "duties"
     | "duty-manage"
-  >("borrow");
+  >(() => {
+    try {
+      const param = new URLSearchParams(window.location.search).get("tab");
+      const allowed = [
+        "duties",
+        "duty-manage",
+        "return",
+        "borrow",
+        "history",
+        "extend",
+        "exchange",
+        "feedback",
+      ];
+      if (param && allowed.includes(param)) {
+        return param as any;
+      }
+    } catch {
+      // Ignore URL parse error
+    }
+    return "borrow";
+  });
+
+  // Handle Service Worker notification clicks while app is open & foreground FCM pushes
+  useEffect(() => {
+    if (!user) return;
+
+    const allowedTabs = new Set([
+      "duties",
+      "duty-manage",
+      "return",
+      "borrow",
+      "history",
+      "extend",
+      "exchange",
+      "feedback",
+    ]);
+
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || data.type !== "PUSH_NAVIGATE") return;
+      let targetTab = typeof data.tab === "string" ? data.tab : "";
+      if (!targetTab && typeof data.url === "string") {
+        try {
+          targetTab = new URL(data.url, window.location.origin).searchParams.get("tab") || "";
+        } catch {
+          targetTab = "";
+        }
+      }
+      if (!allowedTabs.has(targetTab)) return;
+      if (
+        targetTab === "duty-manage" &&
+        userProfile?.role !== "admin" &&
+        userProfile?.role !== "duty_admin"
+      ) {
+        setActiveTab("duties");
+        return;
+      }
+      setActiveTab(targetTab as any);
+      setIsSidebarOpen(false);
+    };
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", onSwMessage);
+    }
+
+    const unsubscribeFcm = subscribeForegroundMessages((payload) => {
+      const title =
+        (payload.data && payload.data.title) ||
+        (payload.notification && payload.notification.title) ||
+        "銅鑼灣支隊 - 系統通知";
+      const body =
+        (payload.data && payload.data.body) ||
+        (payload.notification && payload.notification.body) ||
+        "您有新的通知。";
+      setQuickActionResult({
+        type: "info",
+        title,
+        message: body,
+      });
+    });
+
+    return () => {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", onSwMessage);
+      }
+      unsubscribeFcm();
+    };
+  }, [user, userProfile?.role]);
 
   // First-login User Guide Modal state (with per-user "never show again" persistence)
   const [showUserGuide, setShowUserGuide] = useState(false);
@@ -1936,6 +2027,7 @@ function AppContent() {
   useEffect(() => {
     if (!user) {
       setDuties([]);
+      setDutyRequests([]);
       setDutiesLoaded(false);
       setEquipmentLoaded(false);
       setShowLoginTodoModal(false);
@@ -2028,6 +2120,39 @@ function AppContent() {
       },
     );
 
+    const canManageDutyRequests =
+      userProfile?.role === "admin" || userProfile?.role === "duty_admin";
+    const dutyRequestsQuery = canManageDutyRequests
+      ? collection(db, "duty_requests")
+      : query(
+          collection(db, "duty_requests"),
+          where("userId", "==", user.uid),
+        );
+    const toIsoOrKeep = (val: any) =>
+      val instanceof Timestamp ? val.toDate().toISOString() : val;
+    const unsubscribeDutyRequests = onSnapshot(
+      dutyRequestsQuery,
+      (snapshot) => {
+        const mapped = snapshot.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ...data,
+            createdAt: toIsoOrKeep(data.createdAt),
+            updatedAt: toIsoOrKeep(data.updatedAt),
+            reviewedAt: toIsoOrKeep(data.reviewedAt),
+          } as DutyRequest;
+        });
+        mapped.sort((a, b) =>
+          String(b.createdAt || "").localeCompare(String(a.createdAt || "")),
+        );
+        setDutyRequests(mapped);
+      },
+      (error) => {
+        console.warn("Duty requests listener warning:", error);
+      },
+    );
+
     // Uniform listeners
     const uniformInventoryQuery = query(
       collection(db, "uniform_inventory"),
@@ -2113,11 +2238,17 @@ function AppContent() {
       unsubscribeUniformRecords();
       unsubscribeAudit();
       unsubscribeDuties();
+      unsubscribeDutyRequests();
     };
   }, [user, userProfile?.role]);
 
   const isDutyManager =
     userProfile?.role === "admin" || userProfile?.role === "duty_admin";
+
+  const pendingDutyRequestsCount = useMemo(
+    () => dutyRequests.filter((r) => r.status === "pending").length,
+    [dutyRequests],
+  );
 
   const { upcomingMyDuties7d, myBorrowedEquipment, understaffedDuties7d, todoTotalCount } =
     useMemo(() => {
@@ -6103,7 +6234,7 @@ function AppContent() {
           </div>
 
           <p className="text-m3-on-surface-variant mb-8 text-sm leading-relaxed opacity-80">
-            裝備借用及歸還管理系統。請登入您的帳號以繼續操作電子化紀錄平台。
+            支隊管理系統。請登入您的帳號以繼續操作電子化紀錄平台。
           </p>
 
           <form onSubmit={handleEmailAuth} className="space-y-6 mb-8">
@@ -6376,7 +6507,12 @@ function AppContent() {
                   )}
                 >
                   <CalendarCog size={20} />
-                  {t("nav_duty_manage")}
+                  <span>{t("nav_duty_manage")}</span>
+                  {pendingDutyRequestsCount > 0 && (
+                    <span className="ml-auto px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-500 text-white leading-none">
+                      {pendingDutyRequestsCount}
+                    </span>
+                  )}
                 </button>
                 {userProfile?.role === "admin" && (
                   <>
@@ -6490,6 +6626,12 @@ function AppContent() {
                 </p>
               </div>
             </div>
+            <PushNotificationToggle
+              userId={user.uid}
+              variant="sidebar"
+              onNotify={setQuickActionResult}
+              t={t}
+            />
             <button
               onClick={logout}
               className="w-full bg-red-100 text-red-700 py-3 rounded-2xl text-sm font-bold flex items-center justify-center gap-3 hover:bg-red-200 transition-all active:scale-[0.98]"
@@ -8173,11 +8315,16 @@ function AppContent() {
           <Suspense fallback={<LoadingFallback />}>
             <DutySchedule
               duties={duties}
+              dutyRequests={dutyRequests}
+              pendingRequestsCount={pendingDutyRequestsCount}
               currentUserUid={user.uid}
+              currentUserProfile={userProfile}
               currentUserRank={userProfile?.rank}
               currentUserMemberNo={userProfile?.memberNumber}
               canManageDuties={isDutyManager}
               onGoToManage={() => setActiveTab("duty-manage")}
+              onNotify={setQuickActionResult}
+              onAuditLog={logAuditAction}
               t={t}
             />
           </Suspense>
@@ -8187,6 +8334,7 @@ function AppContent() {
           <Suspense fallback={<LoadingFallback />}>
             <DutyManagement
               duties={duties}
+              dutyRequests={dutyRequests}
               users={users}
               currentUser={user}
               currentUserProfile={userProfile}

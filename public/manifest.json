@@ -1,7 +1,8 @@
 {
-  "name": "銅鑼灣支隊 - 裝備借還系統",
-  "short_name": "CWB 裝備系統",
-  "description": "聖約翰救傷隊銅鑼灣支隊裝備借還及制服管理系統",
+  "id": "/",
+  "name": "銅鑼灣支隊 - 支隊管理系統",
+  "short_name": "CWB 支隊系統",
+  "description": "聖約翰救傷隊銅鑼灣支隊管理系統（裝備借還、制服及值勤管理）",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

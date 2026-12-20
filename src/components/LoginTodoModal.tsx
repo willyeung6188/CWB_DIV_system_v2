@@ -14,6 +14,10 @@ import {
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { Duty, Equipment } from "../types";
 import { cn } from "../lib/utils";
+import {
+  formatDutyRemarksForDisplay,
+  isJointDivisionDuty,
+} from "../utils/dutyExcelParser";
 
 interface LoginTodoModalProps {
   isOpen: boolean;
@@ -140,6 +144,10 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                     {upcomingMyDuties7d.map((duty) => {
                       const effectiveEndDate = duty.endDate || duty.date;
                       const isOvernight = effectiveEndDate > duty.date;
+                      const isJoint = isJointDivisionDuty(duty);
+                      const displayRemarks = formatDutyRemarksForDisplay(
+                        duty.remarks,
+                      );
                       const rel = getRelativeDayLabel(duty.date, duty.endDate);
                       return (
                         <div
@@ -147,9 +155,16 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                           className="bg-white rounded-2xl border border-m3-primary/20 p-3.5 space-y-1.5 shadow-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-sm text-m3-on-surface">
-                              {duty.title}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="font-black text-sm text-m3-on-surface">
+                                {duty.title}
+                              </span>
+                              {isJoint && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                                  {t("duty_joint_badge")}
+                                </span>
+                              )}
+                            </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {isOvernight && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -180,9 +195,9 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                               {duty.location}
                             </span>
                           </div>
-                          {duty.remarks && (
+                          {displayRemarks && (
                             <p className="text-xs text-m3-on-surface-variant/80 bg-m3-surface-container/70 rounded-xl px-2.5 py-1.5">
-                              {duty.remarks}
+                              {displayRemarks}
                             </p>
                           )}
                         </div>
@@ -290,9 +305,16 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                           className="bg-white rounded-2xl border border-indigo-200/80 p-3.5 flex items-center justify-between gap-3 shadow-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-black text-sm text-m3-on-surface truncate">
-                              {duty.title}
-                            </p>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <p className="font-black text-sm text-m3-on-surface truncate">
+                                {duty.title}
+                              </p>
+                              {isJointDivisionDuty(duty) && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                                  {t("duty_joint_badge")}
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs font-semibold text-m3-on-surface-variant">
                               {(duty.endDate || duty.date) > duty.date
                                 ? `${duty.date} ${duty.startTime} – ${duty.endDate} ${duty.endTime}`

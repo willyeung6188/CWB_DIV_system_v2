@@ -16,6 +16,8 @@ import {
   FileText,
   Upload,
   Loader2,
+  Hand,
+  XCircle,
 } from "lucide-react";
 import { format } from "date-fns";
 import {
@@ -28,16 +30,19 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db } from "../firebase";
-import { Duty, DutyAssignedMember, UserProfile } from "../types";
+import { Duty, DutyAssignedMember, DutyRequest, UserProfile } from "../types";
 import { cn } from "../lib/utils";
 import {
   DutyImportParseResult,
   ParsedDutyImportRow,
+  formatDutyRemarksForDisplay,
+  isJointDivisionDuty,
   parseDutySpreadsheet,
 } from "../utils/dutyExcelParser";
 
 interface DutyManagementProps {
   duties: Duty[];
+  dutyRequests: DutyRequest[];
   users: UserProfile[];
   currentUser: any;
   currentUserProfile: UserProfile | null;
@@ -55,7 +60,8 @@ interface DutyManagementProps {
   t: (key: string, variables?: Record<string, string | number>) => string;
 }
 
-type ManageFilter = "upcoming" | "understaffed" | "past";
+type ManageFilter = "upcoming" | "understaffed" | "requests" | "past";
+type RequestSubTab = "pending" | "processed";
 
 interface DutyFormState {
   title: string;
@@ -65,12 +71,14 @@ interface DutyFormState {
   endTime: string;
   location: string;
   requiredCount: number;
+  isJointDuty: boolean;
   assignedMembers: DutyAssignedMember[];
   remarks: string;
 }
 
 const DutyManagement: React.FC<DutyManagementProps> = ({
   duties,
+  dutyRequests,
   users,
   currentUser,
   currentUserProfile,
@@ -81,7 +89,16 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
   const [filter, setFilter] = useState<ManageFilter>("upcoming");
+  const [requestSubTab, setRequestSubTab] = useState<RequestSubTab>("pending");
   const [search, setSearch] = useState("");
+  const [processingRequestId, setProcessingRequestId] = useState<string | null>(
+    null,
+  );
+  const [rejectingRequest, setRejectingRequest] = useState<DutyRequest | null>(
+    null,
+  );
+  const [rejectReason, setRejectReason] = useState("");
+  const [isRejecting, setIsRejecting] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingDuty, setEditingDuty] = useState<Duty | null>(null);
   const [memberSearch, setMemberSearch] = useState("");
@@ -106,6 +123,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     endTime: "18:00",
     location: "",
     requiredCount: 2,
+    isJointDuty: false,
     assignedMembers: [],
     remarks: "",
   });
@@ -146,12 +164,16 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       if (filter === "past" && effectiveEndDate >= todayStr) return false;
 
       if (q) {
+        const cleanedRemarks = formatDutyRemarksForDisplay(duty.remarks);
+        const isJoint = isJointDivisionDuty(duty);
         const matchHeader =
           (duty.title || "").toLowerCase().includes(q) ||
           (duty.location || "").toLowerCase().includes(q) ||
-          (duty.remarks || "").toLowerCase().includes(q) ||
+          cleanedRemarks.toLowerCase().includes(q) ||
           (duty.date || "").includes(q) ||
-          (duty.endDate || "").includes(q);
+          (duty.endDate || "").includes(q) ||
+          (isJoint &&
+            (q.includes("聯隊") || q.includes("joint")));
         const matchMember = (duty.assignedMembers || []).some(
           (m) =>
             (m.displayName || "").toLowerCase().includes(q) ||
@@ -187,6 +209,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       endTime: "18:00",
       location: "",
       requiredCount: 2,
+      isJointDuty: false,
       assignedMembers: [],
       remarks: "",
     });
@@ -203,9 +226,10 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       startTime: duty.startTime || "09:00",
       endTime: duty.endTime || "18:00",
       location: duty.location || "",
-      requiredCount: duty.requiredCount || 1,
+      requiredCount: duty.requiredCount ?? 0,
+      isJointDuty: isJointDivisionDuty(duty),
       assignedMembers: duty.assignedMembers ? [...duty.assignedMembers] : [],
-      remarks: duty.remarks || "",
+      remarks: formatDutyRemarksForDisplay(duty.remarks),
     });
     setShowModal(true);
   };
@@ -290,6 +314,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
           endTime: form.endTime,
           location,
           requiredCount,
+          isJointDuty: form.isJointDuty,
           assignedMembers,
           assignedMemberIds,
           remarks,
@@ -313,6 +338,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
           endTime: form.endTime,
           location,
           requiredCount,
+          isJointDuty: form.isJointDuty,
           assignedMembers,
           assignedMemberIds,
           remarks,
@@ -374,7 +400,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
 
     setIsParsingImport(true);
     try {
-      const result = await parseDutySpreadsheet(file, duties, todayStr);
+      const result = await parseDutySpreadsheet(file, duties, activeUsers, todayStr);
       if (result.rows.length === 0) {
         onNotify({
           type: "info",
@@ -409,6 +435,32 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     [importRows, importHidePast],
   );
 
+  const selectedCreateCount = useMemo(
+    () => selectedImportRows.filter((r) => !r.existingDutyId).length,
+    [selectedImportRows],
+  );
+
+  const selectedUpdateCount = useMemo(
+    () => selectedImportRows.filter((r) => Boolean(r.existingDutyId)).length,
+    [selectedImportRows],
+  );
+
+  const unmatchedMpTotal = useMemo(
+    () =>
+      visibleImportRows.reduce(
+        (sum, r) => sum + r.unmatchedMpValues.length,
+        0,
+      ),
+    [visibleImportRows],
+  );
+
+  const mpColumnsDisplay = useMemo(() => {
+    const labels = importParseResult?.mpColumnLabels || [];
+    if (labels.length === 0) return "";
+    if (labels.length <= 3) return labels.join(", ");
+    return `${labels[0]}–${labels[labels.length - 1]}`;
+  }, [importParseResult]);
+
   const toggleImportRowSelected = (rowNumber: number) => {
     setImportRows((prev) =>
       prev.map((row) =>
@@ -438,7 +490,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     setImportRows((prev) =>
       prev.map((row) => {
         if (importHidePast && row.isPast) return { ...row, selected: false };
-        if (select && row.isDuplicate) return row;
+        if (select && row.existingDutyId && !row.canUpdateRoster) return row;
         return { ...row, selected: select };
       }),
     );
@@ -456,28 +508,58 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
         ? `${(currentUserProfile.rank || "").toUpperCase()} ${currentUserProfile.displayName || ""}`.trim()
         : currentUser?.displayName || "";
 
+      let createdCount = 0;
+      let updatedCount = 0;
+
       const CHUNK_SIZE = 400;
       for (let i = 0; i < selectedImportRows.length; i += CHUNK_SIZE) {
         const chunk = selectedImportRows.slice(i, i + CHUNK_SIZE);
         const batch = writeBatch(db);
         chunk.forEach((row) => {
-          const docRef = doc(collection(db, "duties"));
-          batch.set(docRef, {
-            title: row.title,
-            date: row.date,
-            endDate: row.endDate,
-            startTime: row.startTime,
-            endTime: row.endTime,
-            location: row.location,
-            requiredCount: Math.min(200, Math.max(0, Math.floor(row.requiredCount || 0))),
-            assignedMembers: [],
-            assignedMemberIds: [],
-            remarks: row.remarks,
-            createdBy: currentUser?.uid || "",
-            createdByName,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          const safeRequiredCount = Math.min(
+            200,
+            Math.max(0, Math.floor(row.requiredCount || 0)),
+          );
+          if (row.existingDutyId) {
+            const updatePayload: Record<string, any> = {
+              requiredCount: safeRequiredCount,
+              isJointDuty: row.isMultiDivision,
+              updatedAt: serverTimestamp(),
+            };
+            if (row.hasLegacyDivisionRemark) {
+              updatePayload.remarks = formatDutyRemarksForDisplay(
+                row.existingRemarks,
+              );
+            }
+            if (row.matchedMembers.length > 0) {
+              updatePayload.assignedMembers = row.matchedMembers;
+              updatePayload.assignedMemberIds = row.matchedMembers.map(
+                (m) => m.uid,
+              );
+            }
+            batch.update(doc(db, "duties", row.existingDutyId), updatePayload);
+            updatedCount += 1;
+          } else {
+            const docRef = doc(collection(db, "duties"));
+            batch.set(docRef, {
+              title: row.title,
+              date: row.date,
+              endDate: row.endDate,
+              startTime: row.startTime,
+              endTime: row.endTime,
+              location: row.location,
+              requiredCount: safeRequiredCount,
+              isJointDuty: row.isMultiDivision,
+              assignedMembers: row.matchedMembers,
+              assignedMemberIds: row.matchedMembers.map((m) => m.uid),
+              remarks: row.remarks,
+              createdBy: currentUser?.uid || "",
+              createdByName,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            createdCount += 1;
+          }
         });
         await batch.commit();
       }
@@ -486,12 +568,22 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
         "批次匯入值勤 Batch Import Duties",
         "DUTIES_IMPORT",
         importFileName || "Excel/CSV Import",
-        `匯入: ${selectedImportRows.length} 筆, 略過未派更: ${importParseResult?.ignoredNotAssigned ?? 0}, 非CWB: ${importParseResult?.ignoredNonCwb ?? 0}`,
+        `新增: ${createdCount} 筆, 更新人手: ${updatedCount} 筆, 略過未派更: ${importParseResult?.ignoredNotAssigned ?? 0}, 非CWB: ${importParseResult?.ignoredNonCwb ?? 0}`,
       );
+
+      const successMessage =
+        createdCount > 0 && updatedCount > 0
+          ? t("duty_import_success_mixed", {
+              created: createdCount,
+              updated: updatedCount,
+            })
+          : updatedCount > 0
+            ? t("duty_import_success_updated", { updated: updatedCount })
+            : t("duty_import_success", { count: createdCount });
 
       onNotify({
         type: "success",
-        message: t("duty_import_success", { count: selectedImportRows.length }),
+        message: successMessage,
       });
       setShowImportModal(false);
       setImportParseResult(null);
@@ -504,6 +596,182 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       });
     } finally {
       setIsImportingDuties(false);
+    }
+  };
+
+  const pendingRequests = useMemo(
+    () => dutyRequests.filter((r) => r.status === "pending"),
+    [dutyRequests],
+  );
+
+  const processedRequests = useMemo(
+    () => dutyRequests.filter((r) => r.status !== "pending"),
+    [dutyRequests],
+  );
+
+  const pendingRequestsByDutyId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const req of pendingRequests) {
+      map.set(req.dutyId, (map.get(req.dutyId) || 0) + 1);
+    }
+    return map;
+  }, [pendingRequests]);
+
+  const visibleRequests = useMemo(() => {
+    const base =
+      requestSubTab === "pending" ? pendingRequests : processedRequests;
+    const q = search.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (req) =>
+        (req.displayName || "").toLowerCase().includes(q) ||
+        (req.rank || "").toLowerCase().includes(q) ||
+        (req.memberNumber || "").toLowerCase().includes(q) ||
+        (req.dutyTitle || "").toLowerCase().includes(q) ||
+        (req.dutyLocation || "").toLowerCase().includes(q) ||
+        (req.dutyDate || "").includes(q) ||
+        (req.note || "").toLowerCase().includes(q) ||
+        (req.rejectionReason || "").toLowerCase().includes(q),
+    );
+  }, [requestSubTab, pendingRequests, processedRequests, search]);
+
+  const getReviewerName = () =>
+    (currentUserProfile
+      ? `${(currentUserProfile.rank || "").toUpperCase()} ${currentUserProfile.displayName || ""}`.trim()
+      : currentUser?.displayName || ""
+    ).slice(0, 150);
+
+  const formatReqTimestamp = (val: any): string => {
+    if (!val) return "";
+    try {
+      const d =
+        typeof val?.toDate === "function" ? val.toDate() : new Date(val);
+      if (Number.isNaN(d.getTime())) return "";
+      return format(d, "yyyy-MM-dd HH:mm");
+    } catch {
+      return "";
+    }
+  };
+
+  const handleApproveRequest = async (req: DutyRequest) => {
+    const liveDuty = duties.find((d) => d.id === req.dutyId);
+    if (!liveDuty) {
+      onNotify({ type: "error", message: t("duty_req_duty_deleted_error") });
+      return;
+    }
+
+    setProcessingRequestId(req.id);
+    try {
+      const reviewedByName = getReviewerName();
+      const batch = writeBatch(db);
+
+      batch.update(doc(db, "duty_requests", req.id), {
+        status: "approved",
+        reviewedBy: currentUser?.uid || "",
+        reviewedByName,
+        reviewedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const currentMembers = liveDuty.assignedMembers || [];
+      const currentIds = liveDuty.assignedMemberIds || [];
+      const alreadyAssigned =
+        currentIds.includes(req.userId) ||
+        currentMembers.some((m) => m.uid === req.userId);
+
+      if (!alreadyAssigned) {
+        const userRecord = users.find((u) => u.uid === req.userId);
+        const newMember: DutyAssignedMember = {
+          uid: req.userId,
+          displayName: userRecord?.displayName || req.displayName || "",
+          rank: (userRecord?.rank || req.rank || "").toUpperCase(),
+          memberNumber: userRecord?.memberNumber || req.memberNumber || "",
+        };
+        const nextMembers = [...currentMembers, newMember];
+        const nextIds = Array.from(new Set([...currentIds, req.userId]));
+        batch.update(doc(db, "duties", liveDuty.id), {
+          assignedMembers: nextMembers,
+          assignedMemberIds: nextIds,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+
+      void onAuditLog(
+        "接受當更請求 Approve Duty Request",
+        liveDuty.id,
+        liveDuty.title,
+        `隊員: ${req.rank ? `[${req.rank}] ` : ""}${req.displayName}${req.memberNumber ? ` (${req.memberNumber})` : ""} | 日期: ${liveDuty.date}`,
+      );
+
+      onNotify({
+        type: "success",
+        message: t("duty_req_approve_success", { name: req.displayName }),
+      });
+    } catch (error: any) {
+      console.error("Failed to approve duty request:", error);
+      onNotify({
+        type: "error",
+        message: error?.message || "接受請求失敗，請檢查權限設定",
+      });
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
+
+  const openRejectModal = (req: DutyRequest) => {
+    setRejectingRequest(req);
+    setRejectReason("");
+  };
+
+  const handleConfirmReject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectingRequest) return;
+    const trimmedReason = rejectReason.trim().slice(0, 500);
+    if (!trimmedReason) {
+      onNotify({
+        type: "error",
+        message: t("duty_req_reject_reason_required"),
+      });
+      return;
+    }
+
+    setIsRejecting(true);
+    try {
+      const reviewedByName = getReviewerName();
+      await updateDoc(doc(db, "duty_requests", rejectingRequest.id), {
+        status: "rejected",
+        rejectionReason: trimmedReason,
+        reviewedBy: currentUser?.uid || "",
+        reviewedByName,
+        reviewedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      void onAuditLog(
+        "拒絕當更請求 Reject Duty Request",
+        rejectingRequest.dutyId,
+        rejectingRequest.dutyTitle,
+        `隊員: ${rejectingRequest.rank ? `[${rejectingRequest.rank}] ` : ""}${rejectingRequest.displayName}${rejectingRequest.memberNumber ? ` (${rejectingRequest.memberNumber})` : ""} | 原因: ${trimmedReason}`,
+      );
+
+      onNotify({
+        type: "info",
+        message: t("duty_req_reject_success", {
+          name: rejectingRequest.displayName,
+        }),
+      });
+      setRejectingRequest(null);
+      setRejectReason("");
+    } catch (error: any) {
+      console.error("Failed to reject duty request:", error);
+      onNotify({
+        type: "error",
+        message: error?.message || "拒絕請求失敗，請檢查權限設定",
+      });
+    } finally {
+      setIsRejecting(false);
     }
   };
 
@@ -557,26 +825,61 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
         </div>
       </div>
 
+      {/* Pending Duty Requests Alert Banner */}
+      {pendingRequests.length > 0 && filter !== "requests" && (
+        <div className="bg-amber-50 border border-amber-200 rounded-[24px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-3 text-amber-900">
+            <div className="w-9 h-9 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <Hand size={18} />
+            </div>
+            <span className="text-xs md:text-sm font-black">
+              {t("duty_req_pending_banner", { count: pendingRequests.length })}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFilter("requests");
+              setRequestSubTab("pending");
+            }}
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shrink-0"
+          >
+            {t("duty_req_go_review")}
+          </button>
+        </div>
+      )}
+
       {/* Filters + Search */}
       <div className="bg-white rounded-[28px] border border-m3-outline/10 p-4 md:p-5 shadow-sm flex flex-col md:flex-row gap-3 md:items-center justify-between">
         <div className="flex flex-wrap gap-1.5 bg-m3-surface-container p-1 rounded-2xl w-fit">
-          {(["upcoming", "understaffed", "past"] as ManageFilter[]).map((tab) => (
+          {(
+            ["upcoming", "understaffed", "requests", "past"] as ManageFilter[]
+          ).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setFilter(tab)}
               className={cn(
-                "px-4 py-2 rounded-xl text-xs font-bold transition-all",
+                "px-4 py-2 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5",
                 filter === tab
                   ? "bg-white text-m3-on-surface shadow-sm"
                   : "text-m3-on-surface-variant hover:text-m3-on-surface",
               )}
             >
-              {tab === "upcoming"
-                ? t("duty_tab_upcoming")
-                : tab === "understaffed"
-                  ? t("duty_tab_understaffed")
-                  : t("duty_tab_past")}
+              <span>
+                {tab === "upcoming"
+                  ? t("duty_tab_upcoming")
+                  : tab === "understaffed"
+                    ? t("duty_tab_understaffed")
+                    : tab === "requests"
+                      ? t("duty_tab_requests")
+                      : t("duty_tab_past")}
+              </span>
+              {tab === "requests" && pendingRequests.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white leading-none">
+                  {pendingRequests.length}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -591,13 +894,246 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             placeholder={t("duty_search_placeholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-m3-surface-container border border-m3-outline/15 focus:bg-white focus:border-m3-primary rounded-2xl pl-10 pr-4 py-2.5 text-sm font-semibold outline-none transition-all"
+            className="w-full bg-m3-surface-container border border-m3-outline/15 focus:bg-white focus:border-m3-primary rounded-2xl pl-10 pr-10 py-2.5 text-sm font-semibold outline-none transition-all"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="清除搜尋"
+              title="清除搜尋"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-m3-on-surface-variant/70 hover:text-m3-on-surface hover:bg-m3-outline/15 transition-colors"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Duty Cards */}
-      {filteredDuties.length === 0 ? (
+      {/* Duty Requests Review View OR Duty Cards */}
+      {filter === "requests" ? (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            {(["pending", "processed"] as RequestSubTab[]).map((sub) => {
+              const count =
+                sub === "pending"
+                  ? pendingRequests.length
+                  : processedRequests.length;
+              return (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() => setRequestSubTab(sub)}
+                  className={cn(
+                    "px-4 py-1.5 rounded-full text-xs font-bold border transition-all inline-flex items-center gap-1.5",
+                    requestSubTab === sub
+                      ? "bg-m3-primary text-white border-m3-primary shadow-xs"
+                      : "bg-white text-m3-on-surface-variant border-m3-outline/15 hover:bg-m3-surface-container",
+                  )}
+                >
+                  <span>
+                    {sub === "pending"
+                      ? t("duty_req_subtab_pending")
+                      : t("duty_req_subtab_processed")}
+                  </span>
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none",
+                      requestSubTab === sub
+                        ? "bg-white/25 text-white"
+                        : "bg-m3-surface-container text-m3-on-surface-variant",
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {visibleRequests.length === 0 ? (
+            <div className="py-20 text-center bg-white rounded-[32px] border border-dashed border-m3-outline/20 space-y-3">
+              <Hand
+                size={44}
+                className="mx-auto text-m3-on-surface-variant/25"
+              />
+              <p className="text-sm font-bold text-m3-on-surface-variant">
+                {requestSubTab === "pending"
+                  ? t("duty_req_no_pending")
+                  : t("duty_req_no_processed")}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {visibleRequests.map((req) => {
+                const liveDuty = duties.find((d) => d.id === req.dutyId);
+                const liveAssigned = liveDuty
+                  ? (liveDuty.assignedMembers || []).length
+                  : 0;
+                const liveRequired = liveDuty?.requiredCount || 0;
+                const isFull =
+                  Boolean(liveDuty) &&
+                  liveRequired > 0 &&
+                  liveAssigned >= liveRequired;
+                const isOvernight =
+                  Boolean(req.dutyEndDate) &&
+                  (req.dutyEndDate || req.dutyDate) > req.dutyDate;
+
+                return (
+                  <div
+                    key={req.id}
+                    className={cn(
+                      "bg-white rounded-[28px] border p-5 md:p-6 shadow-sm space-y-4",
+                      req.status === "pending"
+                        ? "border-amber-200"
+                        : req.status === "approved"
+                          ? "border-emerald-200/80"
+                          : "border-rose-200/80",
+                    )}
+                  >
+                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                      <div className="space-y-2 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-black bg-m3-primary-container text-m3-on-primary-container">
+                            {req.rank ? `[${req.rank}] ` : ""}
+                            {req.displayName}
+                            {req.memberNumber ? ` (${req.memberNumber})` : ""}
+                          </span>
+                          {req.status === "pending" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <Clock size={11} />
+                              {t("duty_req_subtab_pending")}
+                            </span>
+                          ) : req.status === "approved" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <CheckCircle2 size={11} />
+                              {t("duty_req_status_approved")}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                              <XCircle size={11} />
+                              {t("duty_req_status_rejected")}
+                            </span>
+                          )}
+                          {!liveDuty ? (
+                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gray-100 text-gray-600">
+                              {t("duty_req_duty_deleted_error")}
+                            </span>
+                          ) : liveRequired === 0 ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                              <Users size={11} />
+                              {t("duty_assigned_only_badge", {
+                                count: liveAssigned,
+                              })}{" "}
+                              · {t("duty_headcount_tbd")}
+                            </span>
+                          ) : (
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                                isFull
+                                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                                  : "bg-m3-surface-container text-m3-on-surface border-m3-outline/10",
+                              )}
+                            >
+                              <Users size={11} />
+                              {liveAssigned} / {liveRequired}
+                              {isFull ? ` · ${t("duty_full_badge")}` : ""}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="text-base md:text-lg font-black text-m3-on-surface">
+                          {req.dutyTitle}
+                        </h3>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-m3-on-surface-variant">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock size={13} className="text-m3-primary" />
+                            {isOvernight
+                              ? `${req.dutyDate} ${req.dutyStartTime} – ${req.dutyEndDate} ${req.dutyEndTime}`
+                              : `${req.dutyDate} · ${req.dutyStartTime} – ${req.dutyEndTime}`}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin size={13} className="text-m3-primary" />
+                            {req.dutyLocation}
+                          </span>
+                          {formatReqTimestamp(req.createdAt) && (
+                            <span className="opacity-70">
+                              {formatReqTimestamp(req.createdAt)}
+                            </span>
+                          )}
+                        </div>
+
+                        {req.note && (
+                          <div className="bg-m3-surface-container/70 border border-m3-outline/10 rounded-2xl px-3.5 py-2 text-xs font-medium text-m3-on-surface-variant flex items-start gap-2">
+                            <FileText
+                              size={13}
+                              className="shrink-0 mt-0.5 opacity-60"
+                            />
+                            <span className="whitespace-pre-wrap break-words">
+                              {req.note}
+                            </span>
+                          </div>
+                        )}
+
+                        {req.status === "rejected" && req.rejectionReason && (
+                          <div className="bg-rose-50/80 border border-rose-200 rounded-2xl px-3.5 py-2 text-xs text-rose-800 space-y-0.5">
+                            <p className="font-bold break-words">
+                              {t("duty_req_rejection_reason_label")}：
+                              {req.rejectionReason}
+                            </p>
+                          </div>
+                        )}
+
+                        {req.status !== "pending" && req.reviewedByName && (
+                          <p className="text-[11px] font-medium text-m3-on-surface-variant/75">
+                            {t("duty_req_reviewed_by", {
+                              name: req.reviewedByName,
+                            })}
+                            {formatReqTimestamp(req.reviewedAt)
+                              ? ` · ${formatReqTimestamp(req.reviewedAt)}`
+                              : ""}
+                          </p>
+                        )}
+                      </div>
+
+                      {req.status === "pending" && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={
+                              processingRequestId === req.id || !liveDuty
+                            }
+                            onClick={() => handleApproveRequest(req)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-xs"
+                          >
+                            {processingRequestId === req.id ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Check size={14} strokeWidth={2.5} />
+                            )}
+                            <span>{t("duty_req_approve_btn")}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={processingRequestId === req.id}
+                            onClick={() => openRejectModal(req)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all"
+                          >
+                            <XCircle size={14} />
+                            <span>{t("duty_req_reject_btn")}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : filteredDuties.length === 0 ? (
         <div className="py-24 text-center bg-white rounded-[32px] border border-dashed border-m3-outline/20 space-y-4">
           <CalendarCog
             size={48}
@@ -622,6 +1158,8 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             const shortage = Math.max(0, (duty.requiredCount || 0) - assigned.length);
             const effectiveEndDate = duty.endDate || duty.date;
             const isOvernight = effectiveEndDate > duty.date;
+            const isJoint = isJointDivisionDuty(duty);
+            const displayRemarks = formatDutyRemarksForDisplay(duty.remarks);
 
             return (
               <div
@@ -640,6 +1178,26 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                           {t("duty_overnight_badge")}
                         </span>
+                      )}
+                      {isJoint && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                          {t("duty_joint_badge")}
+                        </span>
+                      )}
+                      {(pendingRequestsByDutyId.get(duty.id) || 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilter("requests");
+                            setRequestSubTab("pending");
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
+                        >
+                          <Hand size={11} />
+                          {t("duty_req_card_pending_badge", {
+                            count: pendingRequestsByDutyId.get(duty.id) || 0,
+                          })}
+                        </button>
                       )}
                       {(duty.requiredCount || 0) === 0 ? (
                         <>
@@ -733,11 +1291,11 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   )}
                 </div>
 
-                {duty.remarks && (
+                {displayRemarks && (
                   <div className="bg-m3-surface-container/70 border border-m3-outline/10 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-m3-on-surface-variant flex items-start gap-2">
                     <FileText size={14} className="shrink-0 mt-0.5 opacity-60" />
                     <span className="whitespace-pre-wrap break-words">
-                      {duty.remarks}
+                      {displayRemarks}
                     </span>
                   </div>
                 )}
@@ -899,6 +1457,19 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   </div>
                 </div>
 
+                {/* Joint Division Duty Toggle */}
+                <label className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-blue-50/60 border border-blue-200/70 text-xs font-bold text-blue-800 cursor-pointer select-none w-fit">
+                  <input
+                    type="checkbox"
+                    checked={form.isJointDuty}
+                    onChange={(e) =>
+                      setForm({ ...form, isJointDuty: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded border-blue-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>{t("duty_field_joint")}</span>
+                </label>
+
                 {/* Member Roster Picker (strictly from system users per A4) */}
                 <div className="space-y-2.5 bg-white border border-m3-outline/15 rounded-2xl p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -950,8 +1521,19 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                       placeholder={t("duty_search_members")}
                       value={memberSearch}
                       onChange={(e) => setMemberSearch(e.target.value)}
-                      className="w-full bg-m3-surface-container border border-m3-outline/15 rounded-xl pl-9 pr-3 py-2 text-xs font-semibold outline-none focus:border-m3-primary"
+                      className="w-full bg-m3-surface-container border border-m3-outline/15 rounded-xl pl-9 pr-9 py-2 text-xs font-semibold outline-none focus:border-m3-primary"
                     />
+                    {memberSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setMemberSearch("")}
+                        aria-label="清除搜尋"
+                        title="清除搜尋"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-m3-on-surface-variant/70 hover:text-m3-on-surface hover:bg-m3-outline/15 transition-colors"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
                   </div>
 
                   {/* Scrollable Roster List */}
@@ -1042,7 +1624,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       {/* Import Preview Modal */}
       {showImportModal && importParseResult && (
         <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[125] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
-          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
             {/* Header */}
             <div className="px-6 py-5 border-b border-m3-outline/10 flex items-center justify-between bg-white shrink-0">
               <div className="flex items-center gap-3 min-w-0">
@@ -1078,6 +1660,25 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   nonCwb: importParseResult.ignoredNonCwb,
                 })}
               </div>
+
+              {mpColumnsDisplay && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-indigo-800 bg-indigo-50/80 border border-indigo-200/70 rounded-2xl px-4 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Users size={14} className="shrink-0 text-indigo-600" />
+                    <span>
+                      {t("duty_import_mp_detected", { cols: mpColumnsDisplay })}
+                    </span>
+                  </div>
+                  {unmatchedMpTotal > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold shrink-0">
+                      <AlertTriangle size={12} />
+                      {t("duty_import_mp_unmatched_summary", {
+                        count: unmatchedMpTotal,
+                      })}
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
@@ -1116,7 +1717,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   {t("duty_no_duties")}
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse min-w-[680px]">
+                <table className="w-full text-left border-collapse min-w-[820px]">
                   <thead className="sticky top-0 bg-m3-surface-container text-[11px] font-black uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/15 z-10">
                     <tr>
                       <th className="w-12 px-4 py-3 text-center">#</th>
@@ -1125,6 +1726,9 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                       </th>
                       <th className="px-3 py-3">
                         {t("duty_field_title")} / {t("duty_field_location")}
+                      </th>
+                      <th className="w-56 px-3 py-3">
+                        {t("duty_import_col_manpower")}
                       </th>
                       <th className="w-28 px-3 py-3 text-center whitespace-nowrap">
                         {t("duty_field_required")}
@@ -1140,7 +1744,9 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           row.selected
                             ? "bg-m3-primary-container/20"
                             : "hover:bg-m3-surface-container/40",
-                          row.isDuplicate && "opacity-70",
+                          row.existingDutyId &&
+                            !row.canUpdateRoster &&
+                            "opacity-70",
                         )}
                       >
                         <td className="px-4 py-3 text-center align-top">
@@ -1163,14 +1769,28 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                             {row.startTime} – {row.endTime}
                           </div>
                           <div className="flex flex-wrap gap-1 mt-1">
+                            {!row.existingDutyId ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                {t("duty_import_badge_new")}
+                              </span>
+                            ) : row.canUpdateRoster ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                {t("duty_import_badge_update_roster")}
+                              </span>
+                            ) : row.hasMpInput &&
+                              !row.hasRosterChanges &&
+                              row.unmatchedMpValues.length === 0 ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                {t("duty_import_badge_unchanged")}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                {t("duty_import_duplicate_badge")}
+                              </span>
+                            )}
                             {row.isOvernight && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 {t("duty_overnight_badge")}
-                              </span>
-                            )}
-                            {row.isDuplicate && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                {t("duty_import_duplicate_badge")}
                               </span>
                             )}
                             {row.isPast && (
@@ -1198,6 +1818,59 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           {row.remarks && (
                             <div className="text-[11px] text-m3-on-surface-variant/70 mt-1 break-words">
                               {row.remarks}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          {!row.hasMpInput ? (
+                            <span className="text-[11px] font-medium text-m3-on-surface-variant/60 italic">
+                              {row.existingDutyId
+                                ? t("duty_import_mp_keep_existing", {
+                                    count: row.existingAssignedCount,
+                                  })
+                                : t("duty_import_mp_pending")}
+                            </span>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {row.existingDutyId && row.canUpdateRoster && (
+                                <div className="text-[10px] font-bold text-indigo-700">
+                                  {t("duty_import_mp_diff", {
+                                    from: row.existingAssignedCount,
+                                    to: row.matchedMembers.length,
+                                  })}
+                                </div>
+                              )}
+                              {row.matchedMembers.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {row.matchedMembers.map((m) => (
+                                    <span
+                                      key={m.uid}
+                                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                    >
+                                      {m.rank ? `[${m.rank}] ` : ""}
+                                      {m.displayName}
+                                      {m.memberNumber
+                                        ? ` (${m.memberNumber})`
+                                        : ""}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {row.unmatchedMpValues.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {row.unmatchedMpValues.map((val, idx) => (
+                                    <span
+                                      key={`${row.rowNumber}-unmatched-${idx}`}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300"
+                                    >
+                                      <AlertTriangle size={10} />
+                                      {t("duty_import_mp_not_found", {
+                                        value: val,
+                                      })}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           )}
                         </td>
@@ -1249,12 +1922,113 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   <Loader2 size={14} className="animate-spin" />
                 )}
                 <span>
-                  {t("duty_import_confirm_btn", {
-                    count: selectedImportRows.length,
-                  })}
+                  {selectedCreateCount > 0 && selectedUpdateCount > 0
+                    ? t("duty_import_confirm_mixed", {
+                        created: selectedCreateCount,
+                        updated: selectedUpdateCount,
+                      })
+                    : selectedUpdateCount > 0
+                      ? t("duty_import_confirm_update_only", {
+                          updated: selectedUpdateCount,
+                        })
+                      : t("duty_import_confirm_btn", {
+                          count: selectedCreateCount,
+                        })}
                 </span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Duty Request Modal */}
+      {rejectingRequest && (
+        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-m3-outline/10 bg-white flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center">
+                  <XCircle size={20} />
+                </div>
+                <h2 className="text-lg font-black text-m3-on-surface">
+                  {t("duty_req_reject_modal_title")}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isRejecting}
+                onClick={() => setRejectingRequest(null)}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmReject} className="p-6 space-y-4">
+              <div className="bg-white rounded-2xl border border-m3-outline/15 p-4 space-y-1">
+                <p className="font-black text-sm text-m3-on-surface">
+                  {rejectingRequest.rank ? `[${rejectingRequest.rank}] ` : ""}
+                  {rejectingRequest.displayName}
+                  {rejectingRequest.memberNumber
+                    ? ` (${rejectingRequest.memberNumber})`
+                    : ""}
+                </p>
+                <p className="text-xs font-semibold text-m3-on-surface-variant">
+                  {rejectingRequest.dutyTitle} · {rejectingRequest.dutyDate}{" "}
+                  {rejectingRequest.dutyStartTime}–{rejectingRequest.dutyEndTime}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  {t("duty_req_rejection_reason_label")} *
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    t("duty_req_quick_reason_1"),
+                    t("duty_req_quick_reason_2"),
+                    t("duty_req_quick_reason_3"),
+                  ].map((reason) => (
+                    <button
+                      key={reason}
+                      type="button"
+                      onClick={() => setRejectReason(reason)}
+                      className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-m3-surface-container hover:bg-rose-50 hover:text-rose-700 border border-m3-outline/15 transition-colors"
+                    >
+                      {reason}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={500}
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder={t("duty_req_reject_reason_placeholder")}
+                  className="w-full bg-white border border-m3-outline/20 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 rounded-2xl px-4 py-3 text-sm font-medium outline-none resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isRejecting}
+                  onClick={() => setRejectingRequest(null)}
+                  className="m3-button-secondary text-xs font-bold"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isRejecting || !rejectReason.trim()}
+                  className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-sm"
+                >
+                  {isRejecting && <Loader2 size={14} className="animate-spin" />}
+                  <span>{t("duty_req_reject_confirm_btn")}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
