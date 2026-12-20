@@ -54,6 +54,8 @@ import {
   UniformRecordItem,
   UniformCategory,
   AuditLog,
+  Duty,
+  UserRole,
 } from "./types";
 import { cn } from "./lib/utils";
 import { escapeHtml } from "./lib/sanitize";
@@ -125,6 +127,9 @@ import {
   Send,
   Loader2,
   BookOpen,
+  CalendarDays,
+  CalendarCog,
+  Bell,
 } from "lucide-react";
 import {
   format,
@@ -142,7 +147,11 @@ const UniformHistory = lazy(() => import("./components/UniformHistory"));
 const FeedbackForm = lazy(() => import("./components/FeedbackForm"));
 const SignatureCanvas = lazy(() => import("react-signature-canvas"));
 const UserGuideModal = lazy(() => import("./components/UserGuideModal"));
+const DutySchedule = lazy(() => import("./components/DutySchedule"));
+const DutyManagement = lazy(() => import("./components/DutyManagement"));
+import LoginTodoModal from "./components/LoginTodoModal";
 import SignedIntegerInput from "./components/SignedIntegerInput";
+import ToastNotification, { type ToastPayload } from "./components/ToastNotification";
 import type { MemberUniformSummary } from "./utils/uniformHoldings";
 
 enum OperationType {
@@ -182,7 +191,130 @@ function AppContent() {
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   const [records, setRecords] = useState<BorrowRecord[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [duties, setDuties] = useState<Duty[]>([]);
+  const [dutiesLoaded, setDutiesLoaded] = useState(false);
+  const [equipmentLoaded, setEquipmentLoaded] = useState(false);
+  const [showLoginTodoModal, setShowLoginTodoModal] = useState(false);
+  const hasAutoShownTodoRef = useRef<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditActionFilter, setAuditActionFilter] = useState<
+    "all" | "extend" | "borrow" | "return" | "exchange" | "uniform" | "other"
+  >("all");
+
+  const getAuditActionCategory = (
+    action: string,
+  ): "extend" | "borrow" | "return" | "exchange" | "uniform" | "other" => {
+    const a = action || "";
+    if (a.includes("延長") || a.includes("Extend")) return "extend";
+    if (a.includes("交換") || a.includes("Exchange")) return "exchange";
+    if (a.includes("制服") || a.includes("Uniform")) return "uniform";
+    if (a.includes("借用") || a.includes("Borrow")) return "borrow";
+    if (a.includes("歸還") || a.includes("Return")) return "return";
+    return "other";
+  };
+
+  const displayAuditLogs = useMemo<AuditLog[]>(() => {
+    const toMs = (val: any): number => {
+      if (!val) return 0;
+      if (typeof val?.toDate === "function") return val.toDate().getTime();
+      if (typeof val?.seconds === "number") return val.seconds * 1000;
+      const ms = new Date(val).getTime();
+      return Number.isNaN(ms) ? 0 : ms;
+    };
+
+    const existingExtendLogs = auditLogs.filter(
+      (log) =>
+        (log.action || "").includes("延長") ||
+        (log.action || "").includes("Extend"),
+    );
+
+    const hasMatchingExtendLog = (equipmentId: string, tsMs: number) =>
+      existingExtendLogs.some(
+        (log) =>
+          log.targetId === equipmentId &&
+          Math.abs(toMs(log.timestamp) - tsMs) <= 120000,
+      );
+
+    const eqCodeById = new Map<string, string>();
+    equipment.forEach((e) => {
+      eqCodeById.set(e.id, e.equipmentCode || e.id);
+    });
+
+    const coveredOriginalIds = new Set<string>();
+    records.forEach((r) => {
+      if (r.isExtension && r.originalRecordId) {
+        coveredOriginalIds.add(r.originalRecordId);
+      }
+    });
+
+    const synthesizedExtensionLogs: AuditLog[] = [];
+
+    records.forEach((r) => {
+      if (r.isExtension) {
+        const tsMs = toMs(r.borrowDate);
+        if (hasMatchingExtendLog(r.equipmentId, tsMs)) return;
+        const cleanRank = (r.rank || "").toUpperCase();
+        const eqCode = eqCodeById.get(r.equipmentId) || r.equipmentId;
+        synthesizedExtensionLogs.push({
+          id: `ext-${r.id}`,
+          timestamp: r.borrowDate,
+          userId: r.borrowerId || "-",
+          userName: `${cleanRank} ${r.borrowerName || ""}`.trim() || "-",
+          action: "延長借用 Extend",
+          targetId: r.equipmentId || r.id,
+          targetName: `${r.equipmentName || r.equipmentId} - ${eqCode}`,
+          details: `申請人: ${r.borrowerName || "-"} (${cleanRank} ${r.memberNumber || "-"}) | 新值勤日期: ${r.dutyDate || "-"} | 事項: ${r.dutyMatter || "-"}`,
+        });
+      }
+    });
+
+    records.forEach((r) => {
+      if (r.status === "extended" && !coveredOriginalIds.has(r.id)) {
+        const ts = r.returnDate || r.borrowDate;
+        const tsMs = toMs(ts);
+        if (hasMatchingExtendLog(r.equipmentId, tsMs)) return;
+        const cleanRank = (r.rank || "").toUpperCase();
+        const eqCode = eqCodeById.get(r.equipmentId) || r.equipmentId;
+        synthesizedExtensionLogs.push({
+          id: `ext-legacy-${r.id}`,
+          timestamp: ts,
+          userId: r.borrowerId || "-",
+          userName: `${cleanRank} ${r.borrowerName || ""}`.trim() || "-",
+          action: "延長借用 Extend",
+          targetId: r.equipmentId || r.id,
+          targetName: `${r.equipmentName || r.equipmentId} - ${eqCode}`,
+          details: `原借用紀錄已延長 | 申請人: ${r.borrowerName || "-"} (${cleanRank} ${r.memberNumber || "-"}) | 事項: ${r.dutyMatter || "-"}`,
+        });
+      }
+    });
+
+    return [...auditLogs, ...synthesizedExtensionLogs].sort(
+      (a, b) => toMs(b.timestamp) - toMs(a.timestamp),
+    );
+  }, [auditLogs, records, equipment]);
+
+  const auditFilterCounts = useMemo(() => {
+    const counts = {
+      all: displayAuditLogs.length,
+      extend: 0,
+      borrow: 0,
+      return: 0,
+      exchange: 0,
+      uniform: 0,
+      other: 0,
+    };
+    displayAuditLogs.forEach((log) => {
+      counts[getAuditActionCategory(log.action)] += 1;
+    });
+    return counts;
+  }, [displayAuditLogs]);
+
+  const filteredAuditLogs = useMemo(() => {
+    if (auditActionFilter === "all") return displayAuditLogs;
+    return displayAuditLogs.filter(
+      (log) => getAuditActionCategory(log.action) === auditActionFilter,
+    );
+  }, [displayAuditLogs, auditActionFilter]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
     | "inventory"
@@ -197,6 +329,8 @@ function AppContent() {
     | "uniform-history"
     | "audit-log"
     | "feedback"
+    | "duties"
+    | "duty-manage"
   >("borrow");
 
   // First-login User Guide Modal state (with per-user "never show again" persistence)
@@ -495,16 +629,25 @@ function AppContent() {
     displayName: "",
     email: "",
     password: "",
-    role: "user" as "admin" | "user",
+    role: "user" as UserRole,
     rank: "",
     memberNumber: "",
   });
   const [isImporting, setIsImporting] = useState(false);
   const [isImportingUsers, setIsImportingUsers] = useState(false);
-  const [quickActionResult, setQuickActionResult] = useState<{
-    type: "success" | "error" | "info";
-    message: string;
-  } | null>(null);
+  const toastIdRef = useRef(0);
+  const [quickActionResult, setQuickActionResultState] =
+    useState<ToastPayload | null>(null);
+  const setQuickActionResult = (
+    next: Omit<ToastPayload, "id"> | null,
+  ) => {
+    if (!next) {
+      setQuickActionResultState(null);
+      return;
+    }
+    toastIdRef.current += 1;
+    setQuickActionResultState({ ...next, id: toastIdRef.current });
+  };
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
@@ -525,11 +668,6 @@ function AppContent() {
   const [isVerifyingFirstTime, setIsVerifyingFirstTime] = useState(false);
   const [showFirstTimePasswordModal, setShowFirstTimePasswordModal] =
     useState(false);
-  const [showErrorModal, setShowErrorModal] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [successModalTitle, setSuccessModalTitle] = useState("");
-  const [successModalMessage, setSuccessModalMessage] = useState("");
-  const [errorModalMessage, setErrorModalMessage] = useState("");
   const [firstTimePassword, setFirstTimePassword] = useState("");
   const [isRegisteringFirstTime, setIsRegisteringFirstTime] = useState(false);
   const [verifiedUserDocId, setVerifiedUserDocId] = useState<string | null>(
@@ -782,6 +920,13 @@ function AppContent() {
       // 2. Change password
       await changePassword(profileNewPassword);
 
+      void logAuditAction(
+        "更新個人密碼 Update Password",
+        user.uid,
+        userProfile?.displayName || user.email || "-",
+        "隊員自行更新登入密碼",
+      );
+
       setQuickActionResult({ type: "success", message: t("password_updated") });
       setShowProfileModal(false);
       setCurrentPassword("");
@@ -825,10 +970,9 @@ function AppContent() {
         setShowFirstTimePasswordModal(true);
         setIsFirstTimeUse(false);
       } else {
-        setErrorModalMessage(t("data_mismatch"));
-        setShowErrorModal(true);
         setQuickActionResult({
           type: "error",
+          title: t("verification_failed"),
           message: t("data_mismatch"),
         });
       }
@@ -897,6 +1041,12 @@ function AppContent() {
     if (!recordToDelete || userProfile?.role !== "admin") return;
     try {
       await deleteDoc(doc(db, "records", recordToDelete.id));
+      void logAuditAction(
+        "刪除借還紀錄 Delete Record",
+        recordToDelete.id,
+        recordToDelete.equipmentName || recordToDelete.equipmentId,
+        `借用人: ${recordToDelete.borrowerName || "-"}`,
+      );
       setQuickActionResult({ type: "success", message: t("record_deleted") });
     } catch (error) {
       handleFirestoreError(
@@ -933,14 +1083,6 @@ function AppContent() {
     }
   };
 
-  useEffect(() => {
-    if (quickActionResult) {
-      const timer = setTimeout(() => {
-        setQuickActionResult(null);
-      }, 15000);
-      return () => clearTimeout(timer);
-    }
-  }, [quickActionResult]);
   const [scannedItem, setScannedItem] = useState<Equipment | null>(null);
   const [selectedItemForAction, setSelectedItemForAction] =
     useState<Equipment | null>(null);
@@ -1288,6 +1430,12 @@ function AppContent() {
           });
         }
       }
+      void logAuditAction(
+        "批次匯入裝備 Batch Import Equipment",
+        "EQUIPMENT_IMPORT",
+        "裝備名冊匯入",
+        `已匯入裝備清單`,
+      );
       setQuickActionResult({ type: "success", message: t("bulk_import_complete") });
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, "equipment");
@@ -1365,6 +1513,12 @@ function AppContent() {
         migratedCount++;
       }
 
+      void logAuditAction(
+        "遷移裝備編號 Migrate Equipment IDs",
+        "EQUIPMENT_MIGRATE",
+        "裝備編號遷移",
+        `成功遷移: ${migratedCount} 件`,
+      );
       setQuickActionResult({
         type: "success",
         message: `成功遷移 ${migratedCount} 件裝備 ID`,
@@ -1478,6 +1632,12 @@ function AppContent() {
         updatedCount++;
       }
 
+      void logAuditAction(
+        "批次匯入裝備 Batch Import Equipment",
+        "EQUIPMENT_IMPORT",
+        "裝備 CSV 匯入",
+        `新增: ${importedCount} 件, 更新: ${updatedCount} 件`,
+      );
       setQuickActionResult({
         type: "success",
         message: `匯入完成！\n新增: ${importedCount} 件\n更新: ${updatedCount} 件`,
@@ -1774,7 +1934,14 @@ function AppContent() {
 
   // Data listeners
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setDuties([]);
+      setDutiesLoaded(false);
+      setEquipmentLoaded(false);
+      setShowLoginTodoModal(false);
+      hasAutoShownTodoRef.current = null;
+      return;
+    }
 
     const eqQuery = query(collection(db, "equipment"), orderBy("name"));
     const unsubscribeEq = onSnapshot(
@@ -1785,8 +1952,10 @@ function AppContent() {
             (doc) => ({ id: doc.id, ...doc.data() }) as Equipment,
           ),
         );
+        setEquipmentLoaded(true);
       },
       (error) => {
+        setEquipmentLoaded(true);
         handleFirestoreError(error, OperationType.LIST, "equipment");
       },
     );
@@ -1824,7 +1993,7 @@ function AppContent() {
     );
 
     let unsubscribeUsers = () => {};
-    if (userProfile?.role === "admin") {
+    if (userProfile?.role === "admin" || userProfile?.role === "duty_admin") {
       const usersQuery = query(collection(db, "users"), orderBy("displayName"));
       unsubscribeUsers = onSnapshot(
         usersQuery,
@@ -1843,6 +2012,21 @@ function AppContent() {
       // Non-admin users only retain their own profile locally (never fetch the full directory)
       setUsers([userProfile]);
     }
+
+    const dutiesQuery = query(collection(db, "duties"), orderBy("date", "asc"));
+    const unsubscribeDuties = onSnapshot(
+      dutiesQuery,
+      (snapshot) => {
+        setDuties(
+          snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as Duty),
+        );
+        setDutiesLoaded(true);
+      },
+      (error) => {
+        setDutiesLoaded(true);
+        console.warn("Duties listener warning:", error);
+      },
+    );
 
     // Uniform listeners
     const uniformInventoryQuery = query(
@@ -1896,7 +2080,7 @@ function AppContent() {
       const auditQuery = query(
         collection(db, "audit_logs"),
         orderBy("timestamp", "desc"),
-        limit(100),
+        limit(300),
       );
       unsubscribeAudit = onSnapshot(
         auditQuery,
@@ -1928,8 +2112,92 @@ function AppContent() {
       unsubscribeUniformInventory();
       unsubscribeUniformRecords();
       unsubscribeAudit();
+      unsubscribeDuties();
     };
   }, [user, userProfile?.role]);
+
+  const isDutyManager =
+    userProfile?.role === "admin" || userProfile?.role === "duty_admin";
+
+  const { upcomingMyDuties7d, myBorrowedEquipment, understaffedDuties7d, todoTotalCount } =
+    useMemo(() => {
+      if (!user || !userProfile) {
+        return {
+          upcomingMyDuties7d: [] as Duty[],
+          myBorrowedEquipment: [] as Equipment[],
+          understaffedDuties7d: [] as Duty[],
+          todoTotalCount: 0,
+        };
+      }
+      const todayStr = format(new Date(), "yyyy-MM-dd");
+      const next7Str = format(addDays(new Date(), 7), "yyyy-MM-dd");
+      const myRank = (userProfile.rank || "").toUpperCase();
+      const myMemberNo = (userProfile.memberNumber || "").trim();
+
+      const isAssignedToMe = (d: Duty) =>
+        Boolean(d.assignedMemberIds?.includes(user.uid)) ||
+        (d.assignedMembers || []).some(
+          (m) =>
+            m.uid === user.uid ||
+            (myMemberNo &&
+              m.memberNumber &&
+              m.memberNumber.trim() === myMemberNo &&
+              (m.rank || "").toUpperCase() === myRank),
+        );
+
+      const next7Duties = duties
+        .filter((d) => (d.endDate || d.date) >= todayStr && d.date <= next7Str)
+        .sort((a, b) =>
+          `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
+        );
+
+      const myNext7 = next7Duties.filter(isAssignedToMe);
+      const myBorrowed = equipment
+        .filter((eq) => {
+          if (eq.status !== "borrowed") return false;
+          const isMine =
+            eq.currentBorrowerId === user.uid ||
+            (myMemberNo &&
+              eq.currentBorrowerMemberNumber &&
+              eq.currentBorrowerMemberNumber.trim() === myMemberNo &&
+              (eq.currentBorrowerRank || "").toUpperCase() === myRank);
+          if (!isMine) return false;
+          const dutyDate = (eq.currentBorrowerDutyDate || "").trim().slice(0, 10);
+          return Boolean(dutyDate) && dutyDate <= todayStr;
+        })
+        .sort((a, b) =>
+          (a.currentBorrowerDutyDate || "").localeCompare(
+            b.currentBorrowerDutyDate || "",
+          ),
+        );
+      const understaffed = isDutyManager
+        ? next7Duties.filter(
+            (d) =>
+              (d.requiredCount || 0) === 0 ||
+              (d.assignedMembers || []).length < (d.requiredCount || 0),
+          )
+        : [];
+
+      return {
+        upcomingMyDuties7d: myNext7,
+        myBorrowedEquipment: myBorrowed,
+        understaffedDuties7d: understaffed,
+        todoTotalCount: myNext7.length + myBorrowed.length + understaffed.length,
+      };
+    }, [user, userProfile, duties, equipment, isDutyManager]);
+
+  useEffect(() => {
+    if (!user || !userProfile || !dutiesLoaded || !equipmentLoaded) return;
+    if (hasAutoShownTodoRef.current === user.uid) return;
+    hasAutoShownTodoRef.current = user.uid;
+
+    const todayStr = format(new Date(), "yyyy-MM-dd");
+    const dismissedDate = localStorage.getItem(`cwb_todo_dismiss_${user.uid}`);
+    if (dismissedDate === todayStr) return;
+    if (todoTotalCount > 0) {
+      setShowLoginTodoModal(true);
+    }
+  }, [user, userProfile, dutiesLoaded, equipmentLoaded, todoTotalCount]);
 
   // Auto-maintenance check for expired accessories
   useEffect(() => {
@@ -2035,14 +2303,21 @@ function AppContent() {
   ) => {
     if (!user || !userProfile) return;
     try {
+      const safeUserName = `${(userProfile.rank || "").toUpperCase()} ${userProfile.displayName || ""}`
+        .trim()
+        .slice(0, 150);
+      const safeAction = String(action || "操作").trim().slice(0, 100);
+      const safeTargetId = String(targetId || "-").trim().slice(0, 128);
+      const safeTargetName = String(targetName || "-").trim().slice(0, 150);
+      const safeDetails = String(details || "").trim().slice(0, 500);
       await addDoc(collection(db, "audit_logs"), {
         timestamp: serverTimestamp(),
         userId: user.uid,
-        userName: `${(userProfile.rank || "").toUpperCase()} ${userProfile.displayName}`,
-        action,
-        targetId,
-        targetName,
-        details,
+        userName: safeUserName || user.email || user.uid,
+        action: safeAction,
+        targetId: safeTargetId,
+        targetName: safeTargetName,
+        details: safeDetails,
       });
     } catch (error) {
       console.error("Failed to log audit action:", error);
@@ -2373,6 +2648,14 @@ function AppContent() {
 
       await batch.commit();
 
+      const extendedEquip = equipment.find((e) => e.id === record.equipmentId);
+      void logAuditAction(
+        "延長借用 Extend",
+        record.equipmentId,
+        `${record.equipmentName} - ${extendedEquip?.equipmentCode || record.equipmentId}`,
+        `申請人: ${extensionName} (${cleanExtendRank} ${cleanExtendMemberNo}) | 新值勤日期: ${capturedNewDutyDate} | 事項: ${capturedNewDutyMatter}`,
+      );
+
       // Send Telegram Notification for extension via authenticated backend API
       void sendTelegramEvent("extend", {
         applicant: `${extensionName} - ${cleanExtendRank} ${cleanExtendMemberNo}`,
@@ -2395,7 +2678,6 @@ function AppContent() {
         message: extendSuccessMsg,
       });
 
-      const extendedEquip = equipment.find((e) => e.id === record.equipmentId);
       void sendEquipmentResultEmail(
         {
           actionType: "extend",
@@ -2653,21 +2935,33 @@ function AppContent() {
     }
   };
 
-  const toggleUserRole = async (targetUser: UserProfile) => {
+  const getRoleDisplayName = (role: UserRole) =>
+    role === "admin"
+      ? t("admin")
+      : role === "duty_admin"
+        ? t("duty_admin")
+        : t("standard_user");
+
+  const updateUserRole = async (targetUser: UserProfile, newRole: UserRole) => {
     if (userProfile?.role !== "admin") return;
     if (targetUser.uid === user?.uid) {
       setQuickActionResult({ type: "error", message: t("cannot_change_own_role") });
       return;
     }
 
-    const newRole = targetUser.role === "admin" ? "user" : "admin";
     try {
       await updateDoc(doc(db, "users", targetUser.uid), { role: newRole });
+      void logAuditAction(
+        "更改隊員權限 Update Role",
+        targetUser.uid,
+        targetUser.displayName,
+        `${targetUser.role} -> ${newRole}`,
+      );
       setQuickActionResult({
         type: "success",
-        message: t("role_updated", { 
-          name: targetUser.displayName, 
-          role: newRole === "admin" ? t("admin") : t("standard_user") 
+        message: t("role_updated", {
+          name: targetUser.displayName,
+          role: getRoleDisplayName(newRole),
         }),
       });
     } catch (error: any) {
@@ -2684,9 +2978,18 @@ function AppContent() {
         if (!querySnapshot.empty) {
           const actualDoc = querySnapshot.docs[0];
           await updateDoc(doc(db, "users", actualDoc.id), { role: newRole });
+          void logAuditAction(
+            "更改隊員權限 Update Role",
+            actualDoc.id,
+            targetUser.displayName,
+            `${targetUser.role} -> ${newRole}`,
+          );
           setQuickActionResult({
             type: "success",
-            message: `已成功將 ${targetUser.displayName} 的權限更改為 ${newRole === "admin" ? "管理員" : "普通用戶"}`,
+            message: t("role_updated", {
+              name: targetUser.displayName,
+              role: getRoleDisplayName(newRole),
+            }),
           });
           return;
         }
@@ -2775,6 +3078,15 @@ function AppContent() {
       }
       await Promise.all(updatePromises);
 
+      void logAuditAction(
+        targetUser.disabled
+          ? "啟用帳號 Enable User"
+          : "停用帳號 Disable User",
+        targetUser.uid,
+        targetUser.displayName,
+        `隊員編號: ${targetUser.memberNumber || "-"}`,
+      );
+
       setQuickActionResult({
         type: "success",
         message: t("user_status_updated_success", { status: targetUser.disabled ? t("enabled") : t("disabled") }),
@@ -2806,6 +3118,12 @@ function AppContent() {
     setIsAmendingPassword(true);
     try {
       await resetPassword(amendPasswordUser.email);
+      void logAuditAction(
+        "重設隊員密碼 Reset Password",
+        amendPasswordUser.uid,
+        amendPasswordUser.displayName,
+        `目標電郵: ${amendPasswordUser.email}`,
+      );
       setQuickActionResult({
         type: "success",
         message: t("send_password_reset_success", { email: amendPasswordUser.email }),
@@ -2861,13 +3179,16 @@ function AppContent() {
         }
       }
 
+      void logAuditAction(
+        "批次重設密碼 Bulk Reset",
+        "BULK_USERS",
+        `共 ${selectedUsers.length} 名隊員`,
+        `成功: ${successCount}, 失敗: ${failCount}`,
+      );
       setQuickActionResult({
         type: "success",
         message: t("bulk_send_complete", { success: successCount, error: failCount }),
       });
-      window.alert(
-        t("bulk_send_success_alert", { success: successCount, error: failCount }),
-      );
       setShowBulkPasswordModal(false);
     } catch (error: any) {
       console.error("Bulk reset email error:", error);
@@ -2948,6 +3269,13 @@ function AppContent() {
         disabled: false,
       });
 
+      void logAuditAction(
+        "新增隊員 Add User",
+        newUser.uid,
+        newUserProfile.displayName,
+        `${newUserProfile.rank.toUpperCase()} ${newUserProfile.memberNumber || "-"} (${newUserProfile.role})`,
+      );
+
       setShowAddUserModal(false);
       setNewUserProfile({
         displayName: "",
@@ -2984,6 +3312,12 @@ function AppContent() {
         rank: editingUser.rank || "",
         memberNumber: editingUser.memberNumber || "",
       });
+      void logAuditAction(
+        "更新隊員資料 Update User",
+        editingUser.uid,
+        editingUser.displayName,
+        `${(editingUser.rank || "").toUpperCase()} ${editingUser.memberNumber || "-"} (${editingUser.role})`,
+      );
       setShowEditUserModal(false);
       setEditingUser(null);
       setQuickActionResult({
@@ -3010,6 +3344,12 @@ function AppContent() {
             rank: editingUser.rank || "",
             memberNumber: editingUser.memberNumber || "",
           });
+          void logAuditAction(
+            "更新隊員資料 Update User",
+            actualDoc.id,
+            editingUser.displayName,
+            `${(editingUser.rank || "").toUpperCase()} ${editingUser.memberNumber || "-"} (${editingUser.role})`,
+          );
           setShowEditUserModal(false);
           setEditingUser(null);
           setQuickActionResult({
@@ -3046,11 +3386,17 @@ function AppContent() {
 
   const handleReverseUniformRecord = (record: UniformRecord) => {
     if (record.isReversed) {
-      alert(t("already_reversed"));
+      setQuickActionResult({
+        type: "error",
+        message: t("already_reversed"),
+      });
       return;
     }
     if (record.transactionType === "reversal") {
-      alert(t("reversal_cannot_be_reversed"));
+      setQuickActionResult({
+        type: "error",
+        message: t("reversal_cannot_be_reversed"),
+      });
       return;
     }
 
@@ -3516,6 +3862,13 @@ function AppContent() {
         gasStatusMsg = "（伺服器尚未設定 GAS_WEBHOOK_URL，已直接為您下載 PDF 檔案）";
       }
 
+      void logAuditAction(
+        "簽署制服憑證 Sign Voucher",
+        selectedUniformRecord.id || "-",
+        selectedUniformRecord.userName || "-",
+        `檔案: ${fileName}`,
+      );
+
       setQuickActionResult({
         type: "success",
         message: `簽署完成！正式制服憑證【${fileName}】已成功產生並下載至您的電腦/裝置${gasStatusMsg}`,
@@ -3654,9 +4007,11 @@ function AppContent() {
                   uid: newUid,
                   displayName,
                   email,
-                  role: (role?.toLowerCase() === "admin" ? "admin" : "user") as
-                    | "admin"
-                    | "user",
+                  role: (role?.toLowerCase() === "admin"
+                    ? "admin"
+                    : role?.toLowerCase() === "duty_admin"
+                      ? "duty_admin"
+                      : "user") as UserRole,
                   rank: rank || "",
                   memberNumber: memberNumber || "",
                   createdAt: serverTimestamp(),
@@ -3673,6 +4028,12 @@ function AppContent() {
             }
           }
 
+          void logAuditAction(
+            "批次匯入隊員 Batch Import Users",
+            "USERS_IMPORT",
+            "隊員名冊匯入",
+            `成功: ${successCount}, 失敗/跳過: ${errorCount}`,
+          );
           setQuickActionResult({
             type: "success",
             message: t("import_result_v2", { success: successCount, error: errorCount }),
@@ -4014,9 +4375,11 @@ function AppContent() {
         remarks: generalRemarks?.trim() || "",
       });
 
-      setSuccessModalTitle(t("submit_success"));
-      setSuccessModalMessage(t("record_written_success"));
-      setShowSuccessModal(true);
+      setQuickActionResult({
+        type: "success",
+        title: t("submit_success"),
+        message: t("record_written_success"),
+      });
 
       setUniformItemSearches({});
       setUniformVoucherState({
@@ -4049,10 +4412,16 @@ function AppContent() {
     e.preventDefault();
     if (userProfile?.role !== "admin") return;
     try {
-      await addDoc(collection(db, "uniform_inventory"), {
+      const addedRef = await addDoc(collection(db, "uniform_inventory"), {
         ...newUniformItem,
         lastUpdated: serverTimestamp(),
       });
+      void logAuditAction(
+        "新增制服項目 Add Uniform",
+        addedRef.id,
+        newUniformItem.name || "-",
+        `類別: ${newUniformItem.category || "-"}`,
+      );
       setShowAddUniformModal(false);
       setNewUniformItem({
         name: "",
@@ -4095,6 +4464,12 @@ function AppContent() {
         exchangeWarning: editingUniformItem.exchangeWarning || "",
         lastUpdated: serverTimestamp(),
       });
+      void logAuditAction(
+        "更新制服項目 Update Uniform",
+        editingUniformItem.id,
+        editingUniformItem.name,
+        `庫存: ${editingUniformItem.stock}`,
+      );
       setEditingUniformItem(null);
       setQuickActionResult({ type: "success", message: t("uniform_item_updated") });
     } catch (error: any) {
@@ -4118,7 +4493,9 @@ function AppContent() {
     if (userProfile?.role !== "admin") return;
     if (!confirm(t("delete_uniform_confirm"))) return;
     try {
+      const targetName = uniformItems.find((i) => i.id === id)?.name || id;
       await deleteDoc(doc(db, "uniform_inventory", id));
+      void logAuditAction("刪除制服項目 Delete Uniform", id, targetName, "");
       setQuickActionResult({ type: "success", message: t("uniform_item_deleted") });
     } catch (error) {
       handleFirestoreError(
@@ -4405,69 +4782,32 @@ function AppContent() {
         </div>
       )}
 
-      {/* Success Modal */}
-      {showSuccessModal && (
-        <div className="fixed inset-0 bg-[#141414]/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white border-4 border-[#141414] p-8 max-w-md w-full shadow-[16px_16px_0px_0px_rgba(20,20,20,1)]">
-            <div className="flex items-center gap-4 mb-6 text-green-600">
-              <div className="bg-green-100 p-3 rounded-full">
-                <CheckCircle size={32} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-black uppercase tracking-tight">
-                  {successModalTitle}
-                </h2>
-                <p className="text-xs font-mono uppercase opacity-60">
-                  Success Request
-                </p>
-              </div>
-            </div>
+      {/* Unified Floating Toast Notification */}
+      <ToastNotification
+        toast={quickActionResult}
+        onClose={() => setQuickActionResult(null)}
+        t={t}
+      />
 
-            <p className="text-lg font-bold mb-8 text-center">
-              {successModalMessage}
-            </p>
-
-            <button
-              onClick={() => setShowSuccessModal(false)}
-              className="w-full bg-[#141414] text-white p-4 font-black uppercase tracking-widest hover:bg-[#333] transition-all"
-            >
-              {t("ok")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Error Modal */}
-      {showErrorModal && (
-        <div className="fixed inset-0 bg-[#141414]/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white border-4 border-[#141414] p-8 max-w-md w-full shadow-[16px_16px_0px_0px_rgba(20,20,20,1)]">
-            <div className="flex items-center gap-4 mb-6 text-red-600">
-              <div className="bg-red-100 p-3 rounded-full">
-                <AlertCircle size={32} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-black uppercase tracking-tight">
-                  {t("verification_failed")}
-                </h2>
-                <p className="text-xs font-mono uppercase opacity-60">
-                  Verification Failed
-                </p>
-              </div>
-            </div>
-
-            <p className="text-lg font-bold mb-8 text-center">
-              {errorModalMessage}
-            </p>
-
-            <button
-              onClick={() => setShowErrorModal(false)}
-              className="w-full bg-[#141414] text-white p-4 font-black uppercase tracking-widest hover:bg-[#333] transition-all"
-            >
-              {t("retry")}
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Login To-Do & Next 7 Days Duties Modal */}
+      <LoginTodoModal
+        isOpen={showLoginTodoModal}
+        onClose={(dontShowToday) => {
+          if (dontShowToday && user) {
+            localStorage.setItem(
+              `cwb_todo_dismiss_${user.uid}`,
+              format(new Date(), "yyyy-MM-dd"),
+            );
+          }
+          setShowLoginTodoModal(false);
+        }}
+        upcomingMyDuties7d={upcomingMyDuties7d}
+        myBorrowedEquipment={myBorrowedEquipment}
+        understaffedDuties7d={understaffedDuties7d}
+        canManageDuties={isDutyManager}
+        onNavigate={(tab) => setActiveTab(tab)}
+        t={t}
+      />
 
       {/* Add Uniform Modal */}
       {showAddUniformModal && (
@@ -4889,7 +5229,10 @@ function AppContent() {
                         exchangeWarning: defaultItem.exchangeWarning || "",
                       });
                     } else {
-                      alert(t("default_definition_not_found"));
+                      setQuickActionResult({
+                        type: "error",
+                        message: t("default_definition_not_found"),
+                      });
                     }
                   }}
                   className="flex-1 border-2 border-[#141414] p-4 font-black uppercase tracking-widest hover:bg-gray-50 transition-all flex items-center justify-center gap-2"
@@ -5567,9 +5910,11 @@ function AppContent() {
     try {
       if (isResettingPassword) {
         await resetPassword(loginEmail);
-        setSuccessModalTitle(t("reset_password_request_success"));
-        setSuccessModalMessage(t("reset_password_email_sent"));
-        setShowSuccessModal(true);
+        setQuickActionResult({
+          type: "success",
+          title: t("reset_password_request_success"),
+          message: t("reset_password_email_sent"),
+        });
         setIsResettingPassword(false);
       } else {
         await loginWithEmail(loginEmail, loginPassword);
@@ -5727,13 +6072,6 @@ function AppContent() {
                   : t("verify_identity")}
               </button>
             </form>
-
-            {quickActionResult && quickActionResult.type === "error" && (
-              <div className="mb-6 p-4 bg-red-50 border-2 border-red-600 text-red-700 font-bold text-sm flex items-center gap-2 animate-in fade-in duration-300">
-                <AlertCircle size={18} />
-                {quickActionResult.message}
-              </div>
-            )}
 
             <button
               onClick={() => setIsFirstTimeUse(false)}
@@ -5976,6 +6314,21 @@ function AppContent() {
               </button>
               <button
                 onClick={() => {
+                  setActiveTab("duties");
+                  setIsSidebarOpen(false);
+                }}
+                className={cn(
+                  "w-full px-4 py-3 rounded-2xl text-sm font-medium flex items-center gap-4 transition-all",
+                  activeTab === "duties"
+                    ? "bg-m3-primary text-m3-on-primary shadow-md"
+                    : "text-m3-on-surface-variant hover:bg-m3-surface-variant/20",
+                )}
+              >
+                <CalendarDays size={20} />
+                {t("nav_duties")}
+              </button>
+              <button
+                onClick={() => {
                   setActiveTab("feedback");
                   setIsSidebarOpen(false);
                 }}
@@ -6001,8 +6354,8 @@ function AppContent() {
               </button>
             </div>
 
-            {/* Admin Group */}
-            {userProfile?.role === "admin" && (
+            {/* Duty Manager / Admin Group */}
+            {isDutyManager && (
               <div className="space-y-1">
                 <p
                   className="px-4 font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.2em] mb-2"
@@ -6010,6 +6363,23 @@ function AppContent() {
                 >
                   {t("nav_mgmt")}
                 </p>
+                <button
+                  onClick={() => {
+                    setActiveTab("duty-manage");
+                    setIsSidebarOpen(false);
+                  }}
+                  className={cn(
+                    "w-full px-4 py-3 rounded-2xl text-sm font-medium flex items-center gap-4 transition-all",
+                    activeTab === "duty-manage"
+                      ? "bg-m3-primary text-m3-on-primary shadow-md"
+                      : "text-m3-on-surface-variant hover:bg-m3-surface-variant/20",
+                  )}
+                >
+                  <CalendarCog size={20} />
+                  {t("nav_duty_manage")}
+                </button>
+                {userProfile?.role === "admin" && (
+                  <>
                 <button
                   onClick={() => {
                     setActiveTab("inventory");
@@ -6100,6 +6470,8 @@ function AppContent() {
                   <Settings size={20} />
                   {t("nav_users")}
                 </button>
+                  </>
+                )}
               </div>
             )}
           </nav>
@@ -6182,6 +6554,23 @@ function AppContent() {
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => setShowLoginTodoModal(true)}
+              className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-m3-surface-container hover:bg-m3-surface-variant/50 border border-m3-outline/10 text-m3-on-surface transition-all"
+              title={t("todo_modal_title")}
+            >
+              <Bell size={16} className="text-m3-primary" />
+              <span className="hidden sm:inline text-xs font-bold">
+                {t("todo_open_btn")}
+              </span>
+              {todoTotalCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-m3-error text-white text-[10px] font-black flex items-center justify-center">
+                  {todoTotalCount}
+                </span>
+              )}
+            </button>
+
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center bg-m3-primary-container text-m3-on-primary-container px-2.5 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-xs uppercase font-bold tracking-wider sm:tracking-widest rounded-full shadow-sm border border-m3-primary/10 whitespace-nowrap">
                 {t("home")} /{" "}
@@ -6197,19 +6586,23 @@ function AppContent() {
                           ? t("nav_qr")
                           : activeTab === "extend"
                             ? t("nav_extend")
-                            : activeTab === "feedback"
-                              ? t("nav_feedback")
-                              : activeTab === "history"
-                                ? t("nav_records")
-                                : activeTab === "audit-log"
-                                  ? t("nav_audit")
-                                  : activeTab === "uniforms"
-                                    ? t("nav_uniforms")
-                                    : activeTab === "uniform-history"
-                                      ? t("nav_uniform_records")
-                                      : activeTab === "admin"
-                                        ? t("nav_users")
-                                        : t("home")}
+                            : activeTab === "duties"
+                              ? t("nav_duties")
+                              : activeTab === "duty-manage"
+                                ? t("nav_duty_manage")
+                                : activeTab === "feedback"
+                                  ? t("nav_feedback")
+                                  : activeTab === "history"
+                                    ? t("nav_records")
+                                    : activeTab === "audit-log"
+                                      ? t("nav_audit")
+                                      : activeTab === "uniforms"
+                                        ? t("nav_uniforms")
+                                        : activeTab === "uniform-history"
+                                          ? t("nav_uniform_records")
+                                          : activeTab === "admin"
+                                            ? t("nav_users")
+                                            : t("home")}
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -6301,9 +6694,9 @@ function AppContent() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-8">
         {isLocked && (
-          <div className="mb-6 p-4 bg-red-600 text-white font-black uppercase tracking-widest flex items-center gap-3 animate-in slide-in-from-top-4 duration-300 shadow-[4px_4px_0px_0px_rgba(20,20,20,1)]">
-            <AlertCircle size={24} />
-            {lockMessage}
+          <div className="mb-6 px-5 py-4 rounded-2xl bg-m3-error-container text-m3-on-error-container border border-m3-error/25 shadow-sm font-bold flex items-center gap-3 animate-in slide-in-from-top-4 duration-300">
+            <AlertCircle size={22} className="shrink-0" />
+            <span>{lockMessage}</span>
           </div>
         )}
         {activeTab === "inventory" && (
@@ -6645,23 +7038,6 @@ function AppContent() {
                 </div>
               )}
 
-            {quickActionResult && (
-              <div
-                className={`p-4 border-2 font-bold flex items-center gap-3 animate-in fade-in slide-in-from-top-2 duration-300 ${
-                  quickActionResult.type === "success"
-                    ? "bg-green-50 border-green-600 text-green-700"
-                    : "bg-red-50 border-red-600 text-red-700"
-                }`}
-              >
-                {quickActionResult.type === "success" ? (
-                  <CheckCircle2 size={20} />
-                ) : (
-                  <AlertCircle size={20} />
-                )}
-                {quickActionResult.message}
-              </div>
-            )}
-
             <div data-tour-id="tour-borrow-list" className="space-y-6">
               {/* Available Items (Quick List) */}
               <div className="space-y-6">
@@ -6913,23 +7289,6 @@ function AppContent() {
                   </div>
                 </div>
               )}
-
-            {quickActionResult && (
-              <div
-                className={`p-4 border-2 font-bold flex items-center gap-3 animate-in fade-in slide-in-from-top-2 duration-300 ${
-                  quickActionResult.type === "success"
-                    ? "bg-green-50 border-green-600 text-green-700"
-                    : "bg-red-50 border-red-600 text-red-700"
-                }`}
-              >
-                {quickActionResult.type === "success" ? (
-                  <CheckCircle2 size={20} />
-                ) : (
-                  <AlertCircle size={20} />
-                )}
-                {quickActionResult.message}
-              </div>
-            )}
 
             <div data-tour-id="tour-return-list" className="space-y-6">
               <div className="flex items-center justify-between border-b border-m3-outline/10 pb-4">
@@ -7228,19 +7587,6 @@ function AppContent() {
                       </div>
                     </div>
                   )}
-
-                  {quickActionResult && (
-                    <div
-                      className={cn(
-                        "p-5 rounded-2xl font-bold text-sm animate-in fade-in slide-in-from-top-4 duration-500 shadow-md border",
-                        quickActionResult.type === "success"
-                          ? "bg-green-50 border-green-200 text-green-700"
-                          : "bg-m3-error-container border-m3-error/20 text-m3-on-error-container",
-                      )}
-                    >
-                      {quickActionResult.message}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -7491,19 +7837,6 @@ function AppContent() {
                 )}
               </div>
             </div>
-
-            {quickActionResult && (
-              <div
-                className={cn(
-                  "p-5 rounded-2xl font-bold text-sm animate-in fade-in slide-in-from-bottom-4 duration-500 shadow-md border",
-                  quickActionResult.type === "success"
-                    ? "bg-green-50 border-green-200 text-green-700"
-                    : "bg-m3-error-container border-m3-error/20 text-m3-on-error-container",
-                )}
-              >
-                {quickActionResult.message}
-              </div>
-            )}
           </div>
         )}
 
@@ -7833,25 +8166,45 @@ function AppContent() {
                 </div>
               </div>
             )}
-
-            {quickActionResult && (
-              <div
-                className={cn(
-                  "p-4 border-2 font-bold text-sm animate-in fade-in duration-300",
-                  quickActionResult.type === "success"
-                    ? "bg-green-50 border-green-600 text-green-700"
-                    : "bg-red-50 border-red-600 text-red-700",
-                )}
-              >
-                {quickActionResult.message}
-              </div>
-            )}
           </div>
+        )}
+
+        {activeTab === "duties" && (
+          <Suspense fallback={<LoadingFallback />}>
+            <DutySchedule
+              duties={duties}
+              currentUserUid={user.uid}
+              currentUserRank={userProfile?.rank}
+              currentUserMemberNo={userProfile?.memberNumber}
+              canManageDuties={isDutyManager}
+              onGoToManage={() => setActiveTab("duty-manage")}
+              t={t}
+            />
+          </Suspense>
+        )}
+
+        {activeTab === "duty-manage" && isDutyManager && (
+          <Suspense fallback={<LoadingFallback />}>
+            <DutyManagement
+              duties={duties}
+              users={users}
+              currentUser={user}
+              currentUserProfile={userProfile}
+              onNotify={setQuickActionResult}
+              onAuditLog={logAuditAction}
+              t={t}
+            />
+          </Suspense>
         )}
 
         {activeTab === "feedback" && (
           <Suspense fallback={<LoadingFallback />}>
-            <FeedbackForm user={user} userProfile={userProfile} t={t} />
+            <FeedbackForm
+              user={user}
+              userProfile={userProfile}
+              t={t}
+              onAuditLog={logAuditAction}
+            />
           </Suspense>
         )}
 
@@ -7876,7 +8229,7 @@ function AppContent() {
               setShowEditUserModal={setShowEditUserModal}
               handleAmendUserPassword={handleAmendUserPassword}
               handleToggleUserStatus={handleToggleUserStatus}
-              toggleUserRole={toggleUserRole}
+              updateUserRole={updateUserRole}
               handleMigrateEquipmentIDs={handleMigrateEquipmentIDs}
               handleBatchQrCodes={handleBatchQrCodes}
               setQrData={setQrData}
@@ -7888,6 +8241,8 @@ function AppContent() {
               setIsImporting={setIsImporting}
               formatDateTime={formatDateTime}
               handleImportCSV={handleImportCSV}
+              onNotify={setQuickActionResult}
+              onAuditLog={logAuditAction}
             />
           </Suspense>
         )}
@@ -8038,25 +8393,6 @@ function AppContent() {
         {/* Uniform Management Tab */}
         {activeTab === "uniforms" && userProfile?.role === "admin" && (
           <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-20">
-            {quickActionResult && (
-              <div
-                className={cn(
-                  "p-6 rounded-3xl border-2 flex items-center gap-4 animate-in fade-in slide-in-from-top-4 duration-300",
-                  quickActionResult.type === "success"
-                    ? "bg-green-50 border-green-200 text-green-700"
-                    : quickActionResult.type === "info"
-                      ? "bg-blue-50 border-blue-200 text-blue-800"
-                      : "bg-red-50 border-red-200 text-red-700",
-                )}
-              >
-                {quickActionResult.type === "success" ? (
-                  <CheckCircle2 size={24} />
-                ) : (
-                  <AlertCircle size={24} />
-                )}
-                <p className="font-bold">{quickActionResult.message}</p>
-              </div>
-            )}
             {/* Voucher Header Area */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
               <div className="flex items-center gap-4">
@@ -9244,29 +9580,47 @@ function AppContent() {
               </div>
             </div>
 
-            {quickActionResult && (
-              <div
-                className={cn(
-                  "p-4 border-2 font-bold text-sm rounded-2xl flex items-center gap-3 animate-in fade-in duration-300",
-                  quickActionResult.type === "success"
-                    ? "bg-green-50 border-green-600 text-green-700"
-                    : quickActionResult.type === "info"
-                      ? "bg-blue-50 border-blue-600 text-blue-700"
-                      : "bg-red-50 border-red-600 text-red-700",
-                )}
-              >
-                {quickActionResult.type === "success" ? (
-                  <CheckCircle2 size={18} />
-                ) : (
-                  <AlertCircle size={18} />
-                )}
-                {quickActionResult.message}
-              </div>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  { id: "all", label: "全部" },
+                  { id: "extend", label: "延長借用" },
+                  { id: "borrow", label: "借用" },
+                  { id: "return", label: "歸還" },
+                  { id: "exchange", label: "交換" },
+                  { id: "uniform", label: "制服" },
+                  { id: "other", label: "其他" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setAuditActionFilter(opt.id)}
+                  className={cn(
+                    "px-3.5 py-2 rounded-2xl text-xs font-bold transition-all border flex items-center gap-1.5",
+                    auditActionFilter === opt.id
+                      ? "bg-m3-primary text-m3-on-primary border-m3-primary shadow-sm"
+                      : "bg-white text-m3-on-surface-variant border-m3-outline/15 hover:bg-m3-surface-container",
+                  )}
+                >
+                  <span>{opt.label}</span>
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums",
+                      auditActionFilter === opt.id
+                        ? "bg-white/20 text-white"
+                        : "bg-gray-100 text-gray-500",
+                    )}
+                  >
+                    {auditFilterCounts[opt.id]}
+                  </span>
+                </button>
+              ))}
+            </div>
 
             <div className="bg-white rounded-[32px] border border-gray-100 shadow-sm overflow-hidden">
               <div className="md:hidden space-y-4 p-4">
-                {auditLogs.map((log) => (
+                {filteredAuditLogs.map((log) => (
                   <div
                     key={log.id}
                     className="bg-gray-50 border border-gray-100 rounded-[24px] p-5 shadow-sm"
@@ -9278,19 +9632,34 @@ function AppContent() {
                       <span
                         className={cn(
                           "px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider",
-                          log.action.includes("借用") ||
-                            log.action.includes("Borrow")
-                            ? "bg-blue-50 text-blue-600"
-                            : log.action.includes("歸還") ||
-                                log.action.includes("Return")
-                              ? "bg-green-50 text-green-600"
-                              : log.action.includes("刪除") ||
-                                  log.action.includes("Delete")
-                                ? "bg-red-50 text-red-600"
-                                : log.action.includes("新增") ||
-                                    log.action.includes("Add")
-                                  ? "bg-purple-50 text-purple-600"
-                                  : "bg-gray-100 text-gray-600",
+                          log.action.includes("延長") ||
+                            log.action.includes("Extend")
+                            ? "bg-purple-50 text-purple-700"
+                            : log.action.includes("值勤") ||
+                                log.action.includes("Duty")
+                              ? "bg-indigo-50 text-indigo-700"
+                              : log.action.includes("交換") ||
+                                log.action.includes("Exchange")
+                              ? "bg-amber-50 text-amber-700"
+                              : log.action.includes("制服") ||
+                                  log.action.includes("Uniform")
+                                ? "bg-emerald-50 text-emerald-700"
+                                : log.action.includes("反饋") ||
+                                    log.action.includes("Feedback")
+                                  ? "bg-cyan-50 text-cyan-700"
+                                  : log.action.includes("借用") ||
+                                      log.action.includes("Borrow")
+                                    ? "bg-blue-50 text-blue-600"
+                                    : log.action.includes("歸還") ||
+                                        log.action.includes("Return")
+                                      ? "bg-green-50 text-green-600"
+                                      : log.action.includes("刪除") ||
+                                          log.action.includes("Delete")
+                                        ? "bg-red-50 text-red-600"
+                                        : log.action.includes("新增") ||
+                                            log.action.includes("Add")
+                                          ? "bg-purple-50 text-purple-600"
+                                          : "bg-gray-100 text-gray-600",
                         )}
                       >
                         {log.action}
@@ -9317,7 +9686,7 @@ function AppContent() {
                     </div>
                   </div>
                 ))}
-                {auditLogs.length === 0 && (
+                {filteredAuditLogs.length === 0 && (
                   <div className="py-10 text-center text-gray-400 font-bold uppercase tracking-widest text-xs">
                     {t("no_logs_found")}
                   </div>
@@ -9345,7 +9714,7 @@ function AppContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {auditLogs.map((log) => (
+                    {filteredAuditLogs.map((log) => (
                       <tr
                         key={log.id}
                         className="hover:bg-gray-50/50 transition-colors"
@@ -9365,19 +9734,34 @@ function AppContent() {
                           <span
                             className={cn(
                               "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap",
-                              log.action.includes("借用") ||
-                                log.action.includes("Borrow")
-                                ? "bg-blue-50 text-blue-600"
-                                : log.action.includes("歸還") ||
-                                    log.action.includes("Return")
-                                  ? "bg-green-50 text-green-600"
-                                  : log.action.includes("刪除") ||
-                                      log.action.includes("Delete")
-                                    ? "bg-red-50 text-red-600"
-                                    : log.action.includes("新增") ||
-                                        log.action.includes("Add")
-                                      ? "bg-purple-50 text-purple-600"
-                                      : "bg-gray-100 text-gray-600",
+                              log.action.includes("延長") ||
+                                log.action.includes("Extend")
+                                ? "bg-purple-50 text-purple-700"
+                                : log.action.includes("值勤") ||
+                                    log.action.includes("Duty")
+                                  ? "bg-indigo-50 text-indigo-700"
+                                  : log.action.includes("交換") ||
+                                    log.action.includes("Exchange")
+                                  ? "bg-amber-50 text-amber-700"
+                                  : log.action.includes("制服") ||
+                                      log.action.includes("Uniform")
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : log.action.includes("反饋") ||
+                                        log.action.includes("Feedback")
+                                      ? "bg-cyan-50 text-cyan-700"
+                                      : log.action.includes("借用") ||
+                                          log.action.includes("Borrow")
+                                        ? "bg-blue-50 text-blue-600"
+                                        : log.action.includes("歸還") ||
+                                            log.action.includes("Return")
+                                          ? "bg-green-50 text-green-600"
+                                          : log.action.includes("刪除") ||
+                                              log.action.includes("Delete")
+                                            ? "bg-red-50 text-red-600"
+                                            : log.action.includes("新增") ||
+                                                log.action.includes("Add")
+                                              ? "bg-purple-50 text-purple-600"
+                                              : "bg-gray-100 text-gray-600",
                             )}
                           >
                             {log.action}
@@ -9391,12 +9775,12 @@ function AppContent() {
                             {log.targetId}
                           </div>
                         </td>
-                        <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
+                        <td className="px-6 py-4 text-sm text-gray-500 max-w-sm break-words">
                           {log.details || "-"}
                         </td>
                       </tr>
                     ))}
-                    {auditLogs.length === 0 && (
+                    {filteredAuditLogs.length === 0 && (
                       <tr>
                         <td
                           colSpan={5}
@@ -9842,12 +10226,13 @@ function AppContent() {
                     onChange={(e) =>
                       setNewUserProfile({
                         ...newUserProfile,
-                        role: e.target.value as "admin" | "user",
+                        role: e.target.value as UserRole,
                       })
                     }
                     className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
                   >
                     <option value="user">User (一般使用者)</option>
+                    <option value="duty_admin">Duty Admin (值勤管理員)</option>
                     <option value="admin">Admin (管理員)</option>
                   </select>
                 </div>
@@ -9971,12 +10356,13 @@ function AppContent() {
                     onChange={(e) =>
                       setEditingUser({
                         ...editingUser,
-                        role: e.target.value as "admin" | "user",
+                        role: e.target.value as UserRole,
                       })
                     }
                     className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
                   >
                     <option value="user">{t("standard_user")}</option>
+                    <option value="duty_admin">{t("duty_admin")}</option>
                     <option value="admin">{t("admin")}</option>
                   </select>
                 </div>

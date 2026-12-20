@@ -1,0 +1,1265 @@
+import * as React from "react";
+import { useMemo, useRef, useState } from "react";
+import {
+  CalendarCog,
+  Plus,
+  Edit,
+  Trash2,
+  Clock,
+  MapPin,
+  Users,
+  Search,
+  X,
+  Check,
+  AlertTriangle,
+  CheckCircle2,
+  FileText,
+  Upload,
+  Loader2,
+} from "lucide-react";
+import { format } from "date-fns";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+} from "firebase/firestore";
+import { db } from "../firebase";
+import { Duty, DutyAssignedMember, UserProfile } from "../types";
+import { cn } from "../lib/utils";
+import {
+  DutyImportParseResult,
+  ParsedDutyImportRow,
+  parseDutySpreadsheet,
+} from "../utils/dutyExcelParser";
+
+interface DutyManagementProps {
+  duties: Duty[];
+  users: UserProfile[];
+  currentUser: any;
+  currentUserProfile: UserProfile | null;
+  onNotify: (payload: {
+    type: "success" | "error" | "info";
+    title?: string;
+    message: string;
+  }) => void;
+  onAuditLog: (
+    action: string,
+    targetId: string,
+    targetName: string,
+    details?: string,
+  ) => void | Promise<void>;
+  t: (key: string, variables?: Record<string, string | number>) => string;
+}
+
+type ManageFilter = "upcoming" | "understaffed" | "past";
+
+interface DutyFormState {
+  title: string;
+  date: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  requiredCount: number;
+  assignedMembers: DutyAssignedMember[];
+  remarks: string;
+}
+
+const DutyManagement: React.FC<DutyManagementProps> = ({
+  duties,
+  users,
+  currentUser,
+  currentUserProfile,
+  onNotify,
+  onAuditLog,
+  t,
+}) => {
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+
+  const [filter, setFilter] = useState<ManageFilter>("upcoming");
+  const [search, setSearch] = useState("");
+  const [showModal, setShowModal] = useState(false);
+  const [editingDuty, setEditingDuty] = useState<Duty | null>(null);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Import Excel/CSV state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isParsingImport, setIsParsingImport] = useState(false);
+  const [isImportingDuties, setIsImportingDuties] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
+  const [importParseResult, setImportParseResult] =
+    useState<DutyImportParseResult | null>(null);
+  const [importRows, setImportRows] = useState<ParsedDutyImportRow[]>([]);
+  const [importHidePast, setImportHidePast] = useState(true);
+
+  const [form, setForm] = useState<DutyFormState>({
+    title: "",
+    date: todayStr,
+    endDate: todayStr,
+    startTime: "09:00",
+    endTime: "18:00",
+    location: "",
+    requiredCount: 2,
+    assignedMembers: [],
+    remarks: "",
+  });
+
+  const activeUsers = useMemo(
+    () =>
+      users
+        .filter((u) => !u.disabled)
+        .sort((a, b) => (a.displayName || "").localeCompare(b.displayName || "")),
+    [users],
+  );
+
+  const filteredRosterUsers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return activeUsers;
+    return activeUsers.filter(
+      (u) =>
+        (u.displayName || "").toLowerCase().includes(q) ||
+        (u.rank || "").toLowerCase().includes(q) ||
+        (u.memberNumber || "").toLowerCase().includes(q),
+    );
+  }, [activeUsers, memberSearch]);
+
+  const filteredDuties = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = duties.filter((duty) => {
+      const assignedCount = (duty.assignedMembers || []).length;
+      const effectiveEndDate = duty.endDate || duty.date;
+      if (filter === "upcoming" && effectiveEndDate < todayStr) return false;
+      if (
+        filter === "understaffed" &&
+        (effectiveEndDate < todayStr ||
+          ((duty.requiredCount || 0) > 0 &&
+            assignedCount >= duty.requiredCount))
+      ) {
+        return false;
+      }
+      if (filter === "past" && effectiveEndDate >= todayStr) return false;
+
+      if (q) {
+        const matchHeader =
+          (duty.title || "").toLowerCase().includes(q) ||
+          (duty.location || "").toLowerCase().includes(q) ||
+          (duty.remarks || "").toLowerCase().includes(q) ||
+          (duty.date || "").includes(q) ||
+          (duty.endDate || "").includes(q);
+        const matchMember = (duty.assignedMembers || []).some(
+          (m) =>
+            (m.displayName || "").toLowerCase().includes(q) ||
+            (m.rank || "").toLowerCase().includes(q) ||
+            (m.memberNumber || "").toLowerCase().includes(q),
+        );
+        if (!matchHeader && !matchMember) return false;
+      }
+      return true;
+    });
+
+    const sorted = [...list];
+    if (filter === "past") {
+      sorted.sort((a, b) =>
+        `${b.date} ${b.startTime}`.localeCompare(`${a.date} ${a.startTime}`),
+      );
+    } else {
+      sorted.sort((a, b) =>
+        `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
+      );
+    }
+    return sorted;
+  }, [duties, filter, search, todayStr]);
+
+  const openAddModal = () => {
+    setEditingDuty(null);
+    setMemberSearch("");
+    setForm({
+      title: "",
+      date: todayStr,
+      endDate: todayStr,
+      startTime: "09:00",
+      endTime: "18:00",
+      location: "",
+      requiredCount: 2,
+      assignedMembers: [],
+      remarks: "",
+    });
+    setShowModal(true);
+  };
+
+  const openEditModal = (duty: Duty) => {
+    setEditingDuty(duty);
+    setMemberSearch("");
+    setForm({
+      title: duty.title || "",
+      date: duty.date || todayStr,
+      endDate: duty.endDate || duty.date || todayStr,
+      startTime: duty.startTime || "09:00",
+      endTime: duty.endTime || "18:00",
+      location: duty.location || "",
+      requiredCount: duty.requiredCount || 1,
+      assignedMembers: duty.assignedMembers ? [...duty.assignedMembers] : [],
+      remarks: duty.remarks || "",
+    });
+    setShowModal(true);
+  };
+
+  const toggleMemberSelection = (user: UserProfile) => {
+    setForm((prev) => {
+      const exists = prev.assignedMembers.some((m) => m.uid === user.uid);
+      if (exists) {
+        return {
+          ...prev,
+          assignedMembers: prev.assignedMembers.filter((m) => m.uid !== user.uid),
+        };
+      }
+      return {
+        ...prev,
+        assignedMembers: [
+          ...prev.assignedMembers,
+          {
+            uid: user.uid,
+            displayName: user.displayName || "",
+            rank: (user.rank || "").toUpperCase(),
+            memberNumber: user.memberNumber || "",
+          },
+        ],
+      };
+    });
+  };
+
+  const removeSelectedMember = (uid: string) => {
+    setForm((prev) => ({
+      ...prev,
+      assignedMembers: prev.assignedMembers.filter((m) => m.uid !== uid),
+    }));
+  };
+
+  const handleSaveDuty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = form.title.trim();
+    const location = form.location.trim();
+    const remarks = form.remarks.trim();
+    const requiredCount = Math.floor(Number(form.requiredCount));
+
+    if (
+      !title ||
+      !form.date ||
+      !form.endDate ||
+      !form.startTime ||
+      !form.endTime ||
+      !location ||
+      !Number.isFinite(requiredCount) ||
+      requiredCount < 0
+    ) {
+      onNotify({ type: "error", message: t("duty_fill_required_error") });
+      return;
+    }
+
+    if (`${form.endDate} ${form.endTime}` <= `${form.date} ${form.startTime}`) {
+      onNotify({ type: "error", message: t("duty_end_datetime_error") });
+      return;
+    }
+
+    const assignedMembers = form.assignedMembers.map((m) => ({
+      uid: m.uid,
+      displayName: m.displayName,
+      rank: (m.rank || "").toUpperCase(),
+      memberNumber: m.memberNumber || "",
+    }));
+    const assignedMemberIds = assignedMembers.map((m) => m.uid);
+    const dateRangeLabel =
+      form.endDate !== form.date
+        ? `${form.date} ${form.startTime} - ${form.endDate} ${form.endTime}`
+        : `${form.date} ${form.startTime}-${form.endTime}`;
+
+    setIsSaving(true);
+    try {
+      if (editingDuty) {
+        await updateDoc(doc(db, "duties", editingDuty.id), {
+          title,
+          date: form.date,
+          endDate: form.endDate,
+          startTime: form.startTime,
+          endTime: form.endTime,
+          location,
+          requiredCount,
+          assignedMembers,
+          assignedMemberIds,
+          remarks,
+          updatedAt: serverTimestamp(),
+        });
+        void onAuditLog(
+          "更新值勤 Update Duty",
+          editingDuty.id,
+          title,
+          `日期: ${dateRangeLabel} | 地點: ${location} | 人數: ${assignedMembers.length}/${requiredCount}`,
+        );
+      } else {
+        const createdByName = currentUserProfile
+          ? `${(currentUserProfile.rank || "").toUpperCase()} ${currentUserProfile.displayName || ""}`.trim()
+          : currentUser?.displayName || "";
+        const docRef = await addDoc(collection(db, "duties"), {
+          title,
+          date: form.date,
+          endDate: form.endDate,
+          startTime: form.startTime,
+          endTime: form.endTime,
+          location,
+          requiredCount,
+          assignedMembers,
+          assignedMemberIds,
+          remarks,
+          createdBy: currentUser?.uid || "",
+          createdByName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        void onAuditLog(
+          "新增值勤 Add Duty",
+          docRef.id,
+          title,
+          `日期: ${dateRangeLabel} | 地點: ${location} | 人數: ${assignedMembers.length}/${requiredCount}`,
+        );
+      }
+
+      onNotify({ type: "success", message: t("duty_saved_success") });
+      setShowModal(false);
+      setEditingDuty(null);
+    } catch (error: any) {
+      console.error("Failed to save duty:", error);
+      onNotify({
+        type: "error",
+        message: error?.message || "儲存值勤失敗，請檢查權限設定",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteDuty = async (duty: Duty) => {
+    if (!window.confirm(t("duty_delete_confirm", { title: duty.title }))) {
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, "duties", duty.id));
+      void onAuditLog(
+        "刪除值勤 Delete Duty",
+        duty.id,
+        duty.title,
+        `日期: ${duty.date} ${duty.startTime}-${duty.endTime}`,
+      );
+      onNotify({ type: "success", message: t("duty_deleted_success") });
+    } catch (error: any) {
+      console.error("Failed to delete duty:", error);
+      onNotify({
+        type: "error",
+        message: error?.message || "刪除值勤失敗，請檢查權限設定",
+      });
+    }
+  };
+
+  const handleImportFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setIsParsingImport(true);
+    try {
+      const result = await parseDutySpreadsheet(file, duties, todayStr);
+      if (result.rows.length === 0) {
+        onNotify({
+          type: "info",
+          message: t("duty_import_no_matches"),
+        });
+        return;
+      }
+      setImportFileName(file.name);
+      setImportParseResult(result);
+      setImportRows(result.rows);
+      setImportHidePast(true);
+      setShowImportModal(true);
+    } catch (error: any) {
+      console.error("Duty import parse error:", error);
+      onNotify({
+        type: "error",
+        message: error?.message || "解析檔案失敗，請確認格式正確。",
+      });
+    } finally {
+      setIsParsingImport(false);
+    }
+  };
+
+  const visibleImportRows = useMemo(
+    () => (importHidePast ? importRows.filter((r) => !r.isPast) : importRows),
+    [importRows, importHidePast],
+  );
+
+  const selectedImportRows = useMemo(
+    () =>
+      importRows.filter((r) => r.selected && (!importHidePast || !r.isPast)),
+    [importRows, importHidePast],
+  );
+
+  const toggleImportRowSelected = (rowNumber: number) => {
+    setImportRows((prev) =>
+      prev.map((row) =>
+        row.rowNumber === rowNumber
+          ? { ...row, selected: !row.selected }
+          : row,
+      ),
+    );
+  };
+
+  const updateImportRowRequiredCount = (rowNumber: number, raw: string) => {
+    const trimmed = raw.trim();
+    const safeCount =
+      trimmed === ""
+        ? 0
+        : Math.min(200, Math.max(0, Math.floor(Number(trimmed) || 0)));
+    setImportRows((prev) =>
+      prev.map((row) =>
+        row.rowNumber === rowNumber
+          ? { ...row, requiredCount: safeCount }
+          : row,
+      ),
+    );
+  };
+
+  const setAllVisibleImportSelection = (select: boolean) => {
+    setImportRows((prev) =>
+      prev.map((row) => {
+        if (importHidePast && row.isPast) return { ...row, selected: false };
+        if (select && row.isDuplicate) return row;
+        return { ...row, selected: select };
+      }),
+    );
+  };
+
+  const handleConfirmImportDuties = async () => {
+    if (selectedImportRows.length === 0) {
+      onNotify({ type: "error", message: t("duty_import_none_selected") });
+      return;
+    }
+
+    setIsImportingDuties(true);
+    try {
+      const createdByName = currentUserProfile
+        ? `${(currentUserProfile.rank || "").toUpperCase()} ${currentUserProfile.displayName || ""}`.trim()
+        : currentUser?.displayName || "";
+
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < selectedImportRows.length; i += CHUNK_SIZE) {
+        const chunk = selectedImportRows.slice(i, i + CHUNK_SIZE);
+        const batch = writeBatch(db);
+        chunk.forEach((row) => {
+          const docRef = doc(collection(db, "duties"));
+          batch.set(docRef, {
+            title: row.title,
+            date: row.date,
+            endDate: row.endDate,
+            startTime: row.startTime,
+            endTime: row.endTime,
+            location: row.location,
+            requiredCount: Math.min(200, Math.max(0, Math.floor(row.requiredCount || 0))),
+            assignedMembers: [],
+            assignedMemberIds: [],
+            remarks: row.remarks,
+            createdBy: currentUser?.uid || "",
+            createdByName,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+
+      void onAuditLog(
+        "批次匯入值勤 Batch Import Duties",
+        "DUTIES_IMPORT",
+        importFileName || "Excel/CSV Import",
+        `匯入: ${selectedImportRows.length} 筆, 略過未派更: ${importParseResult?.ignoredNotAssigned ?? 0}, 非CWB: ${importParseResult?.ignoredNonCwb ?? 0}`,
+      );
+
+      onNotify({
+        type: "success",
+        message: t("duty_import_success", { count: selectedImportRows.length }),
+      });
+      setShowImportModal(false);
+      setImportParseResult(null);
+      setImportRows([]);
+    } catch (error: any) {
+      console.error("Failed to batch import duties:", error);
+      onNotify({
+        type: "error",
+        message: error?.message || "匯入值勤失敗，請檢查權限設定",
+      });
+    } finally {
+      setIsImportingDuties(false);
+    }
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-500 pb-20">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 bg-indigo-50 text-indigo-700 rounded-2xl flex items-center justify-center shadow-sm shrink-0">
+            <CalendarCog size={24} />
+          </div>
+          <div>
+            <h1 className="text-xl md:text-3xl font-black tracking-tight text-m3-on-surface">
+              {t("nav_duty_manage")}
+            </h1>
+            <p className="text-xs font-bold text-m3-on-surface-variant opacity-70 mt-0.5">
+              {t("duty_manage_subtitle")}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.csv"
+            onChange={handleImportFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={isParsingImport}
+            onClick={() => fileInputRef.current?.click()}
+            className="m3-button-tonal flex items-center gap-2 text-xs md:text-sm font-bold"
+          >
+            {isParsingImport ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <Upload size={16} />
+            )}
+            <span>{t("duty_upload_btn")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="m3-button-primary flex items-center gap-2 text-xs md:text-sm font-bold shadow-md"
+          >
+            <Plus size={18} />
+            <span>{t("duty_add_btn")}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filters + Search */}
+      <div className="bg-white rounded-[28px] border border-m3-outline/10 p-4 md:p-5 shadow-sm flex flex-col md:flex-row gap-3 md:items-center justify-between">
+        <div className="flex flex-wrap gap-1.5 bg-m3-surface-container p-1 rounded-2xl w-fit">
+          {(["upcoming", "understaffed", "past"] as ManageFilter[]).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-bold transition-all",
+                filter === tab
+                  ? "bg-white text-m3-on-surface shadow-sm"
+                  : "text-m3-on-surface-variant hover:text-m3-on-surface",
+              )}
+            >
+              {tab === "upcoming"
+                ? t("duty_tab_upcoming")
+                : tab === "understaffed"
+                  ? t("duty_tab_understaffed")
+                  : t("duty_tab_past")}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full md:w-80">
+          <Search
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-m3-on-surface-variant/60"
+            size={16}
+          />
+          <input
+            type="text"
+            placeholder={t("duty_search_placeholder")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full bg-m3-surface-container border border-m3-outline/15 focus:bg-white focus:border-m3-primary rounded-2xl pl-10 pr-4 py-2.5 text-sm font-semibold outline-none transition-all"
+          />
+        </div>
+      </div>
+
+      {/* Duty Cards */}
+      {filteredDuties.length === 0 ? (
+        <div className="py-24 text-center bg-white rounded-[32px] border border-dashed border-m3-outline/20 space-y-4">
+          <CalendarCog
+            size={48}
+            className="mx-auto text-m3-on-surface-variant/25"
+          />
+          <p className="text-sm font-bold text-m3-on-surface-variant">
+            {t("duty_no_duties")}
+          </p>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="m3-button-tonal inline-flex items-center gap-2 text-xs font-bold"
+          >
+            <Plus size={16} />
+            <span>{t("duty_add_btn")}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filteredDuties.map((duty) => {
+            const assigned = duty.assignedMembers || [];
+            const shortage = Math.max(0, (duty.requiredCount || 0) - assigned.length);
+            const effectiveEndDate = duty.endDate || duty.date;
+            const isOvernight = effectiveEndDate > duty.date;
+
+            return (
+              <div
+                key={duty.id}
+                className="bg-white rounded-[28px] border border-m3-outline/10 p-5 md:p-6 shadow-sm space-y-4"
+              >
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-3 py-1 rounded-full text-xs font-black bg-m3-surface-container text-m3-on-surface">
+                        {isOvernight
+                          ? `${duty.date} → ${effectiveEndDate}`
+                          : duty.date}
+                      </span>
+                      {isOvernight && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          {t("duty_overnight_badge")}
+                        </span>
+                      )}
+                      {(duty.requiredCount || 0) === 0 ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-m3-surface-container/70 text-m3-on-surface-variant">
+                            <Users size={12} />
+                            {t("duty_assigned_only_badge", { count: assigned.length })}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                            {t("duty_headcount_tbd")}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-m3-surface-container/70 text-m3-on-surface-variant">
+                            <Users size={12} />
+                            {assigned.length} / {duty.requiredCount}
+                          </span>
+                          {shortage > 0 ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <AlertTriangle size={12} />
+                              {t("duty_shortage_badge", { count: shortage })}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <CheckCircle2 size={12} />
+                              {t("duty_full_badge")}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <h3 className="text-lg md:text-xl font-black text-m3-on-surface">
+                      {duty.title}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs md:text-sm font-semibold text-m3-on-surface-variant">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock size={14} className="text-m3-primary" />
+                        {isOvernight
+                          ? `${duty.date} ${duty.startTime} – ${effectiveEndDate} ${duty.endTime}`
+                          : `${duty.startTime} – ${duty.endTime}`}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin size={14} className="text-m3-primary" />
+                        {duty.location}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(duty)}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-m3-primary-container text-m3-on-primary-container hover:bg-m3-primary-container/80 text-xs font-bold transition-all"
+                    >
+                      <Edit size={14} />
+                      <span>{t("edit")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDuty(duty)}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-50 text-red-700 border border-red-100 hover:bg-red-100 text-xs font-bold transition-all"
+                    >
+                      <Trash2 size={14} />
+                      <span>{t("delete")}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Assigned Members */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+                    {t("duty_field_assigned")} ({assigned.length})
+                  </p>
+                  {assigned.length === 0 ? (
+                    <p className="text-xs font-semibold text-m3-on-surface-variant/60 italic">
+                      {t("duty_no_assigned_yet")}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {assigned.map((m, idx) => (
+                        <span
+                          key={`${duty.id}-${m.uid || idx}`}
+                          className="px-3 py-1 rounded-full text-xs font-bold bg-m3-surface border border-m3-outline/15 text-m3-on-surface"
+                        >
+                          {m.rank ? `[${m.rank}] ` : ""}
+                          {m.displayName}
+                          {m.memberNumber ? ` (${m.memberNumber})` : ""}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {duty.remarks && (
+                  <div className="bg-m3-surface-container/70 border border-m3-outline/10 rounded-2xl px-3.5 py-2.5 text-xs font-medium text-m3-on-surface-variant flex items-start gap-2">
+                    <FileText size={14} className="shrink-0 mt-0.5 opacity-60" />
+                    <span className="whitespace-pre-wrap break-words">
+                      {duty.remarks}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add / Edit Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[120] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-5 border-b border-m3-outline/10 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-m3-primary-container text-m3-primary flex items-center justify-center">
+                  <CalendarCog size={20} />
+                </div>
+                <h2 className="text-lg font-black text-m3-on-surface">
+                  {editingDuty ? t("duty_edit_title") : t("duty_add_title")}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveDuty}
+              className="flex flex-col flex-1 overflow-hidden"
+            >
+              <div className="p-6 space-y-5 overflow-y-auto flex-1">
+                {/* Title */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                    {t("duty_field_title")} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={150}
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                  />
+                </div>
+
+                {/* Start & End Date / Time */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                      {t("duty_field_start_date")} *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={form.date}
+                      onChange={(e) => {
+                        const newDate = e.target.value;
+                        setForm((prev) => ({
+                          ...prev,
+                          date: newDate,
+                          endDate:
+                            prev.endDate === prev.date || prev.endDate < newDate
+                              ? newDate
+                              : prev.endDate,
+                        }));
+                      }}
+                      className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                      {t("duty_field_start_time")} *
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={form.startTime}
+                      onChange={(e) =>
+                        setForm({ ...form, startTime: e.target.value })
+                      }
+                      className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                      {t("duty_field_end_date")} *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={form.date}
+                      value={form.endDate}
+                      onChange={(e) =>
+                        setForm({ ...form, endDate: e.target.value })
+                      }
+                      className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                      {t("duty_field_end_time")} *
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={form.endTime}
+                      onChange={(e) =>
+                        setForm({ ...form, endTime: e.target.value })
+                      }
+                      className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Location & Required Count */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                      {t("duty_field_location")} *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={200}
+                      value={form.location}
+                      onChange={(e) =>
+                        setForm({ ...form, location: e.target.value })
+                      }
+                      className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                      {t("duty_field_required")} *
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      placeholder={t("duty_headcount_tbd_placeholder")}
+                      value={form.requiredCount > 0 ? form.requiredCount : ""}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          requiredCount:
+                            e.target.value.trim() === ""
+                              ? 0
+                              : Math.min(200, Math.max(0, Math.floor(Number(e.target.value) || 0))),
+                        })
+                      }
+                      className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Member Roster Picker (strictly from system users per A4) */}
+                <div className="space-y-2.5 bg-white border border-m3-outline/15 rounded-2xl p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-m3-on-surface uppercase tracking-wider">
+                      {t("duty_field_assigned")}
+                    </label>
+                    <span className="text-xs font-bold text-m3-primary bg-m3-primary-container/60 px-2.5 py-0.5 rounded-full">
+                      {form.requiredCount > 0
+                        ? t("duty_selected_count", {
+                            selected: form.assignedMembers.length,
+                            required: form.requiredCount,
+                          })
+                        : `${t("duty_assigned_only_badge", { count: form.assignedMembers.length })} · ${t("duty_headcount_tbd")}`}
+                    </span>
+                  </div>
+
+                  {/* Selected Chips */}
+                  {form.assignedMembers.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pb-2 border-b border-m3-outline/10">
+                      {form.assignedMembers.map((m) => (
+                        <span
+                          key={m.uid}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-m3-primary text-white text-xs font-bold"
+                        >
+                          <span>
+                            {m.rank ? `[${m.rank}] ` : ""}
+                            {m.displayName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeSelectedMember(m.uid)}
+                            className="hover:opacity-75"
+                          >
+                            <X size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Search Input */}
+                  <div className="relative">
+                    <Search
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-m3-on-surface-variant/60"
+                      size={15}
+                    />
+                    <input
+                      type="text"
+                      placeholder={t("duty_search_members")}
+                      value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)}
+                      className="w-full bg-m3-surface-container border border-m3-outline/15 rounded-xl pl-9 pr-3 py-2 text-xs font-semibold outline-none focus:border-m3-primary"
+                    />
+                  </div>
+
+                  {/* Scrollable Roster List */}
+                  <div className="max-h-48 overflow-y-auto divide-y divide-m3-outline/10 border border-m3-outline/10 rounded-xl">
+                    {filteredRosterUsers.length === 0 ? (
+                      <div className="p-4 text-center text-xs font-semibold text-m3-on-surface-variant">
+                        -
+                      </div>
+                    ) : (
+                      filteredRosterUsers.map((u) => {
+                        const selected = form.assignedMembers.some(
+                          (m) => m.uid === u.uid,
+                        );
+                        return (
+                          <button
+                            key={u.uid}
+                            type="button"
+                            onClick={() => toggleMemberSelection(u)}
+                            className={cn(
+                              "w-full flex items-center justify-between px-3.5 py-2.5 text-left transition-colors text-xs",
+                              selected
+                                ? "bg-m3-primary-container/35"
+                                : "hover:bg-m3-surface-container/60",
+                            )}
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-m3-on-surface">
+                                {u.displayName}
+                              </span>
+                              <span className="ml-2 text-m3-on-surface-variant font-semibold">
+                                {(u.rank || "").toUpperCase()}
+                                {u.memberNumber ? ` · ${u.memberNumber}` : ""}
+                              </span>
+                            </div>
+                            <div
+                              className={cn(
+                                "w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors",
+                                selected
+                                  ? "bg-m3-primary border-m3-primary text-white"
+                                  : "border-m3-outline/40 bg-white",
+                              )}
+                            >
+                              {selected && <Check size={13} strokeWidth={3} />}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Remarks */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                    {t("duty_field_remarks")}
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={1000}
+                    value={form.remarks}
+                    onChange={(e) => setForm({ ...form, remarks: e.target.value })}
+                    className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-medium outline-none resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-m3-outline/10 bg-white flex items-center justify-end gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="m3-button-secondary text-xs font-bold"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="m3-button-primary text-xs font-bold px-8"
+                >
+                  {isSaving ? t("processing") : t("save_changes")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Import Preview Modal */}
+      {showImportModal && importParseResult && (
+        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[125] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-5 border-b border-m3-outline/10 flex items-center justify-between bg-white shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-m3-primary-container text-m3-primary flex items-center justify-center shrink-0">
+                  <Upload size={20} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-black text-m3-on-surface truncate">
+                    {t("duty_import_modal_title")}
+                  </h2>
+                  <p className="text-xs font-semibold text-m3-on-surface-variant truncate">
+                    {importFileName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isImportingDuties}
+                onClick={() => setShowImportModal(false)}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant shrink-0"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Summary & Controls */}
+            <div className="px-6 py-4 bg-m3-surface-container/60 border-b border-m3-outline/10 space-y-3 shrink-0">
+              <div className="text-xs font-bold text-m3-on-surface bg-white border border-m3-outline/15 rounded-2xl px-4 py-2.5">
+                {t("duty_import_summary", {
+                  total: importParseResult.totalRows,
+                  matched: importParseResult.rows.length,
+                  notAssigned: importParseResult.ignoredNotAssigned,
+                  nonCwb: importParseResult.ignoredNonCwb,
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={importHidePast}
+                    onChange={(e) => setImportHidePast(e.target.checked)}
+                    className="rounded border-m3-outline/40 text-m3-primary focus:ring-m3-primary"
+                  />
+                  <span>{t("duty_import_hide_past")}</span>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAllVisibleImportSelection(true)}
+                    className="px-3 py-1.5 rounded-xl bg-white border border-m3-outline/15 text-xs font-bold text-m3-on-surface hover:bg-m3-surface-container transition-all"
+                  >
+                    {t("duty_import_select_all")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllVisibleImportSelection(false)}
+                    className="px-3 py-1.5 rounded-xl bg-white border border-m3-outline/15 text-xs font-bold text-m3-on-surface-variant hover:bg-m3-surface-container transition-all"
+                  >
+                    {t("duty_import_deselect_all")}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Preview Table */}
+            <div className="flex-1 overflow-auto bg-white">
+              {visibleImportRows.length === 0 ? (
+                <div className="py-16 text-center text-sm font-bold text-m3-on-surface-variant">
+                  {t("duty_no_duties")}
+                </div>
+              ) : (
+                <table className="w-full text-left border-collapse min-w-[680px]">
+                  <thead className="sticky top-0 bg-m3-surface-container text-[11px] font-black uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/15 z-10">
+                    <tr>
+                      <th className="w-12 px-4 py-3 text-center">#</th>
+                      <th className="px-3 py-3 whitespace-nowrap">
+                        {t("duty_field_date")} / 時間
+                      </th>
+                      <th className="px-3 py-3">
+                        {t("duty_field_title")} / {t("duty_field_location")}
+                      </th>
+                      <th className="w-28 px-3 py-3 text-center whitespace-nowrap">
+                        {t("duty_field_required")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-m3-outline/10 text-xs">
+                    {visibleImportRows.map((row) => (
+                      <tr
+                        key={row.rowNumber}
+                        className={cn(
+                          "transition-colors",
+                          row.selected
+                            ? "bg-m3-primary-container/20"
+                            : "hover:bg-m3-surface-container/40",
+                          row.isDuplicate && "opacity-70",
+                        )}
+                      >
+                        <td className="px-4 py-3 text-center align-top">
+                          <input
+                            type="checkbox"
+                            checked={row.selected}
+                            onChange={() =>
+                              toggleImportRowSelected(row.rowNumber)
+                            }
+                            className="w-4 h-4 rounded border-m3-outline/40 text-m3-primary focus:ring-m3-primary mt-0.5 cursor-pointer"
+                          />
+                        </td>
+                        <td className="px-3 py-3 align-top whitespace-nowrap">
+                          <div className="font-black text-m3-on-surface">
+                            {row.isOvernight
+                              ? `${row.date} → ${row.endDate}`
+                              : row.date}
+                          </div>
+                          <div className="text-m3-on-surface-variant font-semibold mt-0.5">
+                            {row.startTime} – {row.endTime}
+                          </div>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {row.isOvernight && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                {t("duty_overnight_badge")}
+                              </span>
+                            )}
+                            {row.isDuplicate && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                {t("duty_import_duplicate_badge")}
+                              </span>
+                            )}
+                            {row.isPast && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600">
+                                {t("duty_import_past_badge")}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-m3-on-surface">
+                              {row.title}
+                            </span>
+                            {row.isMultiDivision && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                {t("duty_import_multidiv_hint")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-m3-on-surface-variant font-medium mt-0.5 flex items-center gap-1">
+                            <MapPin size={12} className="shrink-0 opacity-60" />
+                            <span>{row.location}</span>
+                          </div>
+                          {row.remarks && (
+                            <div className="text-[11px] text-m3-on-surface-variant/70 mt-1 break-words">
+                              {row.remarks}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 text-center align-top">
+                          <input
+                            type="number"
+                            min={0}
+                            max={200}
+                            placeholder={t("duty_headcount_tbd_placeholder")}
+                            value={row.requiredCount > 0 ? row.requiredCount : ""}
+                            onChange={(e) =>
+                              updateImportRowRequiredCount(
+                                row.rowNumber,
+                                e.target.value,
+                              )
+                            }
+                            className="w-24 text-center bg-m3-surface border border-m3-outline/20 focus:border-m3-primary rounded-xl px-2 py-1.5 font-bold outline-none"
+                          />
+                          {row.requiredCount === 0 && (
+                            <div className="text-[10px] font-bold text-slate-500 mt-1">
+                              {t("duty_headcount_tbd")}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-m3-outline/10 bg-white flex items-center justify-end gap-3 shrink-0">
+              <button
+                type="button"
+                disabled={isImportingDuties}
+                onClick={() => setShowImportModal(false)}
+                className="m3-button-secondary text-xs font-bold"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={isImportingDuties || selectedImportRows.length === 0}
+                onClick={handleConfirmImportDuties}
+                className="m3-button-primary text-xs font-bold px-6 inline-flex items-center gap-2"
+              >
+                {isImportingDuties && (
+                  <Loader2 size={14} className="animate-spin" />
+                )}
+                <span>
+                  {t("duty_import_confirm_btn", {
+                    count: selectedImportRows.length,
+                  })}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default DutyManagement;

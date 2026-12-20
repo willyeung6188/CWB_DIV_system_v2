@@ -42,6 +42,15 @@ service cloud.firestore {
       );
     }
 
+    function isDutyManager() {
+      return isSignedIn() && (
+        isAdmin() ||
+        (exists(userDocPath(request.auth.uid)) &&
+         get(userDocPath(request.auth.uid)).data.role == 'duty_admin' &&
+         get(userDocPath(request.auth.uid)).data.get('disabled', false) != true)
+      );
+    }
+
     // Active registered user (blocks disabled accounts even in Firestore-only disable mode)
     function isActiveUser() {
       return isSignedIn() && (
@@ -82,7 +91,7 @@ service cloud.firestore {
              data.keys().hasOnly(allowedFields) &&
              data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
              data.email is string && data.email.size() >= 3 && data.email.size() <= 255 &&
-             data.role in ['admin', 'user'] &&
+             data.role in ['admin', 'duty_admin', 'user'] &&
              data.displayName is string && data.displayName.size() <= 100 &&
              data.rank is string && data.rank.size() <= 20 &&
              data.memberNumber is string && data.memberNumber.size() <= 20 &&
@@ -91,9 +100,9 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // Strictly protect PII: only admins or the profile owner can read a user profile
-      allow get: if isAdmin() || isOwner(userId);
-      allow list: if isAdmin();
+      // Protect PII: only admins, duty_admins, or the profile owner can read a user profile
+      allow get: if isDutyManager() || isOwner(userId);
+      allow list: if isDutyManager();
 
       // Prevent privilege escalation on self-registration:
       // Non-admins can ONLY create their own profile with role == 'user', matching email/uid, and disabled == false
@@ -334,6 +343,54 @@ service cloud.firestore {
                     isValidIssue(incoming()) &&
                     issueId == incoming().id;
       allow update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 7. Duties (Roster Management)
+    // ===============================================================
+
+    function isValidDuty(data) {
+      let required = [
+        'title', 'date', 'startTime', 'endTime', 'location',
+        'requiredCount', 'assignedMembers', 'assignedMemberIds',
+        'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'location',
+        'requiredCount', 'assignedMembers', 'assignedMemberIds',
+        'remarks', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) &&
+             data.keys().hasOnly(allowed) &&
+             optionalString(data, 'id', 128) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             (!('endDate' in data) || data.endDate == null || (data.endDate is string && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+             data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 10 &&
+             data.endTime is string && data.endTime.size() >= 1 && data.endTime.size() <= 10 &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
+             data.requiredCount is int && data.requiredCount >= 0 && data.requiredCount <= 200 &&
+             data.assignedMembers is list && data.assignedMembers.size() <= 200 &&
+             data.assignedMemberIds is list && data.assignedMemberIds.size() <= 200 &&
+             optionalString(data, 'remarks', 1000) &&
+             optionalString(data, 'createdBy', 128) &&
+             optionalString(data, 'createdByName', 150) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    match /duties/{dutyId} {
+      allow read: if isActiveUser();
+      allow create: if isDutyManager() &&
+                    isValidId(dutyId) &&
+                    isValidDuty(incoming()) &&
+                    incoming().createdAt == request.time &&
+                    incoming().updatedAt == request.time;
+      allow update: if isDutyManager() &&
+                    isValidDuty(incoming()) &&
+                    incoming().createdAt == existing().createdAt &&
+                    incoming().updatedAt == request.time;
+      allow delete: if isDutyManager();
     }
   }
 }

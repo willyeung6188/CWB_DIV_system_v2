@@ -660,7 +660,12 @@ async function startServer() {
         uid: decoded.uid,
         displayName: sanitizeSingleLine(decoded.name || preRegData.displayName || "Anonymous", 100),
         email,
-        role: preRegData.role === "admin" ? "admin" : "user",
+        role:
+          preRegData.role === "admin"
+            ? "admin"
+            : preRegData.role === "duty_admin"
+              ? "duty_admin"
+              : "user",
         rank: sanitizeSingleLine(preRegData.rank || "", 20).toUpperCase(),
         memberNumber: sanitizeSingleLine(preRegData.memberNumber || "", 20),
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -739,7 +744,12 @@ async function startServer() {
   app.post("/api/admin/users/create", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
     const email = extractCleanEmail(req.body?.email);
     const displayName = sanitizeSingleLine(req.body?.displayName, 100);
-    const role = req.body?.role === "admin" ? "admin" : "user";
+    const role =
+      req.body?.role === "admin"
+        ? "admin"
+        : req.body?.role === "duty_admin"
+          ? "duty_admin"
+          : "user";
     const rank = sanitizeSingleLine(req.body?.rank || "", 20).toUpperCase();
     const memberNumber = sanitizeSingleLine(req.body?.memberNumber || "", 20);
 

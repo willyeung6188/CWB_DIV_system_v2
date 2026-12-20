@@ -5,8 +5,6 @@ import {
   Search,
   FileSpreadsheet,
   FileDown,
-  CheckCircle2,
-  AlertCircle,
   Plus,
   ArrowRightLeft,
   RotateCcw,
@@ -24,7 +22,6 @@ import {
   PackageCheck,
   UserMinus,
   FilterX,
-  Info,
 } from "lucide-react";
 import { format } from "date-fns";
 import { UniformItem, UniformRecord } from "../types";
@@ -52,7 +49,7 @@ interface UniformHistoryProps {
   uniformItems: UniformItem[];
   uniformHistorySearch: string;
   setUniformHistorySearch: (val: string) => void;
-  quickActionResult: { type: "success" | "error" | "info"; message: string } | null;
+  quickActionResult?: { type: "success" | "error" | "info"; title?: string; message: string } | null;
   formatDateTime: (date: any) => string;
   setSelectedUniformRecord: (record: UniformRecord) => void;
   setPicSignatureData: (val: string | null) => void;
@@ -494,29 +491,6 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-500 pb-20">
-      {/* Banner Feedback */}
-      {quickActionResult && (
-        <div
-          className={cn(
-            "p-5 rounded-3xl border-2 flex items-center gap-4 animate-in fade-in slide-in-from-top-4 duration-300",
-            quickActionResult.type === "success"
-              ? "bg-green-50 border-green-200 text-green-700"
-              : quickActionResult.type === "info"
-                ? "bg-blue-50 border-blue-200 text-blue-800"
-                : "bg-red-50 border-red-200 text-red-700",
-          )}
-        >
-          {quickActionResult.type === "success" ? (
-            <CheckCircle2 size={24} className="shrink-0" />
-          ) : quickActionResult.type === "info" ? (
-            <Info size={24} className="shrink-0" />
-          ) : (
-            <AlertCircle size={24} className="shrink-0" />
-          )}
-          <p className="font-bold text-sm">{quickActionResult.message}</p>
-        </div>
-      )}
-
       {/* Page Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="flex items-center gap-4">

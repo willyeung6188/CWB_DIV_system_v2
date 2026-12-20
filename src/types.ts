@@ -42,15 +42,42 @@ export interface BorrowRecord {
 
 export type UserRank = 'DP' | 'DSVP' | 'DVP' | 'ASUPT' | 'ASUPT(M)' | 'ASUPT(N)' | 'SAO(N)' | 'AO(N)' | 'SAO' | 'AO' | 'PAO' | 'SGT' | 'CPL' | 'M' | '';
 
+export type UserRole = 'admin' | 'duty_admin' | 'user';
+
 export interface UserProfile {
   uid: string;
   displayName: string;
   email: string;
-  role: 'admin' | 'user';
+  role: UserRole;
   rank: UserRank;
   memberNumber: string;
   createdAt?: any; // Using any for serverTimestamp
   disabled?: boolean;
+}
+
+export interface DutyAssignedMember {
+  uid: string;
+  displayName: string;
+  rank: string;
+  memberNumber: string;
+}
+
+export interface Duty {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD (start date)
+  endDate?: string; // YYYY-MM-DD (optional end date; defaults to date for single-day shifts)
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  location: string;
+  requiredCount: number;
+  assignedMembers: DutyAssignedMember[];
+  assignedMemberIds: string[];
+  remarks?: string;
+  createdBy?: string;
+  createdByName?: string;
+  createdAt?: any;
+  updatedAt?: any;
 }
 
 export type UniformCategory = 'President' | 'Member' | 'Officer';

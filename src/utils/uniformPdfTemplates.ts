@@ -809,7 +809,8 @@ export const getCommonVoucherStyles = (): string => `
     padding: 0;
     background: #ffffff;
     color: #191c18;
-    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", Arial, sans-serif;
+    font-family: "Inter", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
     line-height: 1.45;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -821,7 +822,7 @@ export const getCommonVoucherStyles = (): string => `
     padding: 24px 28px 28px;
     background: #ffffff;
   }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .mono { font-family: inherit; font-variant-numeric: tabular-nums; }
   .num { font-variant-numeric: tabular-nums; }
   .small { font-size: 11px !important; }
 

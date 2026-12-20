@@ -9,7 +9,7 @@ import Papa from "papaparse";
 import { format } from "date-fns";
 import { collection, doc, writeBatch, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { db, auth, adminCreateUser, resetPassword } from "../firebase";
-import { UserProfile, Equipment } from "../types";
+import { UserProfile, Equipment, UserRole } from "../types";
 import { cn } from "../lib/utils";
 import { sanitizeSpreadsheetCell, generateStrongRandomPassword } from "../lib/sanitize";
 import { StatusBadge } from "./StatusBadge";
@@ -33,7 +33,7 @@ interface AdminPanelProps {
   setShowEditUserModal: (show: boolean) => void;
   handleAmendUserPassword: (user: UserProfile) => void;
   handleToggleUserStatus: (user: UserProfile) => void;
-  toggleUserRole: (user: UserProfile) => void;
+  updateUserRole: (user: UserProfile, newRole: UserRole) => void;
   handleMigrateEquipmentIDs: () => void;
   handleBatchQrCodes: () => void;
   setQrData: (data: { name: string; code: string }[]) => void;
@@ -45,6 +45,17 @@ interface AdminPanelProps {
   setIsImporting: (val: boolean) => void;
   formatDateTime: (date: any) => string;
   handleImportCSV: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onNotify?: (payload: {
+    type: "success" | "error" | "info";
+    title?: string;
+    message: string;
+  }) => void;
+  onAuditLog?: (
+    action: string,
+    targetId: string,
+    targetName: string,
+    details?: string,
+  ) => void | Promise<void>;
 }
 
 const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -66,7 +77,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   setShowEditUserModal,
   handleAmendUserPassword,
   handleToggleUserStatus,
-  toggleUserRole,
+  updateUserRole,
   handleMigrateEquipmentIDs,
   handleBatchQrCodes,
   setQrData,
@@ -78,6 +89,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   setIsImporting,
   formatDateTime,
   handleImportCSV: propHandleImportCSV,
+  onNotify,
+  onAuditLog,
 }) => {
   const [adminSubTab, setAdminSubTab] = React.useState<"console" | "debug">("console");
   
@@ -149,11 +162,11 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           } else if (toAdd.length > 0) {
             await executeImport(toAdd, []);
           } else {
-            alert(t("import_invalid"));
+            onNotify?.({ type: "error", message: t("import_invalid") });
           }
         } catch (error) {
           console.error("Import error:", error);
-          alert(t("import_failed"));
+          onNotify?.({ type: "error", message: t("import_failed") });
         } finally {
           setIsImporting(false);
           if (event.target) event.target.value = "";
@@ -182,10 +195,16 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           lastUpdated: serverTimestamp(),
         });
       }
-      alert(t("import_success"));
+      void onAuditLog?.(
+        "批次匯入裝備 Batch Import Equipment",
+        "EQUIPMENT_IMPORT",
+        "裝備名冊匯入",
+        `新增: ${toAdd.length}, 更新: ${toUpdate.length}`,
+      );
+      onNotify?.({ type: "success", message: t("import_success") });
     } catch (error) {
       console.error("Execution error:", error);
-      alert(t("import_error"));
+      onNotify?.({ type: "error", message: t("import_error") });
     } finally {
       setIsImporting(false);
     }
@@ -276,7 +295,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     const file = e.target.files?.[0];
     if (!file || userProfile?.role !== "admin") return;
 
-    alert(t("import_starting"));
+    onNotify?.({ type: "info", message: t("import_starting") });
     
     Papa.parse(file, {
       header: true,
@@ -309,7 +328,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   body: JSON.stringify({
                     email,
                     displayName,
-                    role: role === "admin" ? "admin" : "user",
+                    role:
+                      role === "admin"
+                        ? "admin"
+                        : role === "duty_admin"
+                          ? "duty_admin"
+                          : "user",
                     rank: rank.toUpperCase(),
                     memberNumber,
                   }),
@@ -327,7 +351,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   uid: newUser.uid,
                   displayName,
                   email,
-                  role: role === "admin" ? "admin" : "user",
+                  role:
+                    role === "admin"
+                      ? "admin"
+                      : role === "duty_admin"
+                        ? "duty_admin"
+                        : "user",
                   rank: rank.toUpperCase(),
                   memberNumber,
                   createdAt: serverTimestamp(),
@@ -347,10 +376,19 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               errorCount++;
             }
           }
-          alert(t("import_result", { success: successCount, error: errorCount }));
+          void onAuditLog?.(
+            "批次匯入隊員 Batch Import Users",
+            "USERS_IMPORT",
+            "隊員名冊匯入",
+            `成功: ${successCount}, 失敗: ${errorCount}`,
+          );
+          onNotify?.({
+            type: "success",
+            message: t("import_result", { success: successCount, error: errorCount }),
+          });
         } catch (error) {
           console.error("Batch import error:", error);
-          alert(t("import_error"));
+          onNotify?.({ type: "error", message: t("import_error") });
         } finally {
           if (e.target) e.target.value = "";
         }
@@ -506,10 +544,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                       "px-3 py-1 text-[9px] font-black uppercase tracking-widest rounded-lg shadow-sm border",
                       u.role === "admin"
                         ? "bg-m3-primary text-m3-on-primary border-m3-primary/10"
-                        : "bg-m3-secondary-container text-m3-on-secondary-container border-m3-secondary/10",
+                        : u.role === "duty_admin"
+                          ? "bg-indigo-100 text-indigo-800 border-indigo-200"
+                          : "bg-m3-secondary-container text-m3-on-secondary-container border-m3-secondary/10",
                     )}
                   >
-                    {u.role}
+                    {u.role === "duty_admin" ? t("duty_admin") : u.role}
                   </span>
                 </div>
               </div>
@@ -615,10 +655,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                           "px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-full w-fit shadow-sm",
                           u.role === "admin"
                             ? "bg-m3-primary text-m3-on-primary"
-                            : "bg-m3-secondary-container text-m3-on-secondary-container",
+                            : u.role === "duty_admin"
+                              ? "bg-indigo-100 text-indigo-800"
+                              : "bg-m3-secondary-container text-m3-on-secondary-container",
                         )}
                       >
-                        {u.role}
+                        {u.role === "duty_admin" ? t("duty_admin") : u.role}
                       </span>
                       {u.disabled && (
                         <span className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full bg-red-100 text-red-600 w-fit border border-red-200">
@@ -698,24 +740,33 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                                   : t("disable_account")}
                               </button>
                               <div className="h-px bg-m3-outline/10 my-1 mx-2" />
-                              <button
-                                onClick={() => {
-                                  toggleUserRole(u);
-                                  setActiveMenuId(null);
-                                }}
-                                disabled={u.uid === user?.uid}
-                                className={cn(
-                                  "flex items-center gap-3 px-4 py-3 text-sm font-bold w-full text-left hover:bg-m3-surface-variant/30 rounded-2xl transition-colors disabled:opacity-30",
-                                  u.role === "admin"
-                                    ? "text-red-700"
-                                    : "text-m3-primary",
-                                )}
-                              >
-                                <Shield size={18} />
-                                {u.role === "admin"
-                                  ? t("downgrade")
-                                  : t("upgrade")}
-                              </button>
+                              {(["admin", "duty_admin", "user"] as UserRole[])
+                                .filter((r) => r !== u.role)
+                                .map((targetRole) => (
+                                  <button
+                                    key={targetRole}
+                                    onClick={() => {
+                                      updateUserRole(u, targetRole);
+                                      setActiveMenuId(null);
+                                    }}
+                                    disabled={u.uid === user?.uid}
+                                    className={cn(
+                                      "flex items-center gap-3 px-4 py-3 text-sm font-bold w-full text-left hover:bg-m3-surface-variant/30 rounded-2xl transition-colors disabled:opacity-30",
+                                      targetRole === "admin"
+                                        ? "text-m3-primary"
+                                        : targetRole === "duty_admin"
+                                          ? "text-indigo-700"
+                                          : "text-red-700",
+                                    )}
+                                  >
+                                    <Shield size={18} />
+                                    {targetRole === "admin"
+                                      ? t("set_role_admin")
+                                      : targetRole === "duty_admin"
+                                        ? t("set_role_duty_admin")
+                                        : t("set_role_user")}
+                                  </button>
+                                ))}
                             </div>
                           </div>
                         </>

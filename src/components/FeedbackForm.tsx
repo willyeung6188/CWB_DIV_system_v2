@@ -24,9 +24,20 @@ interface FeedbackFormProps {
   user: any;
   userProfile: UserProfile | null;
   t: (key: string, variables?: Record<string, string | number>) => string;
+  onAuditLog?: (
+    action: string,
+    targetId: string,
+    targetName: string,
+    details?: string,
+  ) => void | Promise<void>;
 }
 
-export default function FeedbackForm({ user, userProfile, t }: FeedbackFormProps) {
+export default function FeedbackForm({
+  user,
+  userProfile,
+  t,
+  onAuditLog,
+}: FeedbackFormProps) {
   const [category, setCategory] = React.useState<"bug" | "suggest" | "other">("bug");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
@@ -69,6 +80,12 @@ export default function FeedbackForm({ user, userProfile, t }: FeedbackFormProps
 
       try {
         await setDoc(issueDocRef, issueData);
+        void onAuditLog?.(
+          "提交意見反饋 Feedback",
+          issueId,
+          title.trim(),
+          `類別: ${category}`,
+        );
       } catch (firestoreErr: any) {
         handleFirestoreError(firestoreErr, OperationType.WRITE, `issues/${issueId}`);
       }
