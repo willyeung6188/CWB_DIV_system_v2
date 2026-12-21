@@ -81,6 +81,8 @@ interface DutyManagementProps {
     targetName: string,
     details?: string,
   ) => void | Promise<void>;
+  initialFilter?: ManageFilter;
+  initialFilterNonce?: number;
   t: (key: string, variables?: Record<string, string | number>) => string;
 }
 
@@ -109,12 +111,24 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
   currentUserProfile,
   onNotify,
   onAuditLog,
+  initialFilter,
+  initialFilterNonce,
   t,
 }) => {
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
-  const [filter, setFilter] = useState<ManageFilter>("upcoming");
+  const [filter, setFilter] = useState<ManageFilter>(
+    initialFilter || "upcoming",
+  );
   const [requestSubTab, setRequestSubTab] = useState<RequestSubTab>("pending");
+
+  useEffect(() => {
+    if (!initialFilter || !initialFilterNonce) return;
+    setFilter(initialFilter);
+    if (initialFilter === "requests") {
+      setRequestSubTab("pending");
+    }
+  }, [initialFilter, initialFilterNonce]);
   const [search, setSearch] = useState("");
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(
     null,

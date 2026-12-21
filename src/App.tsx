@@ -236,9 +236,17 @@ function AppContent() {
   const [duties, setDuties] = useState<Duty[]>([]);
   const [dutyRequests, setDutyRequests] = useState<DutyRequest[]>([]);
   const [dutiesLoaded, setDutiesLoaded] = useState(false);
+  const [dutyRequestsLoaded, setDutyRequestsLoaded] = useState(false);
   const [equipmentLoaded, setEquipmentLoaded] = useState(false);
+  const [seenDutyRequestKeys, setSeenDutyRequestKeys] = useState<string[]>([]);
+  const [dismissedDutyRequestKeys, setDismissedDutyRequestKeys] = useState<string[]>([]);
   const [showLoginTodoModal, setShowLoginTodoModal] = useState(false);
+  const [dutyManageNavRequest, setDutyManageNavRequest] = useState<{
+    filter: "upcoming" | "requests";
+    nonce: number;
+  } | null>(null);
   const hasAutoShownTodoRef = useRef<string | null>(null);
+  const lastAutoPoppedReqSigRef = useRef<string>("");
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [auditActionFilter, setAuditActionFilter] = useState<
     "all" | "extend" | "borrow" | "return" | "exchange" | "uniform" | "other"
@@ -2068,11 +2076,34 @@ function AppContent() {
       setDuties([]);
       setDutyRequests([]);
       setDutiesLoaded(false);
+      setDutyRequestsLoaded(false);
       setEquipmentLoaded(false);
+      setSeenDutyRequestKeys([]);
+      setDismissedDutyRequestKeys([]);
       setShowLoginTodoModal(false);
       hasAutoShownTodoRef.current = null;
+      lastAutoPoppedReqSigRef.current = "";
       return;
     }
+
+    const loadStoredKeys = (storageKey: string): string[] => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed)
+          ? parsed.filter((item): item is string => typeof item === "string")
+          : [];
+      } catch {
+        return [];
+      }
+    };
+    setSeenDutyRequestKeys(
+      loadStoredKeys(`cwb_seen_duty_req_results_${user.uid}`),
+    );
+    setDismissedDutyRequestKeys(
+      loadStoredKeys(`cwb_dismissed_duty_req_results_${user.uid}`),
+    );
 
     const eqQuery = query(collection(db, "equipment"), orderBy("name"));
     const unsubscribeEq = onSnapshot(
@@ -2186,9 +2217,11 @@ function AppContent() {
           String(b.createdAt || "").localeCompare(String(a.createdAt || "")),
         );
         setDutyRequests(mapped);
+        setDutyRequestsLoaded(true);
       },
       (error) => {
         console.warn("Duty requests listener warning:", error);
+        setDutyRequestsLoaded(true);
       },
     );
 
@@ -2289,18 +2322,30 @@ function AppContent() {
     [dutyRequests],
   );
 
-  const { upcomingMyDuties7d, myBorrowedEquipment, understaffedDuties7d, todoTotalCount } =
-    useMemo(() => {
-      if (!user || !userProfile) {
-        return {
-          upcomingMyDuties7d: [] as Duty[],
-          myBorrowedEquipment: [] as Equipment[],
-          understaffedDuties7d: [] as Duty[],
-          todoTotalCount: 0,
-        };
-      }
-      const todayStr = format(new Date(), "yyyy-MM-dd");
-      const next7Str = format(addDays(new Date(), 7), "yyyy-MM-dd");
+  const {
+    upcomingMyDuties7d,
+    myBorrowedEquipment,
+    understaffedDuties7d,
+    pendingDutyRequests,
+    myReviewedDutyRequests,
+    unseenReviewedDutyRequestIds,
+    todoTotalCount,
+  } = useMemo(() => {
+    if (!user || !userProfile) {
+      return {
+        upcomingMyDuties7d: [] as Duty[],
+        myBorrowedEquipment: [] as Equipment[],
+        understaffedDuties7d: [] as Duty[],
+        pendingDutyRequests: [] as DutyRequest[],
+        myReviewedDutyRequests: [] as DutyRequest[],
+        unseenReviewedDutyRequestIds: [] as string[],
+        todoTotalCount: 0,
+      };
+    }
+    const todayStr = format(new Date(), "yyyy-MM-dd");
+    const next7Str = format(addDays(new Date(), 7), "yyyy-MM-dd");
+    const cutoff7d = format(addDays(new Date(), -7), "yyyy-MM-dd");
+    const cutoff30d = format(addDays(new Date(), -30), "yyyy-MM-dd");
       const myRank = (userProfile.rank || "").toUpperCase();
       const myMemberNo = (userProfile.memberNumber || "").trim();
 
@@ -2396,18 +2441,124 @@ function AppContent() {
           )
         : [];
 
+      const seenSet = new Set(seenDutyRequestKeys);
+      const dismissedSet = new Set(dismissedDutyRequestKeys);
+      const myReviewed = dutyRequests
+        .filter((req) => {
+          if (req.userId !== user.uid) return false;
+          if (req.status !== "approved" && req.status !== "rejected") {
+            return false;
+          }
+          const reqKey = `${req.id}:${req.status}`;
+          if (dismissedSet.has(reqKey)) return false;
+          const isUnseen = !seenSet.has(reqKey);
+          const reviewedDateStr =
+            typeof req.reviewedAt === "string"
+              ? req.reviewedAt.slice(0, 10)
+              : "";
+          const effectiveDutyEnd = req.dutyEndDate || req.dutyDate || "";
+
+          if (isUnseen) {
+            return (
+              effectiveDutyEnd >= todayStr ||
+              !reviewedDateStr ||
+              reviewedDateStr >= cutoff30d
+            );
+          }
+          return (
+            effectiveDutyEnd >= todayStr ||
+            Boolean(reviewedDateStr && reviewedDateStr >= cutoff7d)
+          );
+        })
+        .sort((a, b) =>
+          String(b.reviewedAt || b.updatedAt || b.createdAt || "").localeCompare(
+            String(a.reviewedAt || a.updatedAt || a.createdAt || ""),
+          ),
+        );
+
+      const unseenReqIds = myReviewed
+        .filter((req) => !seenSet.has(`${req.id}:${req.status}`))
+        .map((req) => req.id);
+
+      const pendingForManagers = isDutyManager
+        ? dutyRequests.filter((req) => req.status === "pending")
+        : [];
+
       return {
         upcomingMyDuties7d: myNext7,
         myBorrowedEquipment: myBorrowed,
         understaffedDuties7d: understaffed,
-        todoTotalCount: myNext7.length + myBorrowed.length + understaffed.length,
+        pendingDutyRequests: pendingForManagers,
+        myReviewedDutyRequests: myReviewed,
+        unseenReviewedDutyRequestIds: unseenReqIds,
+        todoTotalCount:
+          myNext7.length +
+          myBorrowed.length +
+          understaffed.length +
+          pendingForManagers.length +
+          unseenReqIds.length,
       };
-    }, [user, userProfile, duties, equipment, records, isDutyManager]);
+    }, [
+      user,
+      userProfile,
+      duties,
+      dutyRequests,
+      seenDutyRequestKeys,
+      dismissedDutyRequestKeys,
+      equipment,
+      records,
+      isDutyManager,
+    ]);
+
+  const dismissDutyRequestResults = (reqs: DutyRequest[]) => {
+    if (!user || reqs.length === 0) return;
+    const keysToAdd = reqs.map((req) => `${req.id}:${req.status}`);
+    setDismissedDutyRequestKeys((prev) => {
+      const next = Array.from(new Set([...prev, ...keysToAdd])).slice(-200);
+      try {
+        localStorage.setItem(
+          `cwb_dismissed_duty_req_results_${user.uid}`,
+          JSON.stringify(next),
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+    setSeenDutyRequestKeys((prev) => {
+      const next = Array.from(new Set([...prev, ...keysToAdd])).slice(-200);
+      try {
+        localStorage.setItem(
+          `cwb_seen_duty_req_results_${user.uid}`,
+          JSON.stringify(next),
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
-    if (!user || !userProfile || !dutiesLoaded || !equipmentLoaded) return;
+    if (
+      !user ||
+      !userProfile ||
+      !dutiesLoaded ||
+      !equipmentLoaded ||
+      !dutyRequestsLoaded
+    ) {
+      return;
+    }
     if (hasAutoShownTodoRef.current === user.uid) return;
     hasAutoShownTodoRef.current = user.uid;
+
+    if (unseenReviewedDutyRequestIds.length > 0) {
+      lastAutoPoppedReqSigRef.current = [...unseenReviewedDutyRequestIds]
+        .sort()
+        .join(",");
+      setShowLoginTodoModal(true);
+      return;
+    }
 
     const todayStr = format(new Date(), "yyyy-MM-dd");
     const dismissedDate = localStorage.getItem(`cwb_todo_dismiss_${user.uid}`);
@@ -2415,7 +2566,25 @@ function AppContent() {
     if (todoTotalCount > 0) {
       setShowLoginTodoModal(true);
     }
-  }, [user, userProfile, dutiesLoaded, equipmentLoaded, todoTotalCount]);
+  }, [
+    user,
+    userProfile,
+    dutiesLoaded,
+    equipmentLoaded,
+    dutyRequestsLoaded,
+    todoTotalCount,
+    unseenReviewedDutyRequestIds,
+  ]);
+
+  useEffect(() => {
+    if (!user || !userProfile || !dutyRequestsLoaded) return;
+    if (unseenReviewedDutyRequestIds.length === 0) return;
+    const sig = [...unseenReviewedDutyRequestIds].sort().join(",");
+    if (sig !== lastAutoPoppedReqSigRef.current) {
+      lastAutoPoppedReqSigRef.current = sig;
+      setShowLoginTodoModal(true);
+    }
+  }, [user, userProfile, dutyRequestsLoaded, unseenReviewedDutyRequestIds]);
 
   // Auto-maintenance check for expired accessories
   useEffect(() => {
@@ -5011,19 +5180,52 @@ function AppContent() {
       <LoginTodoModal
         isOpen={showLoginTodoModal}
         onClose={(dontShowToday) => {
-          if (dontShowToday && user) {
-            localStorage.setItem(
-              `cwb_todo_dismiss_${user.uid}`,
-              format(new Date(), "yyyy-MM-dd"),
-            );
+          if (user) {
+            if (dontShowToday) {
+              localStorage.setItem(
+                `cwb_todo_dismiss_${user.uid}`,
+                format(new Date(), "yyyy-MM-dd"),
+              );
+            }
+            if (myReviewedDutyRequests.length > 0) {
+              const newKeys = myReviewedDutyRequests.map(
+                (req) => `${req.id}:${req.status}`,
+              );
+              const nextSeen = Array.from(
+                new Set([...seenDutyRequestKeys, ...newKeys]),
+              ).slice(-200);
+              setSeenDutyRequestKeys(nextSeen);
+              try {
+                localStorage.setItem(
+                  `cwb_seen_duty_req_results_${user.uid}`,
+                  JSON.stringify(nextSeen),
+                );
+              } catch {
+                // ignore storage quota errors
+              }
+            }
           }
           setShowLoginTodoModal(false);
         }}
         upcomingMyDuties7d={upcomingMyDuties7d}
         myBorrowedEquipment={myBorrowedEquipment}
         understaffedDuties7d={understaffedDuties7d}
+        pendingDutyRequests={pendingDutyRequests}
+        myReviewedDutyRequests={myReviewedDutyRequests}
+        unseenReviewedDutyRequestIds={unseenReviewedDutyRequestIds}
+        onDismissRequestResult={(req) => dismissDutyRequestResults([req])}
+        onDismissAllRequestResults={() =>
+          dismissDutyRequestResults(myReviewedDutyRequests)
+        }
         canManageDuties={isDutyManager}
-        onNavigate={(tab) => setActiveTab(tab)}
+        onNavigate={(tab) => {
+          if (tab === "duty-manage-requests") {
+            setDutyManageNavRequest({ filter: "requests", nonce: Date.now() });
+            setActiveTab("duty-manage");
+          } else {
+            setActiveTab(tab);
+          }
+        }}
         t={t}
       />
 
@@ -6200,8 +6402,9 @@ function AppContent() {
           </form>
 
           <button
+            type="button"
             onClick={() => setResetPasswordCode(null)}
-            className="w-full text-xs font-mono uppercase tracking-widest opacity-60 hover:opacity-100 hover:underline transition-opacity text-m3-on-surface-variant"
+            className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
           >
             {t("back_to_login")}
           </button>
@@ -6292,8 +6495,9 @@ function AppContent() {
             </form>
 
             <button
+              type="button"
               onClick={() => setIsFirstTimeUse(false)}
-              className="w-full text-xs font-mono uppercase tracking-widest opacity-60 hover:underline"
+              className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
             >
               {t("back_to_login")}
             </button>
@@ -6377,36 +6581,35 @@ function AppContent() {
             </button>
           </form>
 
-          <div className="space-y-4">
+          <div className="space-y-3">
             <button
+              type="button"
               onClick={() => {
                 setIsFirstTimeUse(true);
                 setAuthError(null);
               }}
-              className="w-full bg-m3-primary-container text-m3-on-primary-container py-3.5 px-6 rounded-2xl flex items-center justify-center gap-3 hover:bg-m3-primary-container/80 transition-all font-bold uppercase tracking-wider text-xs shadow-sm"
-              style={{ fontSize: "13.75px" }}
+              className="w-full bg-m3-primary-container text-m3-on-primary-container py-4 px-6 rounded-full flex items-center justify-center gap-2.5 hover:bg-m3-primary-container/80 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
             >
-              <UserPlus size={16} />
+              <UserPlus size={18} />
               {t("first_time_use")}
             </button>
 
-            <div className="flex items-center justify-between px-2">
-              <span className="text-[10px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest">
-                Authorized Personnel Only
-              </span>
-              <button
-                onClick={() => {
-                  setIsResettingPassword(!isResettingPassword);
-                  setAuthError(null);
-                }}
-                className="text-xs font-bold text-m3-primary uppercase tracking-widest hover:underline"
-                style={{ fontSize: "10px" }}
-              >
-                {isResettingPassword
-                  ? t("back_to_login")
-                  : t("forgot_password_label")}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsResettingPassword(!isResettingPassword);
+                setAuthError(null);
+              }}
+              className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
+            >
+              {isResettingPassword
+                ? t("back_to_login")
+                : t("forgot_password_label")}
+            </button>
+
+            <p className="text-center text-[10px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest pt-1">
+              Authorized Personnel Only
+            </p>
           </div>
         </div>
         {allModals}
@@ -8480,6 +8683,8 @@ function AppContent() {
               currentUserProfile={userProfile}
               onNotify={setQuickActionResult}
               onAuditLog={logAuditAction}
+              initialFilter={dutyManageNavRequest?.filter}
+              initialFilterNonce={dutyManageNavRequest?.nonce}
               t={t}
             />
           </Suspense>

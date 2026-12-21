@@ -272,3 +272,46 @@ export const showLocalPreviewNotification = async (params: {
     },
   } as NotificationOptions);
 };
+
+export const notifyManagersNewDutyRequest = async (
+  requestId: string,
+): Promise<SendPushResult> => {
+  if (!requestId) {
+    return { ok: false, sent: 0, removed: 0, error: "缺少當更請求 ID" };
+  }
+  try {
+    const idToken = await auth.currentUser?.getIdToken();
+    const res = await fetch("/api/push/notify-duty-request", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
+      body: JSON.stringify({ requestId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.ok) {
+      return {
+        ok: true,
+        via: "server",
+        sent: Number(data.sent || 0),
+        removed: Number(data.removed || 0),
+        totalTokens: Number(data.totalTokens || 0),
+      };
+    }
+    return {
+      ok: false,
+      sent: 0,
+      removed: 0,
+      code: String(data?.code || "SERVER_PUSH_FAILED"),
+      error: String(data?.error || `HTTP ${res.status}`),
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      sent: 0,
+      removed: 0,
+      error: err?.message || "無法連接後端推播端點",
+    };
+  }
+};

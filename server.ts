@@ -1807,6 +1807,154 @@ async function startServer() {
     }
   });
 
+  // Notify active admin + duty_admin managers when a member submits a new duty request
+  app.post("/api/push/notify-duty-request", verifyAnyUser, sensitiveActionLimiter, async (req, res) => {
+    try {
+      const decoded = (req as any).user as admin.auth.DecodedIdToken;
+      const requestId = sanitizeSingleLine(req.body?.requestId, 128);
+      if (!isValidDocId(requestId)) {
+        return res.status(400).json({ ok: false, error: "無效的當更請求 ID。" });
+      }
+
+      const db = getDb();
+      const reqSnap = await db.collection("duty_requests").doc(requestId).get();
+      if (!reqSnap.exists) {
+        return res.status(404).json({ ok: false, error: "找不到該筆當更請求。" });
+      }
+
+      const reqData = reqSnap.data() || {};
+      if (reqData.status !== "pending") {
+        return res.json({ ok: true, sent: 0, removed: 0, totalTokens: 0, recipients: 0 });
+      }
+      if (String(reqData.userId || "") !== decoded.uid) {
+        return res.status(403).json({ ok: false, error: "無權限觸發此當更請求的通知。" });
+      }
+
+      const managersSnap = await db
+        .collection("users")
+        .where("role", "in", ["admin", "duty_admin"])
+        .get();
+      const managerIds: string[] = Array.from(
+        new Set(
+          managersSnap.docs
+            .filter((d) => d.data()?.disabled !== true)
+            .map((d) => String(d.data()?.uid || d.id || "").trim())
+            .filter((id) => isValidDocId(id)),
+        ),
+      );
+
+      if (managerIds.length === 0) {
+        return res.json({ ok: true, sent: 0, removed: 0, totalTokens: 0, recipients: 0 });
+      }
+
+      const rank = String(reqData.rank || "").trim().toUpperCase();
+      const displayName = String(reqData.displayName || "隊員").trim();
+      const memberNumber = String(reqData.memberNumber || "").trim();
+      const applicant = `${rank ? `[${rank}] ` : ""}${displayName}${memberNumber ? ` (${memberNumber})` : ""}`;
+
+      const dutyTitle = sanitizeSingleLine(reqData.dutyTitle || "值勤", 120);
+      const dutyDate = String(reqData.dutyDate || "").trim();
+      const dutyEndDate = String(reqData.dutyEndDate || "").trim();
+      const dutyStartTime = String(reqData.dutyStartTime || "").trim();
+      const dutyEndTime = String(reqData.dutyEndTime || "").trim();
+      const dateRange =
+        dutyEndDate && dutyEndDate > dutyDate
+          ? `${dutyDate} ${dutyStartTime} – ${dutyEndDate} ${dutyEndTime}`
+          : `${dutyDate} ${dutyStartTime}–${dutyEndTime}`;
+
+      const attType = String(reqData.attendanceType || "full");
+      const lateTime = String(reqData.lateArrivalTime || "").trim();
+      const earlyTime = String(reqData.earlyLeaveTime || "").trim();
+      let attendanceSuffix = "（全更出席）";
+      if (attType === "late" && lateTime) {
+        attendanceSuffix = `（遲到 ${lateTime}）`;
+      } else if (attType === "early_leave" && earlyTime) {
+        attendanceSuffix = `（早退 ${earlyTime}）`;
+      } else if (attType === "late_and_early" && (lateTime || earlyTime)) {
+        const parts: string[] = [];
+        if (lateTime) parts.push(`遲到 ${lateTime}`);
+        if (earlyTime) parts.push(`早退 ${earlyTime}`);
+        attendanceSuffix = `（${parts.join("・")}）`;
+      }
+
+      const title = sanitizeSingleLine(`新當更請求：${dutyTitle}`, 150);
+      const body = sanitizeMultiline(`${applicant} 申請 ${dateRange}${attendanceSuffix}`, 500);
+      const url = "/?tab=duty-manage";
+      const tab = "duty-manage";
+      const tag = `duty-req-new-${requestId}`;
+
+      const messaging = admin.messaging();
+      const invalidCodes = new Set([
+        "messaging/registration-token-not-registered",
+        "messaging/invalid-registration-token",
+      ]);
+
+      let sent = 0;
+      let removed = 0;
+      let totalTokens = 0;
+
+      const CHUNK_SIZE = 30;
+      for (let i = 0; i < managerIds.length; i += CHUNK_SIZE) {
+        const chunk = managerIds.slice(i, i + CHUNK_SIZE);
+        const snap = await db
+          .collection("push_tokens")
+          .where("userId", "in", chunk)
+          .get();
+
+        totalTokens += snap.size;
+
+        await Promise.all(
+          snap.docs.map(async (tokenDoc) => {
+            const fcmToken = String(tokenDoc.data()?.fcmToken || "").trim();
+            if (!fcmToken) {
+              await tokenDoc.ref.delete();
+              removed += 1;
+              return;
+            }
+            try {
+              await messaging.send({
+                token: fcmToken,
+                data: { title, body, url, tab, tag },
+                webpush: {
+                  headers: { Urgency: "high" },
+                  fcmOptions: { link: url },
+                },
+              });
+              sent += 1;
+            } catch (sendErr: any) {
+              const code = String(sendErr?.code || "");
+              if (invalidCodes.has(code)) {
+                await tokenDoc.ref.delete();
+                removed += 1;
+              } else {
+                console.warn("FCM notify-duty-request warning:", tokenDoc.id, code || sendErr?.message);
+              }
+            }
+          }),
+        );
+      }
+
+      return res.json({ ok: true, sent, removed, totalTokens, recipients: managerIds.length });
+    } catch (err: any) {
+      const msg = String(err?.message || "發送當更請求通知失敗");
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes("default credentials") ||
+        lower.includes("credential") ||
+        lower.includes("unauthorized") ||
+        lower.includes("permission")
+      ) {
+        return res.status(503).json({
+          ok: false,
+          code: "SERVER_CREDENTIALS_UNAVAILABLE",
+          error: "本機或後端尚未設定 Firebase Admin 服務帳號憑證，無法經 Express API 發送 FCM。",
+        });
+      }
+      console.error("/api/push/notify-duty-request error:", msg);
+      return res.status(500).json({ ok: false, error: msg });
+    }
+  });
+
   app.post("/api/equipment/notify-email", verifyAnyUser, emailRateLimiter, async (req, res) => {
     try {
       const decoded = (req as any).user as admin.auth.DecodedIdToken;

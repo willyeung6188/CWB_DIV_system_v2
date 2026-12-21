@@ -3,6 +3,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import * as logger from "firebase-functions/logger";
 import {
+  onDocumentCreated,
   onDocumentUpdated,
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
@@ -177,6 +178,83 @@ export const onDutyAssignedNotify = onDocumentWritten(
         });
       }
     }
+  },
+);
+
+/**
+ * Trigger 2a: Notify active admin and duty_admin managers when a member submits a new duty request.
+ */
+export const onDutyRequestCreatedNotify = onDocumentCreated(
+  {
+    document: "duty_requests/{requestId}",
+    database: FIRESTORE_DATABASE_ID,
+    region: REGION,
+  },
+  async (event) => {
+    const data = event.data?.data();
+    if (!data || data.status !== "pending") return;
+
+    const managersSnap = await db
+      .collection("users")
+      .where("role", "in", ["admin", "duty_admin"])
+      .get();
+
+    const managerIds = Array.from(
+      new Set(
+        managersSnap.docs
+          .filter((d) => d.data()?.disabled !== true)
+          .map((d) => String(d.data()?.uid || d.id || "").trim())
+          .filter(Boolean),
+      ),
+    );
+    if (managerIds.length === 0) return;
+
+    const rank = String(data.rank || "").trim().toUpperCase();
+    const displayName = String(data.displayName || "隊員").trim();
+    const memberNumber = String(data.memberNumber || "").trim();
+    const applicant = `${rank ? `[${rank}] ` : ""}${displayName}${memberNumber ? ` (${memberNumber})` : ""}`;
+
+    const dutyTitle = String(data.dutyTitle || "值勤").trim().slice(0, 120);
+    const dutyDate = String(data.dutyDate || "").trim();
+    const dutyEndDate = String(data.dutyEndDate || "").trim();
+    const dutyStartTime = String(data.dutyStartTime || "").trim();
+    const dutyEndTime = String(data.dutyEndTime || "").trim();
+    const dateRange =
+      dutyEndDate && dutyEndDate > dutyDate
+        ? `${dutyDate} ${dutyStartTime} – ${dutyEndDate} ${dutyEndTime}`
+        : `${dutyDate} ${dutyStartTime}–${dutyEndTime}`;
+
+    const attType = String(data.attendanceType || "full");
+    const lateTime = String(data.lateArrivalTime || "").trim();
+    const earlyTime = String(data.earlyLeaveTime || "").trim();
+    let attendanceSuffix = "（全更出席）";
+    if (attType === "late" && lateTime) {
+      attendanceSuffix = `（遲到 ${lateTime}）`;
+    } else if (attType === "early_leave" && earlyTime) {
+      attendanceSuffix = `（早退 ${earlyTime}）`;
+    } else if (attType === "late_and_early" && (lateTime || earlyTime)) {
+      const parts: string[] = [];
+      if (lateTime) parts.push(`遲到 ${lateTime}`);
+      if (earlyTime) parts.push(`早退 ${earlyTime}`);
+      attendanceSuffix = `（${parts.join("・")}）`;
+    }
+
+    const title = `新當更請求：${dutyTitle}`.slice(0, 150);
+    const body = `${applicant} 申請 ${dateRange}${attendanceSuffix}`.slice(0, 500);
+
+    const result = await sendPushToUsers(managerIds, {
+      title,
+      body,
+      url: "/?tab=duty-manage",
+      tab: "duty-manage",
+      tag: `duty-req-new-${event.params.requestId}`,
+    });
+
+    logger.info("onDutyRequestCreatedNotify completed", {
+      requestId: event.params.requestId,
+      recipients: managerIds.length,
+      ...result,
+    });
   },
 );
 

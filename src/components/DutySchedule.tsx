@@ -37,6 +37,7 @@ import { db } from "../firebase";
 import { Duty, DutyAttendanceType, DutyRequest, UserProfile } from "../types";
 import { cn } from "../lib/utils";
 import PushNotificationToggle from "./PushNotificationToggle";
+import { notifyManagersNewDutyRequest } from "../lib/pushNotifications";
 import {
   formatDutyRemarksForDisplay,
   isJointDivisionDuty,
@@ -335,7 +336,8 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
       if (lateVal) payload.lateArrivalTime = lateVal;
       if (earlyVal) payload.earlyLeaveTime = earlyVal;
 
-      await addDoc(collection(db, "duty_requests"), payload);
+      const docRef = await addDoc(collection(db, "duty_requests"), payload);
+      void notifyManagersNewDutyRequest(docRef.id);
 
       const attendanceSummary = formatRequestAttendanceSummary(
         {

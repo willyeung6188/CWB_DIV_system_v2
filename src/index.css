@@ -206,3 +206,25 @@ button#html5-qrcode-button-camera-stop {
   animation-fill-mode: forwards;
 }
 
+@keyframes trash-wiggle {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-18deg) scale(1.15);
+  }
+  45% {
+    transform: rotate(16deg) scale(1.15);
+  }
+  70% {
+    transform: rotate(-10deg) scale(1.08);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.animate-trash-wiggle {
+  animation: trash-wiggle 0.38s ease-in-out;
+}
+

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bell,
   CalendarDays,
@@ -8,17 +8,21 @@ import {
   Package,
   AlertTriangle,
   CheckCircle2,
+  XCircle,
+  Hand,
+  Trash2,
   X,
   ArrowRight,
 } from "lucide-react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
-import { Duty, Equipment } from "../types";
+import { Duty, DutyRequest, Equipment } from "../types";
 import { cn } from "../lib/utils";
 import {
   formatDutyRemarksForDisplay,
   isJointDivisionDuty,
 } from "../utils/dutyExcelParser";
 import { getEquipmentReturnDeadline } from "../utils/equipmentHelpers";
+import { formatRequestAttendanceSummary } from "../utils/dutyConflictHelpers";
 
 interface LoginTodoModalProps {
   isOpen: boolean;
@@ -26,8 +30,13 @@ interface LoginTodoModalProps {
   upcomingMyDuties7d: Duty[];
   myBorrowedEquipment: Equipment[];
   understaffedDuties7d: Duty[];
+  myReviewedDutyRequests?: DutyRequest[];
+  unseenReviewedDutyRequestIds?: string[];
+  pendingDutyRequests?: DutyRequest[];
+  onDismissRequestResult?: (req: DutyRequest) => void;
+  onDismissAllRequestResults?: () => void;
   canManageDuties: boolean;
-  onNavigate: (tab: "duties" | "return" | "duty-manage") => void;
+  onNavigate: (tab: "duties" | "return" | "duty-manage" | "duty-manage-requests") => void;
   t: (key: string, variables?: Record<string, string | number>) => string;
 }
 
@@ -37,13 +46,71 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
   upcomingMyDuties7d,
   myBorrowedEquipment,
   understaffedDuties7d,
+  myReviewedDutyRequests = [],
+  unseenReviewedDutyRequestIds = [],
+  pendingDutyRequests = [],
+  onDismissRequestResult,
+  onDismissAllRequestResults,
   canManageDuties,
   onNavigate,
   t,
 }) => {
   const [dontShowToday, setDontShowToday] = useState(false);
+  const [isClearingAll, setIsClearingAll] = useState(false);
+  const [clearingIds, setClearingIds] = useState<string[]>([]);
+  const clearAllTimerRef = useRef<number | null>(null);
+  const clearOneTimersRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (clearAllTimerRef.current !== null) {
+        window.clearTimeout(clearAllTimerRef.current);
+        clearAllTimerRef.current = null;
+      }
+      Object.values(clearOneTimersRef.current).forEach((id) =>
+        window.clearTimeout(id),
+      );
+      clearOneTimersRef.current = {};
+      setIsClearingAll(false);
+      setClearingIds([]);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (clearAllTimerRef.current !== null) {
+        window.clearTimeout(clearAllTimerRef.current);
+      }
+      Object.values(clearOneTimersRef.current).forEach((id) =>
+        window.clearTimeout(id),
+      );
+    };
+  }, []);
 
   if (!isOpen) return null;
+
+  const handleClearAllClick = () => {
+    if (!onDismissAllRequestResults || isClearingAll) return;
+    setIsClearingAll(true);
+    const staggerDelay = Math.min(Math.max(myReviewedDutyRequests.length - 1, 0), 5) * 45;
+    clearAllTimerRef.current = window.setTimeout(() => {
+      onDismissAllRequestResults();
+      setIsClearingAll(false);
+      clearAllTimerRef.current = null;
+    }, 320 + staggerDelay);
+  };
+
+  const handleClearOneClick = (req: DutyRequest) => {
+    if (!onDismissRequestResult || isClearingAll || clearingIds.includes(req.id)) {
+      return;
+    }
+    setClearingIds((prev) => [...prev, req.id]);
+    clearOneTimersRef.current[req.id] = window.setTimeout(() => {
+      onDismissRequestResult(req);
+      setClearingIds((prev) => prev.filter((id) => id !== req.id));
+      delete clearOneTimersRef.current[req.id];
+    }, 240);
+  };
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
 
@@ -64,18 +131,33 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
     return dateStr;
   };
 
-  const hasManagerAlert = canManageDuties && understaffedDuties7d.length > 0;
+  const hasManagerAlert =
+    canManageDuties &&
+    (pendingDutyRequests.length > 0 || understaffedDuties7d.length > 0);
   const isAllEmpty =
+    myReviewedDutyRequests.length === 0 &&
     upcomingMyDuties7d.length === 0 &&
     myBorrowedEquipment.length === 0 &&
     !hasManagerAlert;
+
+  const formatReviewedAt = (val: any): string => {
+    if (!val) return "";
+    try {
+      const d =
+        typeof val?.toDate === "function" ? val.toDate() : new Date(val);
+      if (Number.isNaN(d.getTime())) return "";
+      return format(d, "yyyy-MM-dd HH:mm");
+    } catch {
+      return "";
+    }
+  };
 
   const handleClose = () => {
     onClose(dontShowToday);
     setDontShowToday(false);
   };
 
-  const handleNav = (tab: "duties" | "return" | "duty-manage") => {
+  const handleNav = (tab: "duties" | "return" | "duty-manage" | "duty-manage-requests") => {
     onClose(dontShowToday);
     setDontShowToday(false);
     onNavigate(tab);
@@ -122,6 +204,194 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
             </div>
           ) : (
             <>
+              {/* Section 0: My Duty Request Review Results */}
+              {myReviewedDutyRequests.length > 0 && (
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
+                      <Hand size={15} />
+                      <span>
+                        {t("todo_section_req_results")} (
+                        {myReviewedDutyRequests.length})
+                      </span>
+                    </h3>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {onDismissAllRequestResults && (
+                        <button
+                          type="button"
+                          onClick={handleClearAllClick}
+                          disabled={isClearingAll}
+                          aria-label={t("todo_req_dismiss_all")}
+                          title={t("todo_req_dismiss_all")}
+                          className={cn(
+                            "w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-90",
+                            isClearingAll
+                              ? "bg-rose-100 text-rose-600"
+                              : "text-m3-on-surface-variant hover:text-rose-600 hover:bg-rose-50",
+                          )}
+                        >
+                          <Trash2
+                            size={15}
+                            className={cn(isClearingAll && "animate-trash-wiggle")}
+                          />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleNav("duties")}
+                        className="text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>{t("todo_go_duties")}</span>
+                        <ArrowRight size={12} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {myReviewedDutyRequests.map((req, idx) => {
+                      const isApproved = req.status === "approved";
+                      const isNew = unseenReviewedDutyRequestIds.includes(
+                        req.id,
+                      );
+                      const isClearing =
+                        isClearingAll || clearingIds.includes(req.id);
+                      const isOvernight =
+                        Boolean(req.dutyEndDate) &&
+                        (req.dutyEndDate || req.dutyDate) > req.dutyDate;
+                      const attSummary = formatRequestAttendanceSummary(req, t);
+                      const reviewedAtStr = formatReviewedAt(req.reviewedAt);
+
+                      return (
+                        <div
+                          key={req.id}
+                          style={
+                            isClearingAll
+                              ? { transitionDelay: `${Math.min(idx, 5) * 45}ms` }
+                              : undefined
+                          }
+                          className={cn(
+                            "rounded-2xl border p-3.5 space-y-2 shadow-xs transition-all duration-300 ease-in",
+                            isApproved
+                              ? "border-emerald-200 bg-emerald-50/35"
+                              : "border-rose-200 bg-rose-50/35",
+                            isClearing &&
+                              (isClearingAll
+                                ? "opacity-0 translate-x-8 scale-95 pointer-events-none"
+                                : "opacity-0 translate-x-6 scale-95 pointer-events-none"),
+                          )}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="font-black text-sm text-m3-on-surface">
+                                {req.dutyTitle}
+                              </span>
+                              {isNew && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-amber-950 shrink-0">
+                                  {t("todo_req_new_badge")}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 border",
+                                isApproved
+                                  ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                  : "bg-rose-100 text-rose-800 border-rose-200",
+                              )}
+                            >
+                              {isApproved ? (
+                                <CheckCircle2 size={12} />
+                              ) : (
+                                <XCircle size={12} />
+                              )}
+                              <span>
+                                {isApproved
+                                  ? t("todo_req_approved_badge")
+                                  : t("todo_req_rejected_badge")}
+                              </span>
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-m3-on-surface-variant">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock
+                                size={12}
+                                className={
+                                  isApproved
+                                    ? "text-emerald-700"
+                                    : "text-rose-700"
+                                }
+                              />
+                              {isOvernight
+                                ? `${req.dutyDate} ${req.dutyStartTime} – ${req.dutyEndDate} ${req.dutyEndTime}`
+                                : `${req.dutyDate} · ${req.dutyStartTime}–${req.dutyEndTime}`}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin
+                                size={12}
+                                className={
+                                  isApproved
+                                    ? "text-emerald-700"
+                                    : "text-rose-700"
+                                }
+                              />
+                              {req.dutyLocation}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                                attSummary.isPartial
+                                  ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                  : "bg-white text-m3-on-surface-variant border-m3-outline/20",
+                              )}
+                            >
+                              {attSummary.label}
+                              {attSummary.isPartial
+                                ? ` (${attSummary.timeRange})`
+                                : ""}
+                            </span>
+                          </div>
+
+                          {isApproved ? (
+                            <p className="text-[11px] font-bold text-emerald-800 bg-emerald-100/60 border border-emerald-200/80 rounded-xl px-2.5 py-1.5">
+                              {t("todo_req_approved_hint")}
+                            </p>
+                          ) : req.rejectionReason ? (
+                            <p className="text-[11px] font-bold text-rose-800 bg-rose-100/70 border border-rose-200/80 rounded-xl px-2.5 py-1.5 break-words">
+                              {t("duty_req_rejection_reason_label")}：
+                              {req.rejectionReason}
+                            </p>
+                          ) : null}
+
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <p className="text-[10px] font-medium text-m3-on-surface-variant/75 min-w-0 truncate">
+                              {req.reviewedByName
+                                ? t("duty_req_reviewed_by", {
+                                    name: req.reviewedByName,
+                                  })
+                                : ""}
+                              {req.reviewedByName && reviewedAtStr ? " · " : ""}
+                              {reviewedAtStr}
+                            </p>
+                            {onDismissRequestResult && (
+                              <button
+                                type="button"
+                                disabled={isClearing}
+                                onClick={() => handleClearOneClick(req)}
+                                title={t("todo_req_dismiss_one")}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-m3-on-surface-variant hover:text-rose-700 hover:bg-rose-100/70 transition-colors shrink-0 disabled:opacity-50"
+                              >
+                                <X size={11} />
+                                <span>{t("todo_req_dismiss_one")}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
               {/* Section 1: Next 7 Days My Duties */}
               {upcomingMyDuties7d.length > 0 && (
                 <section className="space-y-2.5">
@@ -310,6 +580,85 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                               {t("todo_due_today")}
                             </span>
                           ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Section 3a: Duty Manager Pending Duty Requests */}
+              {canManageDuties && pendingDutyRequests.length > 0 && (
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+                      <Hand size={15} />
+                      <span>
+                        {t("todo_section_pending_requests")} (
+                        {pendingDutyRequests.length})
+                      </span>
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => handleNav("duty-manage-requests")}
+                      className="text-xs font-bold text-amber-800 hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>{t("duty_req_go_review")}</span>
+                      <ArrowRight size={12} />
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {pendingDutyRequests.map((req) => {
+                      const isOvernight =
+                        Boolean(req.dutyEndDate) &&
+                        (req.dutyEndDate || req.dutyDate) > req.dutyDate;
+                      const attSummary = formatRequestAttendanceSummary(req, t);
+                      return (
+                        <div
+                          key={req.id}
+                          className="bg-amber-50/45 rounded-2xl border border-amber-300/80 p-3.5 space-y-1.5 shadow-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-black bg-m3-primary-container text-m3-on-primary-container">
+                              {req.rank ? `[${req.rank}] ` : ""}
+                              {req.displayName}
+                              {req.memberNumber ? ` (${req.memberNumber})` : ""}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                                attSummary.isPartial
+                                  ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                  : "bg-white text-m3-on-surface-variant border-m3-outline/20",
+                              )}
+                            >
+                              <Clock size={10} />
+                              {attSummary.label}
+                              {attSummary.isPartial
+                                ? ` (${attSummary.timeRange})`
+                                : ""}
+                            </span>
+                          </div>
+                          <p className="font-black text-sm text-m3-on-surface">
+                            {req.dutyTitle}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-semibold text-m3-on-surface-variant">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock size={12} className="text-amber-700" />
+                              {isOvernight
+                                ? `${req.dutyDate} ${req.dutyStartTime} – ${req.dutyEndDate} ${req.dutyEndTime}`
+                                : `${req.dutyDate} · ${req.dutyStartTime}–${req.dutyEndTime}`}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin size={12} className="text-amber-700" />
+                              {req.dutyLocation}
+                            </span>
+                          </div>
+                          {req.note && (
+                            <p className="text-[11px] font-medium text-m3-on-surface-variant bg-white/80 border border-amber-200/70 rounded-xl px-2.5 py-1 break-words">
+                              {req.note}
+                            </p>
+                          )}
                         </div>
                       );
                     })}
