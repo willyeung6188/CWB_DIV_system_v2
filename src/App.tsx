@@ -2312,7 +2312,7 @@ function AppContent() {
         );
 
       const next7Duties = duties
-        .filter((d) => (d.endDate || d.date) >= todayStr && d.date <= next7Str)
+        .filter((d) => !d.isCancelled && (d.endDate || d.date) >= todayStr && d.date <= next7Str)
         .sort((a, b) =>
           `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
         );

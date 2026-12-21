@@ -34,13 +34,20 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../firebase";
-import { Duty, DutyRequest, UserProfile } from "../types";
+import { Duty, DutyAttendanceType, DutyRequest, UserProfile } from "../types";
 import { cn } from "../lib/utils";
 import PushNotificationToggle from "./PushNotificationToggle";
 import {
   formatDutyRemarksForDisplay,
   isJointDivisionDuty,
 } from "../utils/dutyExcelParser";
+import {
+  computeEffectiveAttendanceRange,
+  findMemberDutyConflicts,
+  formatMemberCustomTimeDisplay,
+  formatRequestAttendanceSummary,
+  validateAttendanceTimes,
+} from "../utils/dutyConflictHelpers";
 
 interface DutyScheduleProps {
   duties: Duty[];
@@ -89,6 +96,11 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
   const [search, setSearch] = useState("");
   const [requestTargetDuty, setRequestTargetDuty] = useState<Duty | null>(null);
   const [requestNote, setRequestNote] = useState("");
+  const [requestAttendanceType, setRequestAttendanceType] =
+    useState<DutyAttendanceType>("full");
+  const [requestLateTime, setRequestLateTime] = useState("");
+  const [requestEarlyTime, setRequestEarlyTime] = useState("");
+  const [conflictAcknowledged, setConflictAcknowledged] = useState(false);
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
   const [withdrawingRequestId, setWithdrawingRequestId] = useState<string | null>(null);
 
@@ -206,11 +218,86 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
   const openRequestModal = (duty: Duty) => {
     setRequestTargetDuty(duty);
     setRequestNote("");
+    setRequestAttendanceType("full");
+    setRequestLateTime("");
+    setRequestEarlyTime("");
+    setConflictAcknowledged(false);
   };
+
+  const requestEffectiveRange = useMemo(() => {
+    if (!requestTargetDuty) return null;
+    return computeEffectiveAttendanceRange({
+      dutyStartTime: requestTargetDuty.startTime,
+      dutyEndTime: requestTargetDuty.endTime,
+      attendanceType: requestAttendanceType,
+      lateArrivalTime: requestLateTime,
+      earlyLeaveTime: requestEarlyTime,
+    });
+  }, [
+    requestTargetDuty,
+    requestAttendanceType,
+    requestLateTime,
+    requestEarlyTime,
+  ]);
+
+  const requestConflicts = useMemo(() => {
+    if (!requestTargetDuty || !requestEffectiveRange) {
+      return { overlaps: [], sameDay: [], hasOverlap: false, hasConflict: false };
+    }
+    return findMemberDutyConflicts({
+      target: {
+        dutyId: requestTargetDuty.id,
+        date: requestTargetDuty.date,
+        endDate: requestTargetDuty.endDate,
+        startTime: requestEffectiveRange.effectiveStartTime,
+        endTime: requestEffectiveRange.effectiveEndTime,
+        customTime: requestEffectiveRange.customTimeLabel || undefined,
+      },
+      duties,
+      pendingRequests: dutyRequests,
+      memberMatcher: (m) =>
+        isMemberMe({
+          uid: m.uid || "",
+          rank: m.rank || "",
+          memberNumber: m.memberNumber || "",
+        }),
+    });
+  }, [
+    requestTargetDuty,
+    requestEffectiveRange,
+    duties,
+    dutyRequests,
+    currentUserUid,
+    currentUserRank,
+    currentUserMemberNo,
+  ]);
 
   const handleSubmitDutyRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestTargetDuty) return;
+
+    const validation = validateAttendanceTimes(
+      requestTargetDuty.date,
+      requestTargetDuty.endDate,
+      requestTargetDuty.startTime,
+      requestTargetDuty.endTime,
+      requestAttendanceType,
+      requestLateTime,
+      requestEarlyTime,
+    );
+    if (!validation.valid && validation.errorKey) {
+      onNotify({ type: "error", message: t(validation.errorKey) });
+      return;
+    }
+
+    if (requestConflicts.hasConflict && !conflictAcknowledged) {
+      onNotify({
+        type: "error",
+        message: t("duty_conflict_ack_checkbox"),
+      });
+      return;
+    }
+
     setIsSubmittingRequest(true);
     try {
       const trimmedNote = requestNote.trim().slice(0, 500);
@@ -218,8 +305,16 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
       const rank = (currentUserProfile?.rank || currentUserRank || "").toUpperCase().slice(0, 20);
       const memberNumber = (currentUserProfile?.memberNumber || currentUserMemberNo || "").trim().slice(0, 20);
       const dutyEndDate = requestTargetDuty.endDate || requestTargetDuty.date;
+      const needsLate =
+        requestAttendanceType === "late" ||
+        requestAttendanceType === "late_and_early";
+      const needsEarly =
+        requestAttendanceType === "early_leave" ||
+        requestAttendanceType === "late_and_early";
+      const lateVal = needsLate ? requestLateTime.trim() : "";
+      const earlyVal = needsEarly ? requestEarlyTime.trim() : "";
 
-      await addDoc(collection(db, "duty_requests"), {
+      const payload: Record<string, any> = {
         dutyId: requestTargetDuty.id,
         dutyTitle: requestTargetDuty.title.slice(0, 150),
         dutyDate: requestTargetDuty.date,
@@ -231,22 +326,42 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
         displayName,
         rank,
         memberNumber,
+        attendanceType: requestAttendanceType,
         note: trimmedNote,
         status: "pending",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (lateVal) payload.lateArrivalTime = lateVal;
+      if (earlyVal) payload.earlyLeaveTime = earlyVal;
+
+      await addDoc(collection(db, "duty_requests"), payload);
+
+      const attendanceSummary = formatRequestAttendanceSummary(
+        {
+          attendanceType: requestAttendanceType,
+          lateArrivalTime: lateVal || undefined,
+          earlyLeaveTime: earlyVal || undefined,
+          dutyStartTime: requestTargetDuty.startTime,
+          dutyEndTime: requestTargetDuty.endTime,
+        },
+        t,
+      );
 
       void onAuditLog(
         "提出當更請求 Request Duty",
         requestTargetDuty.id,
         requestTargetDuty.title,
-        `日期: ${requestTargetDuty.date} ${requestTargetDuty.startTime}-${requestTargetDuty.endTime}${trimmedNote ? ` | 備註: ${trimmedNote}` : ""}`,
+        `日期: ${requestTargetDuty.date} ${requestTargetDuty.startTime}-${requestTargetDuty.endTime} | 出席: ${attendanceSummary.label}${attendanceSummary.isPartial ? ` (${attendanceSummary.timeRange})` : ""}${trimmedNote ? ` | 備註: ${trimmedNote}` : ""}`,
       );
 
       onNotify({ type: "success", message: t("duty_req_submitted_success") });
       setRequestTargetDuty(null);
       setRequestNote("");
+      setRequestAttendanceType("full");
+      setRequestLateTime("");
+      setRequestEarlyTime("");
+      setConflictAcknowledged(false);
     } catch (error: any) {
       console.error("Failed to submit duty request:", error);
       onNotify({
@@ -284,7 +399,9 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
   };
 
   const stats = useMemo(() => {
-    const upcoming = duties.filter((d) => (d.endDate || d.date) >= todayStr);
+    const upcoming = duties.filter(
+      (d) => !d.isCancelled && (d.endDate || d.date) >= todayStr,
+    );
     const mineUpcoming = upcoming.filter(isUserAssigned);
     const mineNext7 = mineUpcoming.filter((d) => d.date <= next7Str);
     return {
@@ -747,11 +864,13 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
 
                       <div
                         className={cn(
-                          "bg-white rounded-[28px] border p-5 md:p-6 shadow-sm transition-all",
-                          mine
-                            ? "border-m3-primary/40 ring-2 ring-m3-primary/10"
-                            : "border-m3-outline/10",
-                          isPastDuty && "opacity-80",
+                          "rounded-[28px] border p-5 md:p-6 shadow-sm transition-all",
+                          duty.isCancelled
+                            ? "border-amber-400 bg-amber-50/40"
+                            : mine
+                              ? "bg-white border-m3-primary/40 ring-2 ring-m3-primary/10"
+                              : "bg-white border-m3-outline/10",
+                          isPastDuty && !duty.isCancelled && "opacity-80",
                         )}
                       >
                         <div className="flex flex-col md:flex-row gap-5">
@@ -811,9 +930,20 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="text-lg md:text-xl font-black text-m3-on-surface">
+                                  <h3
+                                    className={cn(
+                                      "text-lg md:text-xl font-black text-m3-on-surface",
+                                      duty.isCancelled && "line-through decoration-red-500/70 decoration-2",
+                                    )}
+                                  >
                                     {duty.title}
                                   </h3>
+                                  {duty.isCancelled && (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-300 text-red-700 border border-amber-500">
+                                      <XCircle size={12} />
+                                      {t("duty_cancelled_badge")}
+                                    </span>
+                                  )}
                                   {duty.lastChangeSummary && (
                                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
                                       <AlertTriangle
@@ -949,6 +1079,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                       >
                                         {member.rank ? `[${member.rank}] ` : ""}
                                         {member.displayName}
+                                        {member.customTime ? ` ${formatMemberCustomTimeDisplay(member.customTime)}` : ""}
                                       </span>
                                     );
                                   })}
@@ -970,7 +1101,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                             )}
 
                             {/* Member Duty Request Action Strip */}
-                            {!mine && !isPastDuty && (() => {
+                            {!mine && !isPastDuty && !duty.isCancelled && (() => {
                               const reqInfo = myRequestsByDutyId.get(duty.id);
                               const pendingReq = reqInfo?.pendingReq || null;
                               const latestRejectedReq = !pendingReq
@@ -978,13 +1109,27 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                 : null;
 
                               if (pendingReq) {
+                                const attSummary = formatRequestAttendanceSummary(pendingReq, t);
                                 return (
                                   <div className="pt-2 border-t border-m3-outline/10 flex flex-wrap items-center justify-between gap-2.5">
                                     <div className="flex flex-col gap-1 min-w-0">
-                                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 w-fit">
-                                        <Clock size={12} />
-                                        {t("duty_req_status_pending")}
-                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 w-fit">
+                                          <Clock size={12} />
+                                          {t("duty_req_status_pending")}
+                                        </span>
+                                        <span
+                                          className={cn(
+                                            "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                                            attSummary.isPartial
+                                              ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                              : "bg-emerald-50 text-emerald-700 border-emerald-200",
+                                          )}
+                                        >
+                                          {attSummary.label}
+                                          {attSummary.isPartial ? ` (${attSummary.timeRange})` : ""}
+                                        </span>
+                                      </div>
                                       {pendingReq.note && (
                                         <span className="text-[11px] font-medium text-m3-on-surface-variant pl-1 truncate max-w-md">
                                           {pendingReq.note}
@@ -1090,7 +1235,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitDutyRequest} className="p-6 space-y-4">
+            <form onSubmit={handleSubmitDutyRequest} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
               <div className="bg-white rounded-2xl border border-m3-outline/15 p-4 space-y-1.5">
                 <p className="font-black text-sm text-m3-on-surface">
                   {requestTargetDuty.title}
@@ -1119,6 +1264,170 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                   </div>
                 )}
 
+              {/* Attendance Type Selector */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  {t("duty_req_attendance_label")} *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: "full", label: t("duty_req_attendance_full") },
+                      { id: "late", label: t("duty_req_attendance_late") },
+                      { id: "early_leave", label: t("duty_req_attendance_early") },
+                      { id: "late_and_early", label: t("duty_req_attendance_both") },
+                    ] as { id: DutyAttendanceType; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setRequestAttendanceType(opt.id);
+                        setConflictAcknowledged(false);
+                      }}
+                      className={cn(
+                        "px-3 py-2 rounded-xl text-xs font-bold border transition-all text-center",
+                        requestAttendanceType === opt.id
+                          ? "bg-m3-primary text-white border-m3-primary shadow-xs"
+                          : "bg-white text-m3-on-surface-variant border-m3-outline/20 hover:bg-m3-surface-container",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                {requestAttendanceType !== "full" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {(requestAttendanceType === "late" ||
+                      requestAttendanceType === "late_and_early") && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-m3-on-surface-variant ml-1">
+                          {t("duty_req_late_time_label")} *
+                        </label>
+                        <input
+                          type="time"
+                          required
+                          value={requestLateTime}
+                          onChange={(e) => {
+                            setRequestLateTime(e.target.value);
+                            setConflictAcknowledged(false);
+                          }}
+                          className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-xl px-3 py-2 text-sm font-bold outline-none"
+                        />
+                      </div>
+                    )}
+                    {(requestAttendanceType === "early_leave" ||
+                      requestAttendanceType === "late_and_early") && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-m3-on-surface-variant ml-1">
+                          {t("duty_req_early_time_label")} *
+                        </label>
+                        <input
+                          type="time"
+                          required
+                          value={requestEarlyTime}
+                          onChange={(e) => {
+                            setRequestEarlyTime(e.target.value);
+                            setConflictAcknowledged(false);
+                          }}
+                          className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-xl px-3 py-2 text-sm font-bold outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {requestEffectiveRange?.customTimeLabel && (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
+                    <Clock size={12} />
+                    <span>
+                      {t("duty_req_effective_time_preview", {
+                        range: requestEffectiveRange.customTimeLabel,
+                      })}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Same-day / Overlap Conflict Warning */}
+              {requestConflicts.hasConflict && (
+                <div
+                  className={cn(
+                    "rounded-2xl border p-3.5 space-y-2.5 text-xs",
+                    requestConflicts.hasOverlap
+                      ? "bg-rose-50 border-rose-300 text-rose-900"
+                      : "bg-amber-50 border-amber-300 text-amber-900",
+                  )}
+                >
+                  <div className="flex items-start gap-2 font-black">
+                    <AlertTriangle
+                      size={16}
+                      className={cn(
+                        "shrink-0 mt-0.5",
+                        requestConflicts.hasOverlap
+                          ? "text-rose-600"
+                          : "text-amber-600",
+                      )}
+                    />
+                    <span>
+                      {requestConflicts.hasOverlap
+                        ? t("duty_conflict_overlap_title")
+                        : t("duty_conflict_sameday_title")}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 pl-6">
+                    {[...requestConflicts.overlaps, ...requestConflicts.sameDay].map(
+                      (item) => (
+                        <div
+                          key={`${item.source}-${item.dutyId}`}
+                          className={cn(
+                            "rounded-xl px-2.5 py-1.5 border text-[11px] font-semibold",
+                            item.severity === "overlap"
+                              ? "bg-white/90 border-rose-200 text-rose-800"
+                              : "bg-white/90 border-amber-200 text-amber-800",
+                          )}
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+                                item.severity === "overlap"
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-amber-100 text-amber-800",
+                              )}
+                            >
+                              {item.source === "assigned"
+                                ? t("duty_conflict_source_assigned")
+                                : t("duty_conflict_source_pending")}
+                              {" · "}
+                              {item.severity === "overlap"
+                                ? t("duty_conflict_badge_overlap")
+                                : t("duty_conflict_badge_sameday")}
+                            </span>
+                            <span className="font-black">{item.title}</span>
+                          </div>
+                          <div className="opacity-85 mt-0.5">
+                            {item.date} ({item.timeRange}) · {item.location}
+                          </div>
+                        </div>
+                      ),
+                    )}
+                  </div>
+
+                  <label className="flex items-start gap-2 pt-1 cursor-pointer select-none font-bold">
+                    <input
+                      type="checkbox"
+                      checked={conflictAcknowledged}
+                      onChange={(e) => setConflictAcknowledged(e.target.checked)}
+                      className="mt-0.5 rounded border-current"
+                    />
+                    <span>{t("duty_conflict_ack_checkbox")}</span>
+                  </label>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                   {t("duty_req_note_label")}
@@ -1144,8 +1453,11 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingRequest}
-                  className="m3-button-primary text-xs font-bold px-6 inline-flex items-center gap-1.5"
+                  disabled={
+                    isSubmittingRequest ||
+                    (requestConflicts.hasConflict && !conflictAcknowledged)
+                  }
+                  className="m3-button-primary text-xs font-bold px-6 inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {isSubmittingRequest && (
                     <Loader2 size={14} className="animate-spin" />

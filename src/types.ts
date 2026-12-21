@@ -60,6 +60,7 @@ export interface DutyAssignedMember {
   displayName: string;
   rank: string;
   memberNumber: string;
+  customTime?: string; // e.g. "19:00-23:00"
 }
 
 export interface Duty {
@@ -72,6 +73,7 @@ export interface Duty {
   location: string;
   requiredCount: number;
   isJointDuty?: boolean;
+  isCancelled?: boolean;
   assignedMembers: DutyAssignedMember[];
   assignedMemberIds: string[];
   remarks?: string;
@@ -86,6 +88,8 @@ export interface Duty {
 
 export type DutyRequestStatus = 'pending' | 'approved' | 'rejected';
 
+export type DutyAttendanceType = 'full' | 'late' | 'early_leave' | 'late_and_early';
+
 export interface DutyRequest {
   id: string;
   dutyId: string;
@@ -99,6 +103,9 @@ export interface DutyRequest {
   displayName: string;
   rank: string;
   memberNumber: string;
+  attendanceType?: DutyAttendanceType;
+  lateArrivalTime?: string; // HH:mm
+  earlyLeaveTime?: string; // HH:mm
   note?: string;
   status: DutyRequestStatus;
   rejectionReason?: string;

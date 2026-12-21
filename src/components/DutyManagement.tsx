@@ -22,6 +22,7 @@ import {
   FileDown,
   RotateCcw,
   Share2,
+  Printer,
 } from "lucide-react";
 import {
   addMonths,
@@ -49,6 +50,18 @@ import {
   isJointDivisionDuty,
   parseDutySpreadsheet,
 } from "../utils/dutyExcelParser";
+import {
+  computeEffectiveAttendanceRange,
+  findMemberDutyConflicts,
+  formatMemberCustomTimeDisplay,
+  formatRequestAttendanceSummary,
+} from "../utils/dutyConflictHelpers";
+import {
+  RosterPeriodPreset,
+  buildDefaultRosterSubtitle,
+  exportDutyRosterPdf,
+  printDutyRosterViaIframe,
+} from "../utils/dutyRosterPdf";
 import { sendPushViaBackendOrFunction } from "../lib/pushNotifications";
 
 interface DutyManagementProps {
@@ -83,6 +96,7 @@ interface DutyFormState {
   location: string;
   requiredCount: number;
   isJointDuty: boolean;
+  isCancelled: boolean;
   assignedMembers: DutyAssignedMember[];
   remarks: string;
 }
@@ -120,6 +134,22 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
   const [exportIncludeRemarks, setExportIncludeRemarks] = useState(false);
   const [exportTextDraft, setExportTextDraft] = useState("");
   const [copiedShortageText, setCopiedShortageText] = useState(false);
+
+  // Export Excel-style Duty Roster PDF modal state (admin / duty_admin only)
+  const defaultRollingEnd = format(addMonths(new Date(), 1), "yyyy-MM-dd");
+  const [showExportPdfModal, setShowExportPdfModal] = useState(false);
+  const [pdfPeriodPreset, setPdfPeriodPreset] =
+    useState<RosterPeriodPreset>("next_1_month");
+  const [pdfCustomStart, setPdfCustomStart] = useState(todayStr);
+  const [pdfCustomEnd, setPdfCustomEnd] = useState(defaultRollingEnd);
+  const [pdfSubtitle, setPdfSubtitle] = useState(() =>
+    buildDefaultRosterSubtitle("next_1_month", todayStr, defaultRollingEnd),
+  );
+  const [pdfSubtitleEdited, setPdfSubtitleEdited] = useState(false);
+  const [pdfIncludeCancelled, setPdfIncludeCancelled] = useState(true);
+  const [pdfIncludeRemarks, setPdfIncludeRemarks] = useState(true);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+
   const [showModal, setShowModal] = useState(false);
   const [editingDuty, setEditingDuty] = useState<Duty | null>(null);
   const [memberSearch, setMemberSearch] = useState("");
@@ -145,6 +175,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     location: "",
     requiredCount: 2,
     isJointDuty: false,
+    isCancelled: false,
     assignedMembers: [],
     remarks: "",
   });
@@ -176,7 +207,8 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       if (filter === "upcoming" && effectiveEndDate < todayStr) return false;
       if (
         filter === "understaffed" &&
-        (effectiveEndDate < todayStr ||
+        (duty.isCancelled ||
+          effectiveEndDate < todayStr ||
           ((duty.requiredCount || 0) > 0 &&
             assignedCount >= duty.requiredCount))
       ) {
@@ -231,6 +263,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       location: "",
       requiredCount: 2,
       isJointDuty: false,
+      isCancelled: false,
       assignedMembers: [],
       remarks: "",
     });
@@ -249,10 +282,54 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       location: duty.location || "",
       requiredCount: duty.requiredCount ?? 0,
       isJointDuty: isJointDivisionDuty(duty),
-      assignedMembers: duty.assignedMembers ? [...duty.assignedMembers] : [],
+      isCancelled: Boolean(duty.isCancelled),
+      assignedMembers: duty.assignedMembers
+        ? duty.assignedMembers.map((m) => ({ ...m }))
+        : [],
       remarks: formatDutyRemarksForDisplay(duty.remarks),
     });
     setShowModal(true);
+  };
+
+  const updateSelectedMemberCustomTime = (uid: string, customTime: string) => {
+    setForm((prev) => ({
+      ...prev,
+      assignedMembers: prev.assignedMembers.map((m) =>
+        m.uid === uid ? { ...m, customTime } : m,
+      ),
+    }));
+  };
+
+  const getFormMemberConflicts = (
+    member: { uid?: string; rank?: string; memberNumber?: string },
+    customTime?: string,
+  ) => {
+    if (!form.date || !form.startTime || !form.endTime) {
+      return { overlaps: [], sameDay: [], hasOverlap: false, hasConflict: false };
+    }
+    return findMemberDutyConflicts({
+      target: {
+        dutyId: editingDuty?.id,
+        date: form.date,
+        endDate: form.endDate || form.date,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        customTime: customTime?.trim() || undefined,
+      },
+      duties,
+      memberMatcher: (other) => {
+        if (member.uid && other.uid && other.uid === member.uid) return true;
+        if (
+          member.memberNumber &&
+          other.memberNumber &&
+          other.memberNumber.trim() === member.memberNumber.trim() &&
+          (other.rank || "").toUpperCase() === (member.rank || "").toUpperCase()
+        ) {
+          return true;
+        }
+        return false;
+      },
+    });
   };
 
   const toggleMemberSelection = (user: UserProfile) => {
@@ -312,12 +389,19 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       return;
     }
 
-    const assignedMembers = form.assignedMembers.map((m) => ({
-      uid: m.uid,
-      displayName: m.displayName,
-      rank: (m.rank || "").toUpperCase(),
-      memberNumber: m.memberNumber || "",
-    }));
+    const assignedMembers = form.assignedMembers.map((m) => {
+      const cleanedCustomTime = (m.customTime || "").trim().slice(0, 30);
+      const entry: DutyAssignedMember = {
+        uid: m.uid,
+        displayName: m.displayName,
+        rank: (m.rank || "").toUpperCase(),
+        memberNumber: m.memberNumber || "",
+      };
+      if (cleanedCustomTime) {
+        entry.customTime = cleanedCustomTime;
+      }
+      return entry;
+    });
     const assignedMemberIds = assignedMembers.map((m) => m.uid);
     const dateRangeLabel =
       form.endDate !== form.date
@@ -362,6 +446,12 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
           changeLines.push(`名稱：${oldTitle} → ${title}`);
           changedFieldKeys.push("title");
         }
+        if (Boolean(editingDuty.isCancelled) !== form.isCancelled) {
+          changeLines.push(
+            `狀態：${form.isCancelled ? "正常 → 已取消" : "已取消 → 恢復正常"}`,
+          );
+          changedFieldKeys.push("status");
+        }
 
         const updatePayload: Record<string, any> = {
           title,
@@ -372,6 +462,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
           location,
           requiredCount,
           isJointDuty: form.isJointDuty,
+          isCancelled: form.isCancelled,
           assignedMembers,
           assignedMemberIds,
           remarks,
@@ -421,6 +512,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
           location,
           requiredCount,
           isJointDuty: form.isJointDuty,
+          isCancelled: form.isCancelled,
           assignedMembers,
           assignedMemberIds,
           remarks,
@@ -743,11 +835,63 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     }
   };
 
+  const getRequestMemberConflicts = (req: DutyRequest) => {
+    const eff = computeEffectiveAttendanceRange({
+      dutyStartTime: req.dutyStartTime,
+      dutyEndTime: req.dutyEndTime,
+      attendanceType: req.attendanceType,
+      lateArrivalTime: req.lateArrivalTime,
+      earlyLeaveTime: req.earlyLeaveTime,
+    });
+    return findMemberDutyConflicts({
+      target: {
+        dutyId: req.dutyId,
+        date: req.dutyDate,
+        endDate: req.dutyEndDate || req.dutyDate,
+        startTime: eff.effectiveStartTime,
+        endTime: eff.effectiveEndTime,
+        customTime: eff.customTimeLabel || undefined,
+      },
+      duties,
+      pendingRequests,
+      excludeRequestId: req.id,
+      memberMatcher: (other) => {
+        if (req.userId && other.uid && other.uid === req.userId) return true;
+        if (
+          req.memberNumber &&
+          other.memberNumber &&
+          other.memberNumber.trim() === req.memberNumber.trim() &&
+          (other.rank || "").toUpperCase() === (req.rank || "").toUpperCase()
+        ) {
+          return true;
+        }
+        return false;
+      },
+    });
+  };
+
   const handleApproveRequest = async (req: DutyRequest) => {
     const liveDuty = duties.find((d) => d.id === req.dutyId);
     if (!liveDuty) {
       onNotify({ type: "error", message: t("duty_req_duty_deleted_error") });
       return;
+    }
+
+    const conflicts = getRequestMemberConflicts(req);
+    if (conflicts.hasOverlap) {
+      const overlapLines = conflicts.overlaps
+        .map(
+          (c) =>
+            `• [${c.source === "assigned" ? t("duty_conflict_source_assigned") : t("duty_conflict_source_pending")}] ${c.title} (${c.date} ${c.timeRange})`,
+        )
+        .join("\n");
+      const confirmed = window.confirm(
+        t("duty_conflict_approve_confirm", {
+          name: req.displayName,
+          details: overlapLines,
+        }),
+      );
+      if (!confirmed) return;
     }
 
     setProcessingRequestId(req.id);
@@ -769,6 +913,14 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
         currentIds.includes(req.userId) ||
         currentMembers.some((m) => m.uid === req.userId);
 
+      const effRange = computeEffectiveAttendanceRange({
+        dutyStartTime: liveDuty.startTime,
+        dutyEndTime: liveDuty.endTime,
+        attendanceType: req.attendanceType,
+        lateArrivalTime: req.lateArrivalTime,
+        earlyLeaveTime: req.earlyLeaveTime,
+      });
+
       if (!alreadyAssigned) {
         const userRecord = users.find((u) => u.uid === req.userId);
         const newMember: DutyAssignedMember = {
@@ -777,6 +929,9 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
           rank: (userRecord?.rank || req.rank || "").toUpperCase(),
           memberNumber: userRecord?.memberNumber || req.memberNumber || "",
         };
+        if (effRange.customTimeLabel) {
+          newMember.customTime = effRange.customTimeLabel.slice(0, 30);
+        }
         const nextMembers = [...currentMembers, newMember];
         const nextIds = Array.from(new Set([...currentIds, req.userId]));
         batch.update(doc(db, "duties", liveDuty.id), {
@@ -788,11 +943,12 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
 
       await batch.commit();
 
+      const attSummary = formatRequestAttendanceSummary(req, t);
       void onAuditLog(
         "接受當更請求 Approve Duty Request",
         liveDuty.id,
         liveDuty.title,
-        `隊員: ${req.rank ? `[${req.rank}] ` : ""}${req.displayName}${req.memberNumber ? ` (${req.memberNumber})` : ""} | 日期: ${liveDuty.date}`,
+        `隊員: ${req.rank ? `[${req.rank}] ` : ""}${req.displayName}${req.memberNumber ? ` (${req.memberNumber})` : ""} | 日期: ${liveDuty.date} | 出席: ${attSummary.label}${effRange.customTimeLabel ? ` (${effRange.customTimeLabel})` : ""}`,
       );
 
       onNotify({
@@ -899,6 +1055,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
 
       const list = duties
         .filter((duty) => {
+          if (duty.isCancelled) return false;
           const effectiveEndDate = duty.endDate || duty.date;
           if (effectiveEndDate < todayStr) return false;
           if (
@@ -1023,6 +1180,139 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  // Excel-style Duty Roster PDF period bounds & filtered list
+  const pdfDateBounds = useMemo(() => {
+    const now = new Date();
+    if (pdfPeriodPreset === "next_1_month") {
+      return {
+        start: format(now, "yyyy-MM-dd"),
+        end: format(addMonths(now, 1), "yyyy-MM-dd"),
+      };
+    }
+    if (pdfPeriodPreset === "this_month") {
+      return {
+        start: format(startOfMonth(now), "yyyy-MM-dd"),
+        end: format(endOfMonth(now), "yyyy-MM-dd"),
+      };
+    }
+    if (pdfPeriodPreset === "next_month") {
+      const nextM = addMonths(now, 1);
+      return {
+        start: format(startOfMonth(nextM), "yyyy-MM-dd"),
+        end: format(endOfMonth(nextM), "yyyy-MM-dd"),
+      };
+    }
+    if (pdfCustomStart && pdfCustomEnd && pdfCustomStart > pdfCustomEnd) {
+      return { start: pdfCustomEnd, end: pdfCustomStart };
+    }
+    return { start: pdfCustomStart, end: pdfCustomEnd };
+  }, [pdfPeriodPreset, pdfCustomStart, pdfCustomEnd]);
+
+  useEffect(() => {
+    if (pdfSubtitleEdited) return;
+    setPdfSubtitle(
+      buildDefaultRosterSubtitle(
+        pdfPeriodPreset,
+        pdfDateBounds.start,
+        pdfDateBounds.end,
+      ),
+    );
+  }, [pdfPeriodPreset, pdfDateBounds.start, pdfDateBounds.end, pdfSubtitleEdited]);
+
+  const pdfDutiesForExport = useMemo(() => {
+    return duties
+      .filter((duty) => {
+        if (!pdfIncludeCancelled && duty.isCancelled) return false;
+        const effectiveEndDate = duty.endDate || duty.date;
+        if (pdfDateBounds.start && effectiveEndDate < pdfDateBounds.start) {
+          return false;
+        }
+        if (pdfDateBounds.end && duty.date > pdfDateBounds.end) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
+      );
+  }, [duties, pdfDateBounds, pdfIncludeCancelled]);
+
+  const handleOpenExportPdfModal = () => {
+    setPdfSubtitleEdited(false);
+    setPdfSubtitle(
+      buildDefaultRosterSubtitle(
+        pdfPeriodPreset,
+        pdfDateBounds.start,
+        pdfDateBounds.end,
+      ),
+    );
+    setShowExportPdfModal(true);
+  };
+
+  const handleDownloadRosterPdf = async () => {
+    if (pdfDutiesForExport.length === 0) return;
+    setIsGeneratingPdf(true);
+    try {
+      const safeStart = (pdfDateBounds.start || todayStr).replace(/-/g, "");
+      const safeEnd = (pdfDateBounds.end || todayStr).replace(/-/g, "");
+      const result = await exportDutyRosterPdf({
+        duties: pdfDutiesForExport,
+        subtitle:
+          pdfSubtitle.trim() ||
+          buildDefaultRosterSubtitle(
+            pdfPeriodPreset,
+            pdfDateBounds.start,
+            pdfDateBounds.end,
+          ),
+        includeCancelled: pdfIncludeCancelled,
+        includeRemarks: pdfIncludeRemarks,
+        fileName: `CWB_值勤表_${safeStart}_${safeEnd}.pdf`,
+      });
+      void onAuditLog(
+        "匯出值勤表 PDF Export Duty Roster PDF",
+        "DUTIES_ROSTER_PDF",
+        result.fileName,
+        `期間: ${pdfDateBounds.start} 至 ${pdfDateBounds.end} | 共 ${result.dutyCount} 項 / ${result.pageCount} 頁`,
+      );
+      onNotify({
+        type: "success",
+        message: t("duty_pdf_download_success", {
+          pages: result.pageCount,
+          count: result.dutyCount,
+        }),
+      });
+    } catch (error: any) {
+      console.error("Failed to generate duty roster PDF:", error);
+      onNotify({
+        type: "error",
+        message: t("duty_pdf_download_error", {
+          error: error?.message || "Unknown error",
+        }),
+      });
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
+  const handlePrintRosterPdf = async () => {
+    if (pdfDutiesForExport.length === 0) return;
+    await printDutyRosterViaIframe(
+      {
+        duties: pdfDutiesForExport,
+        subtitle:
+          pdfSubtitle.trim() ||
+          buildDefaultRosterSubtitle(
+            pdfPeriodPreset,
+            pdfDateBounds.start,
+            pdfDateBounds.end,
+          ),
+        includeCancelled: pdfIncludeCancelled,
+        includeRemarks: pdfIncludeRemarks,
+      },
+      (msg) => onNotify({ type: "error", message: msg }),
+    );
+  };
+
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-500 pb-20">
       {/* Header */}
@@ -1049,6 +1339,14 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             onChange={handleImportFileChange}
             className="hidden"
           />
+          <button
+            type="button"
+            onClick={handleOpenExportPdfModal}
+            className="px-4 py-2.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 flex items-center gap-2 text-xs md:text-sm font-bold transition-all"
+          >
+            <FileDown size={16} className="text-emerald-700" />
+            <span>{t("duty_pdf_export_btn")}</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowExportShortageModal(true)}
@@ -1234,6 +1532,8 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                 const isOvernight =
                   Boolean(req.dutyEndDate) &&
                   (req.dutyEndDate || req.dutyDate) > req.dutyDate;
+                const attSummary = formatRequestAttendanceSummary(req, t);
+                const reqConflicts = getRequestMemberConflicts(req);
 
                 return (
                   <div
@@ -1254,6 +1554,18 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                             {req.rank ? `[${req.rank}] ` : ""}
                             {req.displayName}
                             {req.memberNumber ? ` (${req.memberNumber})` : ""}
+                          </span>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                              attSummary.isPartial
+                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200",
+                            )}
+                          >
+                            <Clock size={11} />
+                            {attSummary.label}
+                            {attSummary.isPartial ? ` (${attSummary.timeRange})` : ""}
                           </span>
                           {req.status === "pending" ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
@@ -1330,6 +1642,63 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                             <span className="whitespace-pre-wrap break-words">
                               {req.note}
                             </span>
+                          </div>
+                        )}
+
+                        {req.status === "pending" && reqConflicts.hasConflict && (
+                          <div
+                            className={cn(
+                              "rounded-2xl border px-3.5 py-2.5 text-xs space-y-1.5",
+                              reqConflicts.hasOverlap
+                                ? "bg-rose-50 border-rose-300 text-rose-900"
+                                : "bg-amber-50 border-amber-300 text-amber-900",
+                            )}
+                          >
+                            <div className="flex items-center gap-1.5 font-black">
+                              <AlertTriangle
+                                size={14}
+                                className={
+                                  reqConflicts.hasOverlap
+                                    ? "text-rose-600 shrink-0"
+                                    : "text-amber-600 shrink-0"
+                                }
+                              />
+                              <span>
+                                {reqConflicts.hasOverlap
+                                  ? t("duty_conflict_overlap_title")
+                                  : t("duty_conflict_sameday_title")}
+                              </span>
+                            </div>
+                            <div className="space-y-1 pl-5">
+                              {[...reqConflicts.overlaps, ...reqConflicts.sameDay].map(
+                                (c) => (
+                                  <div
+                                    key={`${c.source}-${c.dutyId}`}
+                                    className="text-[11px] font-semibold"
+                                  >
+                                    <span
+                                      className={cn(
+                                        "inline-block mr-1.5 px-1.5 py-0.5 rounded text-[10px] font-black",
+                                        c.severity === "overlap"
+                                          ? "bg-rose-100 text-rose-700"
+                                          : "bg-amber-100 text-amber-800",
+                                      )}
+                                    >
+                                      {c.source === "assigned"
+                                        ? t("duty_conflict_source_assigned")
+                                        : t("duty_conflict_source_pending")}
+                                      {" · "}
+                                      {c.severity === "overlap"
+                                        ? t("duty_conflict_badge_overlap")
+                                        : t("duty_conflict_badge_sameday")}
+                                    </span>
+                                    <span>
+                                      {c.title} · {c.date} ({c.timeRange}) · {c.location}
+                                    </span>
+                                  </div>
+                                ),
+                              )}
+                            </div>
                           </div>
                         )}
 
@@ -1420,7 +1789,12 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             return (
               <div
                 key={duty.id}
-                className="bg-white rounded-[28px] border border-m3-outline/10 p-5 md:p-6 shadow-sm space-y-4"
+                className={cn(
+                  "rounded-[28px] border p-5 md:p-6 shadow-sm space-y-4",
+                  duty.isCancelled
+                    ? "border-amber-400 bg-amber-50/35"
+                    : "bg-white border-m3-outline/10",
+                )}
               >
                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                   <div className="space-y-1.5">
@@ -1486,7 +1860,19 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                       )}
                     </div>
                     <h3 className="text-lg md:text-xl font-black text-m3-on-surface flex flex-wrap items-center gap-2">
-                      <span>{duty.title}</span>
+                      <span
+                        className={cn(
+                          duty.isCancelled && "line-through decoration-red-500/70 decoration-2",
+                        )}
+                      >
+                        {duty.title}
+                      </span>
+                      {duty.isCancelled && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-300 text-red-700 border border-amber-500">
+                          <XCircle size={12} />
+                          {t("duty_cancelled_badge")}
+                        </span>
+                      )}
                       {duty.lastChangeSummary && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
                           <AlertTriangle
@@ -1570,6 +1956,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           {m.rank ? `[${m.rank}] ` : ""}
                           {m.displayName}
                           {m.memberNumber ? ` (${m.memberNumber})` : ""}
+                          {m.customTime ? ` ${formatMemberCustomTimeDisplay(m.customTime)}` : ""}
                         </span>
                       ))}
                     </div>
@@ -1742,18 +2129,37 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   </div>
                 </div>
 
-                {/* Joint Division Duty Toggle */}
-                <label className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-blue-50/60 border border-blue-200/70 text-xs font-bold text-blue-800 cursor-pointer select-none w-fit">
-                  <input
-                    type="checkbox"
-                    checked={form.isJointDuty}
-                    onChange={(e) =>
-                      setForm({ ...form, isJointDuty: e.target.checked })
-                    }
-                    className="w-4 h-4 rounded border-blue-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <span>{t("duty_field_joint")}</span>
-                </label>
+                {/* Joint Division & Cancelled Duty Toggles */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-blue-50/60 border border-blue-200/70 text-xs font-bold text-blue-800 cursor-pointer select-none w-fit">
+                    <input
+                      type="checkbox"
+                      checked={form.isJointDuty}
+                      onChange={(e) =>
+                        setForm({ ...form, isJointDuty: e.target.checked })
+                      }
+                      className="w-4 h-4 rounded border-blue-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>{t("duty_field_joint")}</span>
+                  </label>
+
+                  <label className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs font-bold text-red-700 cursor-pointer select-none w-fit">
+                    <input
+                      type="checkbox"
+                      checked={form.isCancelled}
+                      onChange={(e) =>
+                        setForm({ ...form, isCancelled: e.target.checked })
+                      }
+                      className="w-4 h-4 rounded border-amber-400 text-red-600 focus:ring-red-500"
+                    />
+                    <span>{t("duty_field_cancelled")}</span>
+                  </label>
+                </div>
+                {form.isCancelled && (
+                  <p className="text-[11px] font-semibold text-amber-800 bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-1.5 -mt-2">
+                    {t("duty_field_cancelled_hint")}
+                  </p>
+                )}
 
                 {/* Member Roster Picker (strictly from system users per A4) */}
                 <div className="space-y-2.5 bg-white border border-m3-outline/15 rounded-2xl p-4">
@@ -1771,27 +2177,64 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                     </span>
                   </div>
 
-                  {/* Selected Chips */}
+                  {/* Selected Members with Individual Custom Time & Conflict Badges */}
                   {form.assignedMembers.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pb-2 border-b border-m3-outline/10">
-                      {form.assignedMembers.map((m) => (
-                        <span
-                          key={m.uid}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-m3-primary text-white text-xs font-bold"
-                        >
-                          <span>
-                            {m.rank ? `[${m.rank}] ` : ""}
-                            {m.displayName}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeSelectedMember(m.uid)}
-                            className="hover:opacity-75"
+                    <div className="space-y-1.5 pb-2 border-b border-m3-outline/10">
+                      {form.assignedMembers.map((m) => {
+                        const mc = getFormMemberConflicts(m, m.customTime);
+                        const conflictTooltip = [
+                          ...mc.overlaps.map((c) => `[撞更] ${c.title} (${c.date} ${c.timeRange})`),
+                          ...mc.sameDay.map((c) => `[同日] ${c.title} (${c.date} ${c.timeRange})`),
+                        ].join("\n");
+                        return (
+                          <div
+                            key={m.uid}
+                            className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-m3-primary-container/25 border border-m3-primary/20 text-xs"
                           >
-                            <X size={12} />
-                          </button>
-                        </span>
-                      ))}
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className="font-bold text-m3-on-surface truncate">
+                                {m.rank ? `[${m.rank}] ` : ""}
+                                {m.displayName}
+                                {m.memberNumber ? ` (${m.memberNumber})` : ""}
+                              </span>
+                              {mc.hasOverlap ? (
+                                <span
+                                  title={conflictTooltip}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-300 shrink-0"
+                                >
+                                  {t("duty_conflict_badge_overlap")}
+                                </span>
+                              ) : mc.sameDay.length > 0 ? (
+                                <span
+                                  title={conflictTooltip}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 shrink-0"
+                                >
+                                  {t("duty_conflict_badge_sameday")}
+                                </span>
+                              ) : null}
+                            </div>
+                            <input
+                              type="text"
+                              maxLength={30}
+                              aria-label={t("duty_member_custom_time_label")}
+                              placeholder={t("duty_member_custom_time_placeholder")}
+                              value={m.customTime || ""}
+                              onChange={(e) =>
+                                updateSelectedMemberCustomTime(m.uid, e.target.value)
+                              }
+                              className="w-40 sm:w-44 bg-white border border-m3-outline/25 focus:border-m3-primary rounded-lg px-2.5 py-1 text-[11px] font-semibold outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeSelectedMember(m.uid)}
+                              className="w-6 h-6 rounded-full flex items-center justify-center text-m3-on-surface-variant hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                              aria-label="移除隊員"
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
@@ -1832,6 +2275,21 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                         const selected = form.assignedMembers.some(
                           (m) => m.uid === u.uid,
                         );
+                        const existingSelected = form.assignedMembers.find(
+                          (m) => m.uid === u.uid,
+                        );
+                        const uc = getFormMemberConflicts(
+                          {
+                            uid: u.uid,
+                            rank: u.rank,
+                            memberNumber: u.memberNumber,
+                          },
+                          existingSelected?.customTime,
+                        );
+                        const uConflictTooltip = [
+                          ...uc.overlaps.map((c) => `[撞更] ${c.title} (${c.date} ${c.timeRange})`),
+                          ...uc.sameDay.map((c) => `[同日] ${c.title} (${c.date} ${c.timeRange})`),
+                        ].join("\n");
                         return (
                           <button
                             key={u.uid}
@@ -1844,14 +2302,29 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                                 : "hover:bg-m3-surface-container/60",
                             )}
                           >
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex flex-wrap items-center gap-1.5">
                               <span className="font-bold text-m3-on-surface">
                                 {u.displayName}
                               </span>
-                              <span className="ml-2 text-m3-on-surface-variant font-semibold">
+                              <span className="text-m3-on-surface-variant font-semibold">
                                 {(u.rank || "").toUpperCase()}
                                 {u.memberNumber ? ` · ${u.memberNumber}` : ""}
                               </span>
+                              {uc.hasOverlap ? (
+                                <span
+                                  title={uConflictTooltip}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-300"
+                                >
+                                  {t("duty_conflict_badge_overlap")}
+                                </span>
+                              ) : uc.sameDay.length > 0 ? (
+                                <span
+                                  title={uConflictTooltip}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300"
+                                >
+                                  {t("duty_conflict_badge_sameday")}
+                                </span>
+                              ) : null}
                             </div>
                             <div
                               className={cn(
@@ -2273,6 +2746,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                     t("duty_req_quick_reason_1"),
                     t("duty_req_quick_reason_2"),
                     t("duty_req_quick_reason_3"),
+                    t("duty_req_quick_reason_conflict"),
                   ].map((reason) => (
                     <button
                       key={reason}
@@ -2474,6 +2948,364 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   </span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Export Excel-Style Duty Roster PDF Modal */}
+      {showExportPdfModal && (
+        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-m3-outline/10 bg-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                  <FileDown size={20} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-black text-m3-on-surface truncate">
+                    {t("duty_pdf_modal_title")}
+                  </h2>
+                  <p className="text-xs font-semibold text-m3-on-surface-variant">
+                    {pdfDateBounds.start} → {pdfDateBounds.end} ·{" "}
+                    {t("duty_pdf_preview_count", {
+                      count: pdfDutiesForExport.length,
+                    })}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isGeneratingPdf}
+                onClick={() => setShowExportPdfModal(false)}
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant shrink-0"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Controls */}
+            <div className="px-6 py-4 bg-m3-surface-container/60 border-b border-m3-outline/10 space-y-3 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-2xl border border-m3-outline/10">
+                  {(
+                    [
+                      {
+                        id: "next_1_month",
+                        label: t("duty_pdf_preset_next_month_rolling"),
+                      },
+                      {
+                        id: "this_month",
+                        label: t("duty_pdf_preset_this_month"),
+                      },
+                      {
+                        id: "next_month",
+                        label: t("duty_pdf_preset_next_month"),
+                      },
+                      {
+                        id: "custom",
+                        label: t("duty_pdf_preset_custom"),
+                      },
+                    ] as { id: RosterPeriodPreset; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPdfPeriodPreset(opt.id)}
+                      className={cn(
+                        "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
+                        pdfPeriodPreset === opt.id
+                          ? "bg-m3-primary text-white shadow-xs"
+                          : "text-m3-on-surface-variant hover:text-m3-on-surface",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
+                  {t("duty_pdf_preview_count", {
+                    count: pdfDutiesForExport.length,
+                  })}
+                </span>
+              </div>
+
+              {pdfPeriodPreset === "custom" && (
+                <div className="flex flex-wrap items-center gap-2.5 bg-white border border-m3-outline/15 rounded-2xl p-3">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">
+                      {t("duty_timeline_from")}
+                    </label>
+                    <input
+                      type="date"
+                      value={pdfCustomStart}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPdfCustomStart(val);
+                        if (val && pdfCustomEnd && val > pdfCustomEnd) {
+                          setPdfCustomEnd(val);
+                        }
+                      }}
+                      className="bg-m3-surface-container border border-m3-outline/20 focus:border-m3-primary rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+                    />
+                  </div>
+                  <span className="text-m3-on-surface-variant/60 font-bold">—</span>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">
+                      {t("duty_timeline_to")}
+                    </label>
+                    <input
+                      type="date"
+                      min={pdfCustomStart || undefined}
+                      value={pdfCustomEnd}
+                      onChange={(e) => setPdfCustomEnd(e.target.value)}
+                      className="bg-m3-surface-container border border-m3-outline/20 focus:border-m3-primary rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col md:flex-row md:items-center gap-3">
+                <div className="flex-1 flex items-center gap-2">
+                  <label className="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">
+                    {t("duty_pdf_subtitle_label")}
+                  </label>
+                  <input
+                    type="text"
+                    value={pdfSubtitle}
+                    onChange={(e) => {
+                      setPdfSubtitle(e.target.value);
+                      setPdfSubtitleEdited(true);
+                    }}
+                    className="flex-1 bg-white border border-m3-outline/20 focus:border-m3-primary rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
+                  />
+                  <button
+                    type="button"
+                    title="重設預設副標題"
+                    onClick={() => {
+                      setPdfSubtitleEdited(false);
+                      setPdfSubtitle(
+                        buildDefaultRosterSubtitle(
+                          pdfPeriodPreset,
+                          pdfDateBounds.start,
+                          pdfDateBounds.end,
+                        ),
+                      );
+                    }}
+                    className="p-1.5 rounded-lg hover:bg-white text-m3-on-surface-variant border border-transparent hover:border-m3-outline/20"
+                  >
+                    <RotateCcw size={14} />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 shrink-0">
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={pdfIncludeCancelled}
+                      onChange={(e) => setPdfIncludeCancelled(e.target.checked)}
+                      className="rounded border-m3-outline/40 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span>{t("duty_pdf_include_cancelled")}</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={pdfIncludeRemarks}
+                      onChange={(e) => setPdfIncludeRemarks(e.target.checked)}
+                      className="rounded border-m3-outline/40 text-m3-primary focus:ring-m3-primary"
+                    />
+                    <span>{t("duty_pdf_include_remarks")}</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Live Excel-Style Preview Table */}
+            <div className="flex-1 overflow-auto bg-white p-4 sm:p-5">
+              {pdfDutiesForExport.length === 0 ? (
+                <div className="py-16 text-center space-y-2">
+                  <FileDown size={42} className="mx-auto text-m3-on-surface-variant/25" />
+                  <p className="text-sm font-bold text-m3-on-surface-variant">
+                    {t("duty_pdf_empty_notice")}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2 min-w-[760px]">
+                  <div className="text-black leading-snug">
+                    <p className="text-sm font-bold">
+                      香港聖約翰救傷隊 - HE 2聯隊銅鑼灣支隊
+                    </p>
+                    <p className="text-xs font-bold">{pdfSubtitle}</p>
+                  </div>
+                  <table className="w-full border-collapse border border-black text-[11px] text-black">
+                    <thead>
+                      <tr className="bg-white">
+                        <th colSpan={2} className="border border-black px-2 py-1.5 font-bold text-center">
+                          日期
+                        </th>
+                        <th colSpan={2} className="border border-black px-2 py-1.5 font-bold text-center">
+                          時間
+                        </th>
+                        <th className="border border-black px-2 py-1.5 font-bold text-center">
+                          活動性質
+                        </th>
+                        <th className="border border-black px-2 py-1.5 font-bold text-center">
+                          地點
+                        </th>
+                        <th className="border border-black px-2 py-1.5 font-bold text-center">
+                          人數
+                        </th>
+                        <th className="border border-black px-2 py-1.5 font-bold text-center">
+                          當值人員
+                        </th>
+                        {pdfIncludeRemarks && (
+                          <th className="border border-black px-2 py-1.5 font-bold text-center">
+                            備註
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pdfDutiesForExport.map((duty) => {
+                        const isCancelled = Boolean(duty.isCancelled);
+                        const effEnd = duty.endDate || duty.date;
+                        const isOvernight = effEnd > duty.date;
+                        const assigned = duty.assignedMembers || [];
+                        const headcount =
+                          (duty.requiredCount || 0) > 0
+                            ? String(duty.requiredCount)
+                            : assigned.length > 0
+                              ? String(assigned.length)
+                              : "待定";
+                        const startDt = (() => {
+                          try {
+                            return parseISO(duty.date);
+                          } catch {
+                            return null;
+                          }
+                        })();
+                        const endDt = (() => {
+                          try {
+                            return parseISO(effEnd);
+                          } catch {
+                            return null;
+                          }
+                        })();
+                        return (
+                          <tr
+                            key={duty.id}
+                            className={isCancelled ? "bg-[#ffff00]" : "bg-white"}
+                          >
+                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
+                              <div>
+                                {startDt
+                                  ? `${startDt.getMonth() + 1}月${startDt.getDate()}日`
+                                  : duty.date}
+                              </div>
+                              {isOvernight && endDt && (
+                                <div className="text-[10px]">
+                                  至 {endDt.getMonth() + 1}月{endDt.getDate()}日
+                                </div>
+                              )}
+                            </td>
+                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
+                              {startDt ? `星期${WEEKDAYS_ZH[startDt.getDay()]}` : ""}
+                            </td>
+                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
+                              {duty.startTime.replace(/^0(?=[1-9]:)/, "")}
+                            </td>
+                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
+                              {duty.endTime.replace(/^0(?=[1-9]:)/, "")}
+                            </td>
+                            <td className="border border-black px-2 py-1 text-center">
+                              <div>{duty.title}</div>
+                              {isCancelled && (
+                                <div className="text-red-600 font-bold">
+                                  （已取消）
+                                </div>
+                              )}
+                            </td>
+                            <td className="border border-black px-2 py-1 text-center">
+                              {duty.location}
+                            </td>
+                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
+                              {headcount}
+                            </td>
+                            <td className="border border-black p-0 text-center">
+                              {assigned.length === 0 ? (
+                                <div className="px-2 py-1 text-gray-500">—</div>
+                              ) : (
+                                assigned.map((m, idx) => (
+                                  <div
+                                    key={`${duty.id}-pv-${m.uid || idx}`}
+                                    className={cn(
+                                      "px-2 py-0.5",
+                                      idx > 0 && "border-t border-black/15",
+                                    )}
+                                  >
+                                    {m.memberNumber
+                                      ? `${m.displayName}(${m.memberNumber})`
+                                      : m.displayName}
+                                    {m.customTime?.trim()
+                                      ? `(${m.customTime.trim()})`
+                                      : ""}
+                                  </div>
+                                ))
+                              )}
+                            </td>
+                            {pdfIncludeRemarks && (
+                              <td className="border border-black px-2 py-1 text-center whitespace-pre-line break-words text-[10px]">
+                                {formatDutyRemarksForDisplay(duty.remarks)}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 border-t border-m3-outline/10 bg-white flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                disabled={isGeneratingPdf}
+                onClick={() => setShowExportPdfModal(false)}
+                className="m3-button-secondary text-xs font-bold"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={isGeneratingPdf || pdfDutiesForExport.length === 0}
+                onClick={handlePrintRosterPdf}
+                className="m3-button-tonal text-xs font-bold px-4 inline-flex items-center gap-1.5 disabled:opacity-40"
+              >
+                <Printer size={15} />
+                <span>{t("duty_pdf_print_btn")}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isGeneratingPdf || pdfDutiesForExport.length === 0}
+                onClick={handleDownloadRosterPdf}
+                className="m3-button-primary text-xs font-bold px-6 inline-flex items-center gap-1.5 disabled:opacity-40"
+              >
+                {isGeneratingPdf ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <FileDown size={15} />
+                )}
+                <span>
+                  {isGeneratingPdf
+                    ? t("duty_pdf_generating")
+                    : t("duty_pdf_download_btn")}
+                </span>
+              </button>
             </div>
           </div>
         </div>

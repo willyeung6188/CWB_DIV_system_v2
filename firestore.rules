@@ -358,7 +358,7 @@ service cloud.firestore {
       let allowed = [
         'id', 'title', 'date', 'endDate', 'startTime', 'endTime', 'location',
         'requiredCount', 'assignedMembers', 'assignedMemberIds',
-        'remarks', 'isJointDuty', 'createdBy', 'createdByName', 'createdAt', 'updatedAt',
+        'remarks', 'isJointDuty', 'isCancelled', 'createdBy', 'createdByName', 'createdAt', 'updatedAt',
         'lastChangeSummary', 'lastChangedFields', 'lastChangedAt'
       ];
       return data.keys().hasAll(required) &&
@@ -375,6 +375,7 @@ service cloud.firestore {
              data.assignedMemberIds is list && data.assignedMemberIds.size() <= 200 &&
              optionalString(data, 'remarks', 1000) &&
              (!('isJointDuty' in data) || data.isJointDuty is bool) &&
+             (!('isCancelled' in data) || data.isCancelled is bool) &&
              optionalString(data, 'createdBy', 128) &&
              optionalString(data, 'createdByName', 150) &&
              data.createdAt is timestamp &&
@@ -409,7 +410,9 @@ service cloud.firestore {
       ];
       let allowed = [
         'dutyId', 'dutyTitle', 'dutyDate', 'dutyEndDate', 'dutyStartTime', 'dutyEndTime', 'dutyLocation',
-        'userId', 'displayName', 'rank', 'memberNumber', 'note', 'status', 'createdAt', 'updatedAt'
+        'userId', 'displayName', 'rank', 'memberNumber', 'note',
+        'attendanceType', 'lateArrivalTime', 'earlyLeaveTime',
+        'status', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(required) &&
              data.keys().hasOnly(allowed) &&
@@ -426,6 +429,9 @@ service cloud.firestore {
              data.rank is string && data.rank.size() <= 20 &&
              data.memberNumber is string && data.memberNumber.size() <= 20 &&
              optionalString(data, 'note', 500) &&
+             (!('attendanceType' in data) || data.attendanceType in ['full', 'late', 'early_leave', 'late_and_early']) &&
+             optionalString(data, 'lateArrivalTime', 10) && (!('lateArrivalTime' in data) || data.lateArrivalTime == null || data.lateArrivalTime == '' || data.lateArrivalTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')) &&
+             optionalString(data, 'earlyLeaveTime', 10) && (!('earlyLeaveTime' in data) || data.earlyLeaveTime == null || data.earlyLeaveTime == '' || data.earlyLeaveTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')) &&
              data.status == 'pending' &&
              data.createdAt == request.time &&
              data.updatedAt == request.time;
@@ -434,7 +440,9 @@ service cloud.firestore {
     function isValidDutyRequestReview(data) {
       let allowed = [
         'dutyId', 'dutyTitle', 'dutyDate', 'dutyEndDate', 'dutyStartTime', 'dutyEndTime', 'dutyLocation',
-        'userId', 'displayName', 'rank', 'memberNumber', 'note', 'status', 'rejectionReason',
+        'userId', 'displayName', 'rank', 'memberNumber', 'note',
+        'attendanceType', 'lateArrivalTime', 'earlyLeaveTime',
+        'status', 'rejectionReason',
         'reviewedBy', 'reviewedByName', 'reviewedAt', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasOnly(allowed) &&
@@ -448,6 +456,9 @@ service cloud.firestore {
              data.displayName == existing().displayName &&
              data.rank == existing().rank &&
              data.memberNumber == existing().memberNumber &&
+             data.get('attendanceType', null) == existing().get('attendanceType', null) &&
+             data.get('lateArrivalTime', null) == existing().get('lateArrivalTime', null) &&
+             data.get('earlyLeaveTime', null) == existing().get('earlyLeaveTime', null) &&
              data.reviewedBy == request.auth.uid &&
              optionalString(data, 'reviewedByName', 150) &&
              data.reviewedAt == request.time &&
