@@ -74,7 +74,11 @@ import {
   getUniformRankGroup,
   getCategoryByRank,
 } from "./data/uniformCatalog";
-import { formatDateTime, checkMaintenanceNeeded } from "./utils/equipmentHelpers";
+import {
+  formatDateTime,
+  checkMaintenanceNeeded,
+  getEquipmentReturnDeadline,
+} from "./utils/equipmentHelpers";
 import Papa from "papaparse";
 import {
   Package,
@@ -2318,9 +2322,51 @@ function AppContent() {
         );
 
       const myNext7 = next7Duties.filter(isAssignedToMe);
-      const myBorrowed = equipment
+
+      // Reconcile currently borrowed items (equipment + active borrow records)
+      const borrowedMap = new Map<string, Equipment>();
+      equipment
+        .filter((eq) => eq.status === "borrowed")
+        .forEach((eq) => {
+          borrowedMap.set(eq.id, { ...eq });
+        });
+      records
+        .filter((r) => r.status === "borrowed")
+        .forEach((rec) => {
+          if (!rec.equipmentId) return;
+          const existing = borrowedMap.get(rec.equipmentId);
+          const equip = equipment.find((e) => e.id === rec.equipmentId);
+          if (!existing) {
+            borrowedMap.set(rec.equipmentId, {
+              id: rec.equipmentId,
+              name: rec.equipmentName || equip?.name || "未知裝備",
+              category: equip?.category || "",
+              equipmentCode: equip?.equipmentCode || rec.equipmentId,
+              status: "borrowed",
+              currentBorrowerId: rec.borrowerId || "",
+              currentBorrowerName: rec.borrowerName || "",
+              currentBorrowerRank: rec.rank || "",
+              currentBorrowerMemberNumber: rec.memberNumber || "",
+              currentBorrowerDutyDate: rec.dutyDate || "",
+              currentBorrowerDutyMatter: rec.dutyMatter || "",
+              lastUpdated: equip?.lastUpdated || "",
+            });
+          } else if (
+            rec.isExchange ||
+            !existing.currentBorrowerName ||
+            existing.currentBorrowerName === "未知借用人"
+          ) {
+            if (rec.borrowerId) existing.currentBorrowerId = rec.borrowerId;
+            if (rec.borrowerName) existing.currentBorrowerName = rec.borrowerName;
+            if (rec.rank) existing.currentBorrowerRank = rec.rank;
+            if (rec.memberNumber) existing.currentBorrowerMemberNumber = rec.memberNumber;
+            if (rec.dutyDate) existing.currentBorrowerDutyDate = rec.dutyDate;
+            if (rec.dutyMatter) existing.currentBorrowerDutyMatter = rec.dutyMatter;
+          }
+        });
+
+      const myBorrowed = Array.from(borrowedMap.values())
         .filter((eq) => {
-          if (eq.status !== "borrowed") return false;
           const isMine =
             eq.currentBorrowerId === user.uid ||
             (myMemberNo &&
@@ -2328,14 +2374,20 @@ function AppContent() {
               eq.currentBorrowerMemberNumber.trim() === myMemberNo &&
               (eq.currentBorrowerRank || "").toUpperCase() === myRank);
           if (!isMine) return false;
-          const dutyDate = (eq.currentBorrowerDutyDate || "").trim().slice(0, 10);
-          return Boolean(dutyDate) && dutyDate <= todayStr;
+          const deadlineInfo = getEquipmentReturnDeadline(
+            eq.currentBorrowerDutyDate,
+          );
+          return deadlineInfo !== null && deadlineInfo.daysRemaining <= 0;
         })
-        .sort((a, b) =>
-          (a.currentBorrowerDutyDate || "").localeCompare(
-            b.currentBorrowerDutyDate || "",
-          ),
-        );
+        .sort((a, b) => {
+          const aDeadline =
+            getEquipmentReturnDeadline(a.currentBorrowerDutyDate)?.deadlineStr ||
+            "";
+          const bDeadline =
+            getEquipmentReturnDeadline(b.currentBorrowerDutyDate)?.deadlineStr ||
+            "";
+          return aDeadline.localeCompare(bDeadline);
+        });
       const understaffed = isDutyManager
         ? next7Duties.filter(
             (d) =>
@@ -2350,7 +2402,7 @@ function AppContent() {
         understaffedDuties7d: understaffed,
         todoTotalCount: myNext7.length + myBorrowed.length + understaffed.length,
       };
-    }, [user, userProfile, duties, equipment, isDutyManager]);
+    }, [user, userProfile, duties, equipment, records, isDutyManager]);
 
   useEffect(() => {
     if (!user || !userProfile || !dutiesLoaded || !equipmentLoaded) return;

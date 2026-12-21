@@ -18,6 +18,7 @@ import {
   formatDutyRemarksForDisplay,
   isJointDivisionDuty,
 } from "../utils/dutyExcelParser";
+import { getEquipmentReturnDeadline } from "../utils/equipmentHelpers";
 
 interface LoginTodoModalProps {
   isOpen: boolean;
@@ -249,11 +250,19 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                   </div>
                   <div className="space-y-2">
                     {myBorrowedEquipment.map((eq) => {
-                      const dutyDate = (eq.currentBorrowerDutyDate || "")
-                        .trim()
-                        .slice(0, 10);
-                      const isOverdue = Boolean(dutyDate) && dutyDate < todayStr;
-                      const isDueToday = dutyDate === todayStr;
+                      const deadlineInfo = getEquipmentReturnDeadline(
+                        eq.currentBorrowerDutyDate,
+                      );
+                      const isOverdue = Boolean(
+                        deadlineInfo && deadlineInfo.daysRemaining < 0,
+                      );
+                      const isDueToday = Boolean(
+                        deadlineInfo && deadlineInfo.daysRemaining === 0,
+                      );
+                      const overdueDays =
+                        deadlineInfo && deadlineInfo.daysRemaining < 0
+                          ? Math.abs(deadlineInfo.daysRemaining)
+                          : 0;
                       return (
                         <div
                           key={eq.id}
@@ -275,10 +284,26 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 ? ` · ${eq.currentBorrowerDutyMatter}`
                                 : ""}
                             </p>
+                            {deadlineInfo && (
+                              <p
+                                className={cn(
+                                  "text-[11px] font-bold",
+                                  isOverdue
+                                    ? "text-m3-error"
+                                    : "text-amber-700",
+                                )}
+                              >
+                                {t("todo_return_deadline", {
+                                  date: deadlineInfo.deadlineStr,
+                                })}
+                              </p>
+                            )}
                           </div>
                           {isOverdue ? (
                             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-m3-error-container text-m3-error shrink-0">
-                              {t("todo_overdue")}
+                              {overdueDays > 0
+                                ? t("todo_overdue_days", { days: overdueDays })
+                                : t("todo_overdue")}
                             </span>
                           ) : isDueToday ? (
                             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 shrink-0">

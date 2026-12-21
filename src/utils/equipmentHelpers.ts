@@ -1,6 +1,44 @@
 import { Timestamp } from "firebase/firestore";
-import { format, startOfDay, parseISO, isBefore, isSameDay } from "date-fns";
+import {
+  addDays,
+  differenceInCalendarDays,
+  format,
+  isBefore,
+  isSameDay,
+  parseISO,
+  startOfDay,
+} from "date-fns";
 import { Accessory } from "../types";
+
+export const EQUIPMENT_RETURN_GRACE_DAYS = 7;
+
+export interface EquipmentReturnDeadlineInfo {
+  dutyDateStr: string;
+  deadlineStr: string;
+  daysRemaining: number;
+}
+
+/**
+ * Computes the 7-day return deadline based on the borrowed item's duty date.
+ * daysRemaining: 0 = due today, < 0 = overdue, > 0 = not yet due.
+ */
+export const getEquipmentReturnDeadline = (
+  dutyDate?: string | null,
+  today: Date = new Date(),
+): EquipmentReturnDeadlineInfo | null => {
+  const cleanDate = (dutyDate || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return null;
+  try {
+    const parsed = parseISO(cleanDate);
+    if (Number.isNaN(parsed.getTime())) return null;
+    const deadline = startOfDay(addDays(parsed, EQUIPMENT_RETURN_GRACE_DAYS));
+    const deadlineStr = format(deadline, "yyyy-MM-dd");
+    const daysRemaining = differenceInCalendarDays(deadline, startOfDay(today));
+    return { dutyDateStr: cleanDate, deadlineStr, daysRemaining };
+  } catch {
+    return null;
+  }
+};
 
 export const formatDateTime = (date: any): string => {
   if (!date) return "-";
