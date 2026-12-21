@@ -503,7 +503,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               </h3>
             </div>
             {diag?.server && (
-              <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-m3-surface-variant/40 text-m3-on-surface-variant">
+              <span className="text-[0.6875rem] font-mono px-2.5 py-1 rounded-full bg-m3-surface-variant/40 text-m3-on-surface-variant">
                 {diag.server.nodeEnv} • {diag.server.nodeVersion}
               </span>
             )}
@@ -652,7 +652,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               </div>
               <div className="p-3 rounded-2xl bg-m3-surface border border-m3-outline/10">
                 <div className="text-m3-on-surface-variant opacity-70">Token Expiry</div>
-                <div className="font-mono text-[11px] font-semibold mt-0.5 truncate">
+                <div className="font-mono text-[0.6875rem] font-semibold mt-0.5 truncate">
                   {sessionInfo.expirationTime}
                 </div>
               </div>
@@ -674,7 +674,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
                   {t("debug_pwa_cache")}
                 </h3>
               </div>
-              <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-m3-surface-variant/40">
+              <span className="text-[0.6875rem] font-mono px-2.5 py-1 rounded-full bg-m3-surface-variant/40">
                 SW: {cacheInfo.swState}
               </span>
             </div>
@@ -813,7 +813,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
                     <div className="flex items-center gap-2">
                       <span
                         className={cn(
-                          "px-2 py-0.5 rounded-md font-bold uppercase text-[10px]",
+                          "px-2 py-0.5 rounded-md font-bold uppercase text-[0.625rem]",
                           ev.level === "error"
                             ? "bg-red-100 text-red-700"
                             : ev.level === "warn"
@@ -827,7 +827,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
                         [{ev.category}]
                       </span>
                     </div>
-                    <span className="font-mono text-[11px] text-m3-on-surface-variant opacity-70 flex items-center gap-1">
+                    <span className="font-mono text-[0.6875rem] text-m3-on-surface-variant opacity-70 flex items-center gap-1">
                       <Clock size={11} />
                       {ev.timestamp}
                     </span>
@@ -836,7 +836,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
                     {ev.message}
                   </div>
                   {ev.detail && (
-                    <div className="font-mono text-[11px] text-m3-on-surface-variant opacity-75 break-all">
+                    <div className="font-mono text-[0.6875rem] text-m3-on-surface-variant opacity-75 break-all">
                       {ev.detail}
                     </div>
                   )}
@@ -857,7 +857,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
-                        "px-2 py-0.5 rounded-md font-bold uppercase text-[10px]",
+                        "px-2 py-0.5 rounded-md font-bold uppercase text-[0.625rem]",
                         ev.level === "error"
                           ? "bg-red-100 text-red-700"
                           : ev.level === "warn"
@@ -871,12 +871,12 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
                       [{ev.category}]
                     </span>
                     {ev.status && (
-                      <span className="font-mono text-[11px] text-m3-on-surface-variant">
+                      <span className="font-mono text-[0.6875rem] text-m3-on-surface-variant">
                         HTTP {ev.status}
                       </span>
                     )}
                   </div>
-                  <span className="font-mono text-[11px] text-m3-on-surface-variant opacity-70 flex items-center gap-1">
+                  <span className="font-mono text-[0.6875rem] text-m3-on-surface-variant opacity-70 flex items-center gap-1">
                     <Clock size={11} />
                     {ev.timestamp}
                   </span>

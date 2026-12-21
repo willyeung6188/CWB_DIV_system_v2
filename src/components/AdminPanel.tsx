@@ -575,7 +575,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             <h1 className="text-xl md:text-3xl font-bold tracking-tight text-m3-on-surface">
               {t("admin_system")}
             </h1>
-            <p className="text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-[0.2em] opacity-60">
+            <p className="text-[0.625rem] font-bold text-m3-on-surface-variant uppercase tracking-[0.2em] opacity-60">
               {t("admin_console")}
             </p>
           </div>
@@ -689,7 +689,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               className="bg-m3-surface border border-m3-outline/10 rounded-[24px] p-5 shadow-sm relative overflow-hidden"
             >
               {u.disabled && (
-                <div className="absolute top-0 right-0 bg-red-500 text-white text-[8px] font-black uppercase px-3 py-1 rounded-bl-xl shadow-sm z-10">
+                <div className="absolute top-0 right-0 bg-red-500 text-white text-[0.5rem] font-black uppercase px-3 py-1 rounded-bl-xl shadow-sm z-10">
                   {t("status_disabled")}
                 </div>
               )}
@@ -698,7 +698,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   <div className="font-black text-lg text-m3-on-surface">
                     {u.displayName}
                   </div>
-                  <div className="text-[10px] font-mono font-bold text-m3-on-surface-variant opacity-60 uppercase tracking-widest mt-0.5">
+                  <div className="text-[0.625rem] font-mono font-bold text-m3-on-surface-variant opacity-60 uppercase tracking-widest mt-0.5">
                     {u.email}
                   </div>
                 </div>
@@ -715,7 +715,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   </button>
                   <span
                     className={cn(
-                      "px-3 py-1 text-[9px] font-black uppercase tracking-widest rounded-lg shadow-sm border",
+                      "px-3 py-1 text-[0.5625rem] font-black uppercase tracking-widest rounded-lg shadow-sm border",
                       u.role === "admin"
                         ? "bg-m3-primary text-m3-on-primary border-m3-primary/10"
                         : u.role === "duty_admin"
@@ -726,14 +726,14 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                     {u.role === "duty_admin" ? t("duty_admin") : u.role}
                   </span>
                   {(pushTokensByUserId.get(u.uid)?.length || 0) > 0 ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[9px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[0.5625rem] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                       <BellRing size={10} />
                       {t("admin_push_status_enabled", {
                         count: pushTokensByUserId.get(u.uid)?.length || 0,
                       })}
                     </span>
                   ) : (
-                    <span className="text-[9px] font-semibold text-m3-on-surface-variant/50">
+                    <span className="text-[0.5625rem] font-semibold text-m3-on-surface-variant/50">
                       {t("admin_push_status_disabled")}
                     </span>
                   )}
@@ -741,7 +741,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-3 pt-4 border-t border-m3-outline/5">
                 <div className="bg-m3-surface-container-highest/20 rounded-xl p-3">
-                   <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.15em] mb-1">
+                   <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.15em] mb-1">
                     {t("member_no")}
                   </p>
                   <p className="font-mono font-bold text-xs">
@@ -749,7 +749,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   </p>
                 </div>
                 <div className="bg-m3-surface-container-highest/20 rounded-xl p-3">
-                  <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.15em] mb-1">
+                  <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.15em] mb-1">
                     {t("rank")}
                   </p>
                   <p className="font-bold text-xs uppercase">
@@ -817,7 +817,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="hidden md:block overflow-x-auto overflow-visible">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-m3-surface-container-highest/30 text-[10px] font-bold uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/10">
+              <tr className="bg-m3-surface-container-highest/30 text-[0.625rem] font-bold uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/10">
                 <th className="px-6 py-5">{t("display_name")}</th>
                 <th className="px-6 py-5">{t("member_no")}</th>
                 <th className="px-6 py-5">{t("rank")}</th>
@@ -835,13 +835,13 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   <td className="px-6 py-5 font-bold text-xs md:text-sm text-m3-on-surface">
                     {u.displayName}
                   </td>
-                  <td className="px-6 py-5 text-[10px] md:text-xs font-mono font-bold text-m3-on-surface-variant">
+                  <td className="px-6 py-5 text-[0.625rem] md:text-xs font-mono font-bold text-m3-on-surface-variant">
                     {u.memberNumber || "-"}
                   </td>
-                  <td className="px-6 py-5 text-[10px] md:text-xs font-bold text-m3-on-surface-variant">
+                  <td className="px-6 py-5 text-[0.625rem] md:text-xs font-bold text-m3-on-surface-variant">
                     {u.rank || "-"}
                   </td>
-                  <td className="px-6 py-5 text-[10px] md:text-xs font-mono opacity-70 text-m3-on-surface-variant">
+                  <td className="px-6 py-5 text-[0.625rem] md:text-xs font-mono opacity-70 text-m3-on-surface-variant">
                     {u.email}
                   </td>
                   <td className="px-6 py-5">
@@ -859,19 +859,19 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                         {u.role === "duty_admin" ? t("duty_admin") : u.role}
                       </span>
                       {u.disabled && (
-                        <span className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full bg-red-100 text-red-600 w-fit border border-red-200">
+                        <span className="px-3 py-1 text-[0.625rem] font-bold uppercase tracking-wider rounded-full bg-red-100 text-red-600 w-fit border border-red-200">
                           {t("status_disabled")}
                         </span>
                       )}
                       {(pushTokensByUserId.get(u.uid)?.length || 0) > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[0.625rem] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit">
                           <BellRing size={10} />
                           {t("admin_push_status_enabled", {
                             count: pushTokensByUserId.get(u.uid)?.length || 0,
                           })}
                         </span>
                       ) : (
-                        <span className="text-[10px] font-semibold text-m3-on-surface-variant/45 pl-1">
+                        <span className="text-[0.625rem] font-semibold text-m3-on-surface-variant/45 pl-1">
                           {t("admin_push_status_disabled")}
                         </span>
                       )}
@@ -1072,7 +1072,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   <div className="font-black text-lg text-m3-on-surface">
                     {item.name}
                   </div>
-                  <div className="text-[10px] font-mono font-bold text-m3-on-surface-variant opacity-60 uppercase tracking-widest mt-0.5">
+                  <div className="text-[0.625rem] font-mono font-bold text-m3-on-surface-variant opacity-60 uppercase tracking-widest mt-0.5">
                     {item.equipmentCode}
                   </div>
                 </div>
@@ -1092,7 +1092,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
               <div className="grid grid-cols-1 gap-3 pt-4 border-t border-m3-outline/5">
                 <div className="bg-m3-surface-container-highest/20 rounded-xl p-3 flex justify-between items-center">
-                  <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.15em]">
+                  <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.15em]">
                     Category
                   </p>
                   <p className="font-bold text-xs uppercase tracking-wider text-m3-primary">
@@ -1145,7 +1145,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="hidden md:block overflow-x-auto overflow-visible">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-m3-surface-container-highest/30 text-[10px] font-bold uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/10">
+              <tr className="bg-m3-surface-container-highest/30 text-[0.625rem] font-bold uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/10">
                 <th className="px-6 py-5">{t("equipment_code")}</th>
                 <th className="px-6 py-5">{t("name")}</th>
                 <th className="px-6 py-5">{t("category")}</th>
@@ -1159,13 +1159,13 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   key={item.id}
                   className="hover:bg-m3-primary/5 transition-colors group"
                 >
-                  <td className="px-6 py-5 font-mono text-[10px] md:text-xs font-bold text-m3-on-surface-variant">
+                  <td className="px-6 py-5 font-mono text-[0.625rem] md:text-xs font-bold text-m3-on-surface-variant">
                     {item.equipmentCode}
                   </td>
                   <td className="px-6 py-5 font-bold text-xs md:text-sm text-m3-on-surface">
                     {item.name}
                   </td>
-                  <td className="px-6 py-5 text-[10px] md:text-xs text-m3-on-surface-variant opacity-70 uppercase tracking-wider font-bold">
+                  <td className="px-6 py-5 text-[0.625rem] md:text-xs text-m3-on-surface-variant opacity-70 uppercase tracking-wider font-bold">
                     {item.category}
                   </td>
                   <td className="px-6 py-5">
@@ -1313,7 +1313,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
               {/* Registered Devices */}
               <div className="bg-white border border-m3-outline/15 rounded-2xl p-3.5 space-y-2">
-                <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+                <p className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider">
                   {t("admin_push_test_devices")} ({selectedUserTokens.length})
                 </p>
                 {selectedUserTokens.length === 0 ? (
@@ -1329,7 +1329,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                     {selectedUserTokens.map((tok) => (
                       <span
                         key={tok.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
                       >
                         <Smartphone size={12} />
                         <span>{tok.deviceType}</span>

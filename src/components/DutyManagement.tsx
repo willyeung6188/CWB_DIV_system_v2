@@ -45,10 +45,14 @@ import { Duty, DutyAssignedMember, DutyRequest, UserProfile } from "../types";
 import { cn } from "../lib/utils";
 import {
   DutyImportParseResult,
+  JOINT_DIVISION_CODES,
   ParsedDutyImportRow,
+  extractHe2DivisionCodes,
   formatDutyRemarksForDisplay,
   isJointDivisionDuty,
   parseDutySpreadsheet,
+  preserveHiddenDutyNoRemark,
+  upsertDivisionRemark,
 } from "../utils/dutyExcelParser";
 import {
   computeEffectiveAttendanceRange,
@@ -60,6 +64,7 @@ import {
   RosterPeriodPreset,
   buildDefaultRosterSubtitle,
   exportDutyRosterPdf,
+  formatDutyRemarksForPdfLines,
   printDutyRosterViaIframe,
 } from "../utils/dutyRosterPdf";
 import { sendPushViaBackendOrFunction } from "../lib/pushNotifications";
@@ -98,6 +103,7 @@ interface DutyFormState {
   location: string;
   requiredCount: number;
   isJointDuty: boolean;
+  jointDivisions: string[];
   isCancelled: boolean;
   assignedMembers: DutyAssignedMember[];
   remarks: string;
@@ -189,6 +195,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     location: "",
     requiredCount: 2,
     isJointDuty: false,
+    jointDivisions: [],
     isCancelled: false,
     assignedMembers: [],
     remarks: "",
@@ -277,6 +284,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       location: "",
       requiredCount: 2,
       isJointDuty: false,
+      jointDivisions: [],
       isCancelled: false,
       assignedMembers: [],
       remarks: "",
@@ -287,6 +295,8 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
   const openEditModal = (duty: Duty) => {
     setEditingDuty(duty);
     setMemberSearch("");
+    const joint = isJointDivisionDuty(duty);
+    const existingDivs = extractHe2DivisionCodes(duty.remarks);
     setForm({
       title: duty.title || "",
       date: duty.date || todayStr,
@@ -295,7 +305,12 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       endTime: duty.endTime || "18:00",
       location: duty.location || "",
       requiredCount: duty.requiredCount ?? 0,
-      isJointDuty: isJointDivisionDuty(duty),
+      isJointDuty: joint,
+      jointDivisions: joint
+        ? existingDivs.length > 0
+          ? existingDivs
+          : ["CWB"]
+        : [],
       isCancelled: Boolean(duty.isCancelled),
       assignedMembers: duty.assignedMembers
         ? duty.assignedMembers.map((m) => ({ ...m }))
@@ -381,7 +396,13 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     e.preventDefault();
     const title = form.title.trim();
     const location = form.location.trim();
-    const remarks = form.remarks.trim();
+    const editedRemarks =
+      form.isJointDuty && form.jointDivisions.length > 0
+        ? upsertDivisionRemark(form.remarks.trim(), form.jointDivisions)
+        : form.remarks.trim();
+    const remarks = editingDuty
+      ? preserveHiddenDutyNoRemark(editingDuty.remarks, editedRemarks)
+      : editedRemarks;
     const requiredCount = Math.floor(Number(form.requiredCount));
 
     if (
@@ -722,9 +743,15 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
               isJointDuty: row.isMultiDivision,
               updatedAt: serverTimestamp(),
             };
-            if (row.hasLegacyDivisionRemark) {
-              updatePayload.remarks = formatDutyRemarksForDisplay(
+            if (row.missingDivisionRemark) {
+              updatePayload.remarks = upsertDivisionRemark(
                 row.existingRemarks,
+                row.he2Divisions,
+              );
+            } else if (row.hasLegacyDivisionRemark) {
+              updatePayload.remarks = upsertDivisionRemark(
+                row.existingRemarks,
+                extractHe2DivisionCodes(row.existingRemarks),
               );
             }
             if (row.matchedMembers.length > 0) {
@@ -1444,7 +1471,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                       : t("duty_tab_past")}
               </span>
               {tab === "requests" && pendingRequests.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white leading-none">
+                <span className="px-1.5 py-0.5 rounded-full text-[0.625rem] font-black bg-amber-500 text-white leading-none">
                   {pendingRequests.length}
                 </span>
               )}
@@ -1506,7 +1533,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                   </span>
                   <span
                     className={cn(
-                      "px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none",
+                      "px-1.5 py-0.5 rounded-full text-[0.625rem] font-black leading-none",
                       requestSubTab === sub
                         ? "bg-white/25 text-white"
                         : "bg-m3-surface-container text-m3-on-surface-variant",
@@ -1571,7 +1598,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           </span>
                           <span
                             className={cn(
-                              "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                              "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold border",
                               attSummary.isPartial
                                 ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                                 : "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -1582,27 +1609,27 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                             {attSummary.isPartial ? ` (${attSummary.timeRange})` : ""}
                           </span>
                           {req.status === "pending" ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                               <Clock size={11} />
                               {t("duty_req_subtab_pending")}
                             </span>
                           ) : req.status === "approved" ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               <CheckCircle2 size={11} />
                               {t("duty_req_status_approved")}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-rose-50 text-rose-700 border border-rose-200">
                               <XCircle size={11} />
                               {t("duty_req_status_rejected")}
                             </span>
                           )}
                           {!liveDuty ? (
-                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gray-100 text-gray-600">
+                            <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-gray-100 text-gray-600">
                               {t("duty_req_duty_deleted_error")}
                             </span>
                           ) : liveRequired === 0 ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                               <Users size={11} />
                               {t("duty_assigned_only_badge", {
                                 count: liveAssigned,
@@ -1612,7 +1639,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           ) : (
                             <span
                               className={cn(
-                                "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                                "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold border",
                                 isFull
                                   ? "bg-amber-50 text-amber-800 border-amber-200"
                                   : "bg-m3-surface-container text-m3-on-surface border-m3-outline/10",
@@ -1688,11 +1715,11 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                                 (c) => (
                                   <div
                                     key={`${c.source}-${c.dutyId}`}
-                                    className="text-[11px] font-semibold"
+                                    className="text-[0.6875rem] font-semibold"
                                   >
                                     <span
                                       className={cn(
-                                        "inline-block mr-1.5 px-1.5 py-0.5 rounded text-[10px] font-black",
+                                        "inline-block mr-1.5 px-1.5 py-0.5 rounded text-[0.625rem] font-black",
                                         c.severity === "overlap"
                                           ? "bg-rose-100 text-rose-700"
                                           : "bg-amber-100 text-amber-800",
@@ -1726,7 +1753,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                         )}
 
                         {req.status !== "pending" && req.reviewedByName && (
-                          <p className="text-[11px] font-medium text-m3-on-surface-variant/75">
+                          <p className="text-[0.6875rem] font-medium text-m3-on-surface-variant/75">
                             {t("duty_req_reviewed_by", {
                               name: req.reviewedByName,
                             })}
@@ -1819,12 +1846,12 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           : duty.date}
                       </span>
                       {isOvernight && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                           {t("duty_overnight_badge")}
                         </span>
                       )}
                       {isJoint && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
                           {t("duty_joint_badge")}
                         </span>
                       )}
@@ -1835,9 +1862,9 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                             setFilter("requests");
                             setRequestSubTab("pending");
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors"
                         >
-                          <Hand size={11} />
+                          <Hand className="w-3.5 h-3.5 shrink-0" />
                           {t("duty_req_card_pending_badge", {
                             count: pendingRequestsByDutyId.get(duty.id) || 0,
                           })}
@@ -1846,7 +1873,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                       {(duty.requiredCount || 0) === 0 ? (
                         <>
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-m3-surface-container/70 text-m3-on-surface-variant">
-                            <Users size={12} />
+                            <Users className="w-3.5 h-3.5 shrink-0" />
                             {t("duty_assigned_only_badge", { count: assigned.length })}
                           </span>
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
@@ -1856,17 +1883,17 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                       ) : (
                         <>
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-m3-surface-container/70 text-m3-on-surface-variant">
-                            <Users size={12} />
+                            <Users className="w-3.5 h-3.5 shrink-0" />
                             {assigned.length} / {duty.requiredCount}
                           </span>
                           {shortage > 0 ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              <AlertTriangle size={12} />
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               {t("duty_shortage_badge", { count: shortage })}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 size={12} />
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                               {t("duty_full_badge")}
                             </span>
                           )}
@@ -1882,16 +1909,15 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                         {duty.title}
                       </span>
                       {duty.isCancelled && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-300 text-red-700 border border-amber-500">
-                          <XCircle size={12} />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-amber-300 text-red-700 border border-amber-500">
+                          <XCircle className="w-3.5 h-3.5 shrink-0" />
                           {t("duty_cancelled_badge")}
                         </span>
                       )}
                       {duty.lastChangeSummary && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
                           <AlertTriangle
-                            size={12}
-                            className="text-amber-600 fill-amber-200 shrink-0"
+                            className="w-3.5 h-3.5 text-amber-600 fill-amber-200 shrink-0"
                           />
                           {t("duty_changed_badge")}
                         </span>
@@ -1953,7 +1979,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
 
                 {/* Assigned Members */}
                 <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+                  <p className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider">
                     {t("duty_field_assigned")} ({assigned.length})
                   </p>
                   {assigned.length === 0 ? (
@@ -2149,9 +2175,22 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                     <input
                       type="checkbox"
                       checked={form.isJointDuty}
-                      onChange={(e) =>
-                        setForm({ ...form, isJointDuty: e.target.checked })
-                      }
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setForm((prev) => {
+                          const nextDivs = checked
+                            ? prev.jointDivisions.length > 0
+                              ? prev.jointDivisions
+                              : ["CWB"]
+                            : [];
+                          return {
+                            ...prev,
+                            isJointDuty: checked,
+                            jointDivisions: nextDivs,
+                            remarks: upsertDivisionRemark(prev.remarks, nextDivs),
+                          };
+                        });
+                      }}
                       className="w-4 h-4 rounded border-blue-300 text-blue-600 focus:ring-blue-500"
                     />
                     <span>{t("duty_field_joint")}</span>
@@ -2169,8 +2208,52 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                     <span>{t("duty_field_cancelled")}</span>
                   </label>
                 </div>
+                {form.isJointDuty && (
+                  <div className="bg-blue-50/50 border border-blue-200/80 rounded-2xl px-4 py-3 space-y-2 -mt-2">
+                    <p className="text-xs font-bold text-blue-900">
+                      {t("duty_joint_divisions_label")}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {JOINT_DIVISION_CODES.map((code) => {
+                        const active = form.jointDivisions.includes(code);
+                        return (
+                          <button
+                            key={code}
+                            type="button"
+                            onClick={() => {
+                              setForm((prev) => {
+                                const toggled = prev.jointDivisions.includes(code)
+                                  ? prev.jointDivisions.filter((c) => c !== code)
+                                  : [...prev.jointDivisions, code];
+                                const nextDivs = JOINT_DIVISION_CODES.filter((c) =>
+                                  toggled.includes(c),
+                                );
+                                return {
+                                  ...prev,
+                                  jointDivisions: nextDivs,
+                                  remarks: upsertDivisionRemark(
+                                    prev.remarks,
+                                    nextDivs,
+                                  ),
+                                };
+                              });
+                            }}
+                            className={cn(
+                              "px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95",
+                              active
+                                ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                : "bg-white text-blue-800 border-blue-200 hover:bg-blue-100/70",
+                            )}
+                          >
+                            {code}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 {form.isCancelled && (
-                  <p className="text-[11px] font-semibold text-amber-800 bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-1.5 -mt-2">
+                  <p className="text-[0.6875rem] font-semibold text-amber-800 bg-amber-50/80 border border-amber-200 rounded-xl px-3 py-1.5 -mt-2">
                     {t("duty_field_cancelled_hint")}
                   </p>
                 )}
@@ -2214,14 +2297,14 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                               {mc.hasOverlap ? (
                                 <span
                                   title={conflictTooltip}
-                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-300 shrink-0"
+                                  className="px-1.5 py-0.5 rounded text-[0.625rem] font-black bg-rose-100 text-rose-700 border border-rose-300 shrink-0"
                                 >
                                   {t("duty_conflict_badge_overlap")}
                                 </span>
                               ) : mc.sameDay.length > 0 ? (
                                 <span
                                   title={conflictTooltip}
-                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 shrink-0"
+                                  className="px-1.5 py-0.5 rounded text-[0.625rem] font-black bg-amber-100 text-amber-800 border border-amber-300 shrink-0"
                                 >
                                   {t("duty_conflict_badge_sameday")}
                                 </span>
@@ -2236,7 +2319,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                               onChange={(e) =>
                                 updateSelectedMemberCustomTime(m.uid, e.target.value)
                               }
-                              className="w-40 sm:w-44 bg-white border border-m3-outline/25 focus:border-m3-primary rounded-lg px-2.5 py-1 text-[11px] font-semibold outline-none"
+                              className="w-40 sm:w-44 bg-white border border-m3-outline/25 focus:border-m3-primary rounded-lg px-2.5 py-1 text-[0.6875rem] font-semibold outline-none"
                             />
                             <button
                               type="button"
@@ -2327,14 +2410,14 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                               {uc.hasOverlap ? (
                                 <span
                                   title={uConflictTooltip}
-                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-300"
+                                  className="px-1.5 py-0.5 rounded text-[0.625rem] font-black bg-rose-100 text-rose-700 border border-rose-300"
                                 >
                                   {t("duty_conflict_badge_overlap")}
                                 </span>
                               ) : uc.sameDay.length > 0 ? (
                                 <span
                                   title={uConflictTooltip}
-                                  className="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300"
+                                  className="px-1.5 py-0.5 rounded text-[0.625rem] font-black bg-amber-100 text-amber-800 border border-amber-300"
                                 >
                                   {t("duty_conflict_badge_sameday")}
                                 </span>
@@ -2434,7 +2517,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
               </div>
 
               {mpColumnsDisplay && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-indigo-800 bg-indigo-50/80 border border-indigo-200/70 rounded-2xl px-4 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] font-semibold text-indigo-800 bg-indigo-50/80 border border-indigo-200/70 rounded-2xl px-4 py-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Users size={14} className="shrink-0 text-indigo-600" />
                     <span>
@@ -2490,7 +2573,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                 </div>
               ) : (
                 <table className="w-full text-left border-collapse min-w-[820px]">
-                  <thead className="sticky top-0 bg-m3-surface-container text-[11px] font-black uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/15 z-10">
+                  <thead className="sticky top-0 bg-m3-surface-container text-[0.6875rem] font-black uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/15 z-10">
                     <tr>
                       <th className="w-12 px-4 py-3 text-center">#</th>
                       <th className="px-3 py-3 whitespace-nowrap">
@@ -2542,31 +2625,31 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           </div>
                           <div className="flex flex-wrap gap-1 mt-1">
                             {!row.existingDutyId ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 {t("duty_import_badge_new")}
                               </span>
                             ) : row.canUpdateRoster ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 {t("duty_import_badge_update_roster")}
                               </span>
                             ) : row.hasMpInput &&
                               !row.hasRosterChanges &&
                               row.unmatchedMpValues.length === 0 ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                                 {t("duty_import_badge_unchanged")}
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                                 {t("duty_import_duplicate_badge")}
                               </span>
                             )}
                             {row.isOvernight && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 {t("duty_overnight_badge")}
                               </span>
                             )}
                             {row.isPast && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600">
+                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-gray-100 text-gray-600">
                                 {t("duty_import_past_badge")}
                               </span>
                             )}
@@ -2578,7 +2661,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                               {row.title}
                             </span>
                             {row.isMultiDivision && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                                 {t("duty_import_multidiv_hint")}
                               </span>
                             )}
@@ -2587,15 +2670,19 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                             <MapPin size={12} className="shrink-0 opacity-60" />
                             <span>{row.location}</span>
                           </div>
-                          {row.remarks && (
-                            <div className="text-[11px] text-m3-on-surface-variant/70 mt-1 break-words">
-                              {row.remarks}
-                            </div>
-                          )}
+                          {(() => {
+                            const displayRowRemarks =
+                              formatDutyRemarksForDisplay(row.remarks);
+                            return displayRowRemarks ? (
+                              <div className="text-[0.6875rem] text-m3-on-surface-variant/70 mt-1 break-words">
+                                {displayRowRemarks}
+                              </div>
+                            ) : null;
+                          })()}
                         </td>
                         <td className="px-3 py-3 align-top">
                           {!row.hasMpInput ? (
-                            <span className="text-[11px] font-medium text-m3-on-surface-variant/60 italic">
+                            <span className="text-[0.6875rem] font-medium text-m3-on-surface-variant/60 italic">
                               {row.existingDutyId
                                 ? t("duty_import_mp_keep_existing", {
                                     count: row.existingAssignedCount,
@@ -2605,7 +2692,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                           ) : (
                             <div className="space-y-1.5">
                               {row.existingDutyId && row.canUpdateRoster && (
-                                <div className="text-[10px] font-bold text-indigo-700">
+                                <div className="text-[0.625rem] font-bold text-indigo-700">
                                   {t("duty_import_mp_diff", {
                                     from: row.existingAssignedCount,
                                     to: row.matchedMembers.length,
@@ -2617,7 +2704,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                                   {row.matchedMembers.map((m) => (
                                     <span
                                       key={m.uid}
-                                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
                                     >
                                       {m.rank ? `[${m.rank}] ` : ""}
                                       {m.displayName}
@@ -2633,7 +2720,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                                   {row.unmatchedMpValues.map((val, idx) => (
                                     <span
                                       key={`${row.rowNumber}-unmatched-${idx}`}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-amber-50 text-amber-800 border border-amber-300"
                                     >
                                       <AlertTriangle size={10} />
                                       {t("duty_import_mp_not_found", {
@@ -2662,7 +2749,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                             className="w-24 text-center bg-m3-surface border border-m3-outline/20 focus:border-m3-primary rounded-xl px-2 py-1.5 font-bold outline-none"
                           />
                           {row.requiredCount === 0 && (
-                            <div className="text-[10px] font-bold text-slate-500 mt-1">
+                            <div className="text-[0.625rem] font-bold text-slate-500 mt-1">
                               {t("duty_headcount_tbd")}
                             </div>
                           )}
@@ -2766,7 +2853,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                       key={reason}
                       type="button"
                       onClick={() => setRejectReason(reason)}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-m3-surface-container hover:bg-rose-50 hover:text-rose-700 border border-m3-outline/15 transition-colors"
+                      className="px-2.5 py-1 rounded-full text-[0.6875rem] font-bold bg-m3-surface-container hover:bg-rose-50 hover:text-rose-700 border border-m3-outline/15 transition-colors"
                     >
                       {reason}
                     </button>
@@ -3154,7 +3241,30 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                     </p>
                     <p className="text-xs font-bold">{pdfSubtitle}</p>
                   </div>
-                  <table className="w-full border-collapse border border-black text-[11px] text-black">
+                  <table className="w-full table-fixed border-collapse border border-black text-[0.6875rem] text-black">
+                    <colgroup>
+                      <col style={{ width: "8%" }} />
+                      <col style={{ width: "6.5%" }} />
+                      <col style={{ width: "6.5%" }} />
+                      <col style={{ width: "6.5%" }} />
+                      <col
+                        style={{
+                          width: pdfIncludeRemarks ? "11.5%" : "16%",
+                        }}
+                      />
+                      <col
+                        style={{
+                          width: pdfIncludeRemarks ? "15%" : "23.5%",
+                        }}
+                      />
+                      <col style={{ width: "5%" }} />
+                      <col
+                        style={{
+                          width: pdfIncludeRemarks ? "16%" : "28%",
+                        }}
+                      />
+                      {pdfIncludeRemarks && <col style={{ width: "25%" }} />}
+                    </colgroup>
                     <thead>
                       <tr className="bg-white">
                         <th colSpan={2} className="border border-black px-2 py-1.5 font-bold text-center">
@@ -3220,7 +3330,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                                   : duty.date}
                               </div>
                               {isOvernight && endDt && (
-                                <div className="text-[10px]">
+                                <div className="text-[0.625rem]">
                                   至 {endDt.getMonth() + 1}月{endDt.getDate()}日
                                 </div>
                               )}
@@ -3271,8 +3381,14 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                               )}
                             </td>
                             {pdfIncludeRemarks && (
-                              <td className="border border-black px-2 py-1 text-center whitespace-pre-line break-words text-[10px]">
-                                {formatDutyRemarksForDisplay(duty.remarks)}
+                              <td className="border border-black px-2 py-1 text-center break-words text-[0.625rem] leading-snug">
+                                <div className="space-y-0.5">
+                                  {formatDutyRemarksForPdfLines(duty.remarks).map(
+                                    (line, idx) => (
+                                      <div key={`${duty.id}-rm-${idx}`}>{line}</div>
+                                    ),
+                                  )}
+                                </div>
                               </td>
                             )}
                           </tr>

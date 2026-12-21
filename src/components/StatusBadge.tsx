@@ -28,7 +28,7 @@ export function StatusBadge({ status, t }: { status: EquipmentStatus, t?: (key: 
   return (
     <span
       className={cn(
-        "px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-lg shadow-sm border flex items-center gap-1.5 w-fit",
+        "px-2.5 py-1 text-[0.5625rem] font-black uppercase tracking-widest rounded-lg shadow-sm border flex items-center gap-1.5 w-fit",
         config.color,
       )}
     >

@@ -679,7 +679,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
               top: targetRect.top > 36 ? "-30px" : "8px",
               left: "8px",
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1b6d34] text-white border border-[#a2f7ae] text-[12px] sm:text-[13px] font-bold shadow-lg whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1b6d34] text-white border border-[#a2f7ae] text-xs sm:text-[0.8125rem] font-bold shadow-lg whitespace-nowrap"
           >
             <span className="w-2 h-2 rounded-full bg-[#a2f7ae] animate-ping" />
             <span>
@@ -714,19 +714,19 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[12px] font-bold px-2.5 py-0.5 rounded-full bg-white/20 text-white">
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white/20 text-white">
                   {isZh
                     ? `步驟 ${stepIdx + 1} / ${TOUR_STEPS.length}`
                     : `Step ${stepIdx + 1} / ${TOUR_STEPS.length}`}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-950/40 text-emerald-100">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-950/40 text-emerald-100">
                   <Eye size={12} />
                   {isZh ? currentSection.labelZh : currentSection.labelEn}
                 </span>
               </div>
               <h2
                 id="user-guide-modal-title"
-                className="text-[15px] sm:text-base font-bold tracking-tight mt-1 truncate"
+                className="text-[0.9375rem] sm:text-base font-bold tracking-tight mt-1 truncate"
               >
                 {isZh ? "系統使用指南 Spotlight" : "Interactive User Guide"}
                 {userDisplayName ? ` · ${userDisplayName}` : ""}
@@ -741,7 +741,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                   type="button"
                   onClick={() => onToggleLang("zh")}
                   className={cn(
-                    "px-2.5 py-1 rounded-full text-[12px] font-bold transition-all",
+                    "px-2.5 py-1 rounded-full text-xs font-bold transition-all",
                     isZh ? "bg-white text-[#1b6d34]" : "text-white/80 hover:text-white",
                   )}
                 >
@@ -751,7 +751,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                   type="button"
                   onClick={() => onToggleLang("en")}
                   className={cn(
-                    "px-2.5 py-1 rounded-full text-[12px] font-bold transition-all",
+                    "px-2.5 py-1 rounded-full text-xs font-bold transition-all",
                     !isZh ? "bg-white text-[#1b6d34]" : "text-white/80 hover:text-white",
                   )}
                 >
@@ -788,7 +788,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                   data-guide-section={sec.id}
                   onClick={() => firstIdx >= 0 && setStepIdx(firstIdx)}
                   className={cn(
-                    "px-3 py-1.5 rounded-full text-[13px] font-bold whitespace-nowrap transition-all shrink-0",
+                    "px-3 py-1.5 rounded-full text-[0.8125rem] font-bold whitespace-nowrap transition-all shrink-0",
                     isCurrentSec
                       ? "bg-m3-primary text-m3-on-primary shadow-sm"
                       : isPastSec
@@ -812,7 +812,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
         {/* Active Step Content + Sequential 1 -> 2 -> 3 Sub-step Bar */}
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3.5">
           {/* Sub-step Sequence Chain (1 -> 2 -> 3) */}
-          <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-m3-surface border border-m3-outline/10 text-[13px] font-bold">
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-m3-surface border border-m3-outline/10 text-[0.8125rem] font-bold">
             {sectionSteps.map((label, i) => {
               const num = i + 1;
               const isActiveSub = num === current.sectionStep;
@@ -851,10 +851,10 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
               {current.icon}
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="font-extrabold text-[17px] sm:text-lg text-[#141414] leading-snug">
+              <h3 className="font-extrabold text-[1.0625rem] sm:text-lg text-[#141414] leading-snug">
                 {isZh ? current.titleZh : current.titleEn}
               </h3>
-              <p className="text-[15px] text-[#2c332b] font-medium leading-[1.65] mt-1.5">
+              <p className="text-[0.9375rem] text-[#2c332b] font-medium leading-[1.65] mt-1.5">
                 {isZh ? current.descZh : current.descEn}
               </p>
             </div>
@@ -868,7 +868,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
             isMobile && !dockTopMobile && "pb-safe",
           )}
         >
-          <label className="flex items-center gap-2.5 cursor-pointer select-none text-[13px] leading-snug font-semibold text-m3-on-surface">
+          <label className="flex items-center gap-2.5 cursor-pointer select-none text-[0.8125rem] leading-snug font-semibold text-m3-on-surface">
             <input
               type="checkbox"
               checked={neverShowAgain}
@@ -886,7 +886,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
             <button
               type="button"
               onClick={() => onClose(true)}
-              className="px-3 py-2 rounded-xl text-[13px] font-bold text-m3-on-surface-variant hover:bg-m3-surface-variant/30 transition-colors"
+              className="px-3 py-2 rounded-xl text-[0.8125rem] font-bold text-m3-on-surface-variant hover:bg-m3-surface-variant/30 transition-colors"
             >
               {isZh ? "永不彈出並關閉" : "Never Show Again"}
             </button>
@@ -896,7 +896,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStepIdx((prev) => Math.max(0, prev - 1))}
-                  className="m3-button-tonal py-2.5 px-4 text-[14px] font-bold flex items-center gap-1"
+                  className="m3-button-tonal py-2.5 px-4 text-sm font-bold flex items-center gap-1"
                 >
                   <ChevronLeft size={16} />
                   <span>{isZh ? "上一步" : "Back"}</span>
@@ -909,7 +909,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                   onClick={() =>
                     setStepIdx((prev) => Math.min(TOUR_STEPS.length - 1, prev + 1))
                   }
-                  className="m3-button-primary py-2.5 px-5 text-[14px] font-bold flex items-center gap-1 shadow-md"
+                  className="m3-button-primary py-2.5 px-5 text-sm font-bold flex items-center gap-1 shadow-md"
                 >
                   <span>{isZh ? "下一步" : "Next"}</span>
                   <ChevronRight size={16} />
@@ -918,7 +918,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onClose()}
-                  className="m3-button-primary py-2.5 px-5 text-[14px] font-bold flex items-center gap-1 shadow-md"
+                  className="m3-button-primary py-2.5 px-5 text-sm font-bold flex items-center gap-1 shadow-md"
                 >
                   <CheckCircle2 size={16} />
                   <span>{isZh ? "完成導覽" : "Finish"}</span>

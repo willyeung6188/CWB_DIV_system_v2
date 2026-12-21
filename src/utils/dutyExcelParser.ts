@@ -16,6 +16,7 @@ export interface ParsedDutyImportRow {
   requestNo: string;
   organiser: string;
   divisions: string;
+  he2Divisions: string[];
   isMultiDivision: boolean;
   remarks: string;
   isPast: boolean;
@@ -24,6 +25,7 @@ export interface ParsedDutyImportRow {
   existingAssignedCount: number;
   existingRemarks: string;
   hasLegacyDivisionRemark: boolean;
+  missingDivisionRemark: boolean;
   rawMpValues: string[];
   matchedMembers: DutyAssignedMember[];
   unmatchedMpValues: string[];
@@ -45,20 +47,78 @@ export interface DutyImportParseResult {
 const normalizeText = (raw: string): string =>
   raw.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
 
+export const JOINT_DIVISION_CODES = [
+  "CONF",
+  "CAD",
+  "CWB",
+  "SCAA",
+  "WCD",
+] as const;
+
 const LEGACY_DIVISION_REMARK_RE = /(?:^|\s*\|\s*)支隊:\s*[^|\n]+/g;
+const DUTY_NO_REMARK_RE = /(?:^|\s*\|\s*)Duty\s*No\.?:\s*[^|\r\n]+/gim;
+const DUTY_NO_EXTRACT_RE = /\bDuty\s*No\.?:\s*([^|\r\n]+)/i;
 
-export const isJointDivisionDuty = (
-  duty: Pick<Duty, "isJointDuty" | "remarks">,
-): boolean =>
-  Boolean(duty.isJointDuty) || /(?:^|\|\s*)支隊:\s*/.test(duty.remarks || "");
+export const preserveHiddenDutyNoRemark = (
+  existingRemarks: string | undefined,
+  nextRemarks: string,
+): string => {
+  const cleanedNext = (nextRemarks || "").trim();
+  if (!existingRemarks || DUTY_NO_EXTRACT_RE.test(cleanedNext)) {
+    return cleanedNext.slice(0, 1000);
+  }
+  const match = existingRemarks.match(DUTY_NO_EXTRACT_RE);
+  if (!match) return cleanedNext.slice(0, 1000);
+  const dutyNoTag = `Duty No.: ${match[1].trim()}`;
+  return (cleanedNext ? `${dutyNoTag} | ${cleanedNext}` : dutyNoTag).slice(
+    0,
+    1000,
+  );
+};
 
-export const formatDutyRemarksForDisplay = (remarks?: string): string => {
-  if (!remarks) return "";
-  return remarks
+export const extractHe2DivisionCodes = (text?: string): string[] => {
+  if (!text) return [];
+  const upper = text.toUpperCase();
+  const tokens = new Set(upper.match(/\b[A-Z]+\b/g) || []);
+  return JOINT_DIVISION_CODES.filter((code) => tokens.has(code));
+};
+
+export const upsertDivisionRemark = (
+  remarks: string,
+  divisions: string[],
+): string => {
+  const base = (remarks || "")
     .replace(LEGACY_DIVISION_REMARK_RE, "")
     .replace(/^\s*\|\s*/, "")
     .replace(/\s*\|\s*$/, "")
     .replace(/\s*\|\s*\|\s*/g, " | ")
+    .trim();
+  const ordered = extractHe2DivisionCodes(divisions.join(", "));
+  if (ordered.length === 0) return base.slice(0, 1000);
+  const tag = `支隊: ${ordered.join(", ")}`;
+  return (base ? `${base} | ${tag}` : tag).slice(0, 1000);
+};
+
+export const isJointDivisionDuty = (
+  duty: Pick<Duty, "isJointDuty" | "remarks">,
+): boolean =>
+  Boolean(duty.isJointDuty) ||
+  /(?:^|\|\s*)支隊:\s*(?!CWB(?:\s*(?:\||$)))/i.test(duty.remarks || "");
+
+export const formatDutyRemarksForDisplay = (remarks?: string): string => {
+  if (!remarks) return "";
+  return remarks
+    .replace(DUTY_NO_REMARK_RE, "")
+    .replace(LEGACY_DIVISION_REMARK_RE, (match) => {
+      const codes = extractHe2DivisionCodes(match);
+      if (codes.length === 0) return "";
+      const leadingSep = /^\s*\|/.test(match) ? " | " : "";
+      return `${leadingSep}支隊: ${codes.join(", ")}`;
+    })
+    .replace(/^[ \t]*\|[ \t]*/gm, "")
+    .replace(/[ \t]*\|[ \t]*$/gm, "")
+    .replace(/[ \t]*\|[ \t]*\|[ \t]*/g, " | ")
+    .replace(/\r?\n{2,}/g, "\n")
     .trim();
 };
 
@@ -441,6 +501,10 @@ export async function parseDutySpreadsheet(
     if (requestNo) remarkParts.push(`Request: ${requestNo}`);
     if (organiser) remarkParts.push(`主辦: ${organiser}`);
     if (ambulance) remarkParts.push(`救護車: ${ambulance}`);
+    const he2Divisions = extractHe2DivisionCodes(divRaw);
+    if (isMultiDivision && he2Divisions.length > 0) {
+      remarkParts.push(`支隊: ${he2Divisions.join(", ")}`);
+    }
     const remarks = remarkParts.join(" | ").slice(0, 1000);
 
     // Parse MP1..MPn manpower assignments
@@ -490,8 +554,17 @@ export async function parseDutySpreadsheet(
       ? (matchedExisting.assignedMembers || []).length
       : 0;
     const existingRemarks = matchedExisting ? matchedExisting.remarks || "" : "";
+    const existingHe2 = extractHe2DivisionCodes(existingRemarks);
     const hasLegacyDivisionRemark = Boolean(
-      matchedExisting && /(?:^|\|\s*)支隊:\s*/.test(existingRemarks),
+      matchedExisting &&
+        /(?:^|\|\s*)支隊:\s*/.test(existingRemarks) &&
+        existingHe2.length === 0,
+    );
+    const missingDivisionRemark = Boolean(
+      matchedExisting &&
+        isMultiDivision &&
+        he2Divisions.length > 0 &&
+        existingHe2.join(",") !== he2Divisions.join(","),
     );
 
     // Preserve existing requiredCount (> 0) so re-uploading a multi-division Excel won't overwrite manually set headcount.
@@ -510,11 +583,11 @@ export async function parseDutySpreadsheet(
       existingDutyId !== null &&
       matchedMembers.length > 0 &&
       existingIdsSorted !== incomingIdsSorted;
-    const canUpdateRoster = hasRosterChanges;
+    const canUpdateRoster = hasRosterChanges || missingDivisionRemark;
 
     const isPast = endDate < todayStr;
     const selected = existingDutyId
-      ? hasRosterChanges && !isPast
+      ? canUpdateRoster && !isPast
       : !isPast;
 
     rows.push({
@@ -531,6 +604,7 @@ export async function parseDutySpreadsheet(
       requestNo,
       organiser,
       divisions: divTokens.join(", "),
+      he2Divisions,
       isMultiDivision,
       remarks,
       isPast,
@@ -539,6 +613,7 @@ export async function parseDutySpreadsheet(
       existingAssignedCount,
       existingRemarks,
       hasLegacyDivisionRemark,
+      missingDivisionRemark,
       rawMpValues,
       matchedMembers,
       unmatchedMpValues,

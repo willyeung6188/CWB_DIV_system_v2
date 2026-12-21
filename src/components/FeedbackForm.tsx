@@ -203,7 +203,7 @@ export default function FeedbackForm({
                 <Bug className={cn("w-5 h-5", category === "bug" ? "text-m3-primary" : "opacity-60")} />
                 <div>
                   <div className="text-sm font-bold">{t("feedback_category_bug") || "系統故障"}</div>
-                  <div className="text-[10px] opacity-60">Bug / Error</div>
+                  <div className="text-[0.625rem] opacity-60">Bug / Error</div>
                 </div>
               </button>
 
@@ -221,7 +221,7 @@ export default function FeedbackForm({
                 <Lightbulb className={cn("w-5 h-5", category === "suggest" ? "text-m3-primary" : "opacity-60")} />
                 <div>
                   <div className="text-sm font-bold">{t("feedback_category_suggest") || "改善建議"}</div>
-                  <div className="text-[10px] opacity-60">Suggestion</div>
+                  <div className="text-[0.625rem] opacity-60">Suggestion</div>
                 </div>
               </button>
 
@@ -239,7 +239,7 @@ export default function FeedbackForm({
                 <HelpCircle className={cn("w-5 h-5", category === "other" ? "text-m3-primary" : "opacity-60")} />
                 <div>
                   <div className="text-sm font-bold">{t("feedback_category_other") || "其他問題"}</div>
-                  <div className="text-[10px] opacity-60">Other / Question</div>
+                  <div className="text-[0.625rem] opacity-60">Other / Question</div>
                 </div>
               </button>
             </div>
@@ -288,7 +288,7 @@ export default function FeedbackForm({
               </span>{" "}
               {userProfile?.rank ? `[${userProfile.rank}] ` : ""}{userProfile?.displayName || "Anonymous"}{" "}
               {userProfile?.memberNumber ? `(${userProfile.memberNumber})` : ""}{" — "}
-              <b className="font-mono text-[11px] font-bold text-m3-primary">{userProfile?.email || user?.email || ""}</b>
+              <b className="font-mono text-[0.6875rem] font-bold text-m3-primary">{userProfile?.email || user?.email || ""}</b>
               <p className="mt-1 opacity-70">
                 {t("feedback_info_collect_notice") || "系統將自動附帶您的使用者編號、帳號權限及操作紀錄以便技術排查。"}
               </p>

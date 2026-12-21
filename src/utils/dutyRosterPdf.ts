@@ -79,6 +79,15 @@ const formatExcelTime = (timeStr: string): string => {
   return trimmed.replace(/^0(?=[1-9]:)/, "");
 };
 
+export const formatDutyRemarksForPdfLines = (remarks?: string): string[] => {
+  const cleaned = formatDutyRemarksForDisplay(remarks);
+  if (!cleaned) return [];
+  return cleaned
+    .split(/\s*(?:\r?\n|\|)\s*/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+};
+
 const prepareSortedDuties = (options: DutyRosterPdfOptions): Duty[] => {
   const filtered = options.includeCancelled
     ? options.duties
@@ -96,11 +105,11 @@ const buildColGroupHtml = (includeRemarks: boolean): string => {
         <col style="width: 6.5%;" />
         <col style="width: 6.5%;" />
         <col style="width: 6.5%;" />
-        <col style="width: 22.5%;" />
+        <col style="width: 11.5%;" />
         <col style="width: 15%;" />
         <col style="width: 5%;" />
         <col style="width: 16%;" />
-        <col style="width: 14%;" />
+        <col style="width: 25%;" />
       </colgroup>
     `;
   }
@@ -110,10 +119,10 @@ const buildColGroupHtml = (includeRemarks: boolean): string => {
       <col style="width: 6.5%;" />
       <col style="width: 6.5%;" />
       <col style="width: 6.5%;" />
-      <col style="width: 28.5%;" />
-      <col style="width: 19%;" />
+      <col style="width: 16%;" />
+      <col style="width: 23.5%;" />
       <col style="width: 5%;" />
-      <col style="width: 20%;" />
+      <col style="width: 28%;" />
     </colgroup>
   `;
 };
@@ -163,9 +172,15 @@ const buildDutyRowHtml = (
           })
           .join("");
 
-  const displayRemarks = includeRemarks
-    ? formatDutyRemarksForDisplay(duty.remarks)
-    : "";
+  const remarkLines = includeRemarks
+    ? formatDutyRemarksForPdfLines(duty.remarks)
+    : [];
+  const remarksHtml = remarkLines
+    .map(
+      (line, idx) =>
+        `<div class="remark-line${idx > 0 ? " remark-line-gap" : ""}">${escapeHtml(line)}</div>`,
+    )
+    .join("");
 
   return `
     <tr data-row-idx="${rowIdx}" class="${isCancelled ? "row-cancelled" : ""}">
@@ -183,7 +198,7 @@ const buildDutyRowHtml = (
       <td class="cell-center">${escapeHtml(duty.location)}</td>
       <td class="cell-center cell-nowrap">${escapeHtml(headcountText)}</td>
       <td class="cell-members">${membersHtml}</td>
-      ${includeRemarks ? `<td class="cell-remarks">${escapeHtml(displayRemarks)}</td>` : ""}
+      ${includeRemarks ? `<td class="cell-remarks">${remarksHtml}</td>` : ""}
     </tr>
   `;
 };
@@ -199,12 +214,14 @@ const getRosterStyles = (): string => `
     font-variant-numeric: tabular-nums;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
   }
   .roster-page {
     width: 1060px;
     padding: 20px 24px 18px;
     background: #ffffff;
-    margin: 0 auto;
+    margin: 0;
   }
   .roster-header {
     text-align: left;
@@ -238,13 +255,13 @@ const getRosterStyles = (): string => `
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
-    border: 1.5px solid #000000;
+    border: 1px solid #000000;
   }
   table.roster-table thead th {
     border: 1px solid #000000;
     background-color: #ffffff;
     color: #000000;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     text-align: center;
     vertical-align: middle;
@@ -254,7 +271,7 @@ const getRosterStyles = (): string => `
   table.roster-table tbody td {
     border: 1px solid #000000;
     color: #000000;
-    font-size: 11.5px;
+    font-size: 12px;
     vertical-align: middle;
     padding: 5px 6px;
     line-height: 1.35;
@@ -301,9 +318,15 @@ const getRosterStyles = (): string => `
   }
   .cell-remarks {
     text-align: center;
-    white-space: pre-line;
     word-break: break-word;
     font-size: 11px;
+    line-height: 1.35;
+  }
+  .remark-line {
+    line-height: 1.35;
+  }
+  .remark-line-gap {
+    margin-top: 2px;
   }
   .roster-empty {
     padding: 28px 12px;
@@ -391,7 +414,7 @@ export async function exportDutyRosterPdf(
   ]);
   const JsPDFCtor = (jspdfModule as any).jsPDF || (jspdfModule as any).default;
 
-  const iframe = createHiddenIframe(1123, 794);
+  const iframe = createHiddenIframe(1060, 794);
   try {
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!doc) {
@@ -546,7 +569,12 @@ export async function exportDutyRosterPdf(
 
     iframe.style.height = `${Math.max(794, doc.body.scrollHeight + 40)}px`;
 
-    const pdf = new JsPDFCtor("l", "mm", "a4") as JsPDFType;
+    const pdf = new JsPDFCtor({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+      compress: true,
+    }) as JsPDFType;
     const marginXMm = 8;
     const marginYMm = 8;
     const maxWidthMm = 297 - marginXMm * 2; // 281mm
@@ -557,16 +585,31 @@ export async function exportDutyRosterPdf(
       const pageEl = doc.getElementById(`roster-page-${pageIdx}`) as HTMLElement | null;
       if (!pageEl) continue;
 
+      const pageWidth = 1060;
+      const pageHeight = Math.max(
+        1,
+        Math.ceil(pageEl.getBoundingClientRect().height || 720),
+      );
+      const maxScaleByEdge = Math.min(4096 / pageWidth, 4096 / pageHeight);
+      const maxScaleByArea = Math.sqrt(15_000_000 / (pageWidth * pageHeight));
+      const renderScale = Math.max(
+        2.5,
+        Math.min(3.8, Number(Math.min(maxScaleByEdge, maxScaleByArea).toFixed(2))),
+      );
+
       const canvas = await html2canvas(pageEl, {
-        scale: 2,
+        scale: renderScale,
         useCORS: true,
         logging: false,
         backgroundColor: "#ffffff",
-        width: 1060,
-        windowWidth: 1123,
+        width: pageWidth,
+        height: pageHeight,
+        windowWidth: pageWidth,
+        scrollX: 0,
+        scrollY: 0,
       });
 
-      const imgData = canvas.toDataURL("image/jpeg", 0.95);
+      const imgData = canvas.toDataURL("image/png");
       const naturalWidthMm = maxWidthMm;
       const naturalHeightMm = (canvas.height / canvas.width) * maxWidthMm;
 
@@ -579,7 +622,16 @@ export async function exportDutyRosterPdf(
       }
       const offsetX = marginXMm + (maxWidthMm - drawWidthMm) / 2;
 
-      pdf.addImage(imgData, "JPEG", offsetX, marginYMm, drawWidthMm, drawHeightMm);
+      pdf.addImage(
+        imgData,
+        "PNG",
+        offsetX,
+        marginYMm,
+        drawWidthMm,
+        drawHeightMm,
+        undefined,
+        "FAST",
+      );
     }
 
     pdf.save(fileName);
@@ -643,7 +695,7 @@ export async function printDutyRosterViaIframe(
   </body>
 </html>`;
 
-  const iframe = createHiddenIframe(1123, 794);
+  const iframe = createHiddenIframe(1060, 794);
   const cleanup = () => {
     setTimeout(() => {
       if (document.body.contains(iframe)) {

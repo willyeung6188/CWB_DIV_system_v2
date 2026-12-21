@@ -5073,7 +5073,7 @@ function AppContent() {
               </div>
               <div>
                 <h2 className="text-2xl font-bold tracking-tight">{t("change_password")}</h2>
-                <p className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60">
+                <p className="text-[0.625rem] font-bold uppercase tracking-widest mt-1 opacity-60">
                   Change Password
                 </p>
               </div>
@@ -5082,7 +5082,7 @@ function AppContent() {
             <form onSubmit={handleProfileUpdate} className="space-y-6">
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="block text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
+                  <label className="block text-[0.625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
                     {t("current_password")}
                   </label>
                   <div className="relative group">
@@ -5103,7 +5103,7 @@ function AppContent() {
                 <div className="h-px bg-m3-outline/5 my-2" />
 
                 <div className="space-y-2">
-                  <label className="block text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
+                  <label className="block text-[0.625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
                     {t("new_password")} {t("password_min_length")}
                   </label>
                   <div className="relative group">
@@ -5122,7 +5122,7 @@ function AppContent() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
+                  <label className="block text-[0.625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
                     {t("confirm_new_password")}
                   </label>
                   <div className="relative group">
@@ -5278,7 +5278,7 @@ function AppContent() {
               {newUniformItem.hasSize && (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold text-blue-600">
+                    <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold text-blue-600">
                       {t("size_preset")}
                     </label>
                     <div className="flex flex-wrap gap-2 mb-2">
@@ -5290,7 +5290,7 @@ function AppContent() {
                             sizeOptions: CLOTHING_SIZES,
                           })
                         }
-                        className="px-2 py-1 bg-blue-50 text-blue-700 text-[10px] rounded font-bold hover:bg-blue-100 transition-colors"
+                        className="px-2 py-1 bg-blue-50 text-blue-700 text-[0.625rem] rounded font-bold hover:bg-blue-100 transition-colors"
                       >
                         Clothing Sizes
                       </button>
@@ -5302,7 +5302,7 @@ function AppContent() {
                             sizeOptions: SHOE_SIZES,
                           })
                         }
-                        className="px-2 py-1 bg-green-50 text-green-700 text-[10px] rounded font-bold hover:bg-green-100 transition-colors"
+                        className="px-2 py-1 bg-green-50 text-green-700 text-[0.625rem] rounded font-bold hover:bg-green-100 transition-colors"
                       >
                         Shoe Sizes
                       </button>
@@ -5314,14 +5314,14 @@ function AppContent() {
                             sizeOptions: BERET_SIZES,
                           })
                         }
-                        className="px-2 py-1 bg-amber-50 text-amber-700 text-[10px] rounded font-bold hover:bg-amber-100 transition-colors"
+                        className="px-2 py-1 bg-amber-50 text-amber-700 text-[0.625rem] rounded font-bold hover:bg-amber-100 transition-colors"
                       >
                         Beret Sizes
                       </button>
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold">
+                    <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold">
                       {t("size_options_label")}
                     </label>
                     <input
@@ -5363,7 +5363,7 @@ function AppContent() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold">
+                  <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold">
                     {t("stock_label")}
                   </label>
                   <input
@@ -5382,7 +5382,7 @@ function AppContent() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold">
+                  <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold">
                     {t("unit")}
                   </label>
                   <input
@@ -5462,7 +5462,7 @@ function AppContent() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold">
+                  <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold">
                     {t("stock_label")}
                   </label>
                   <input
@@ -5481,7 +5481,7 @@ function AppContent() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold">
+                  <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold">
                     {t("unit")}
                   </label>
                   <input
@@ -5522,7 +5522,7 @@ function AppContent() {
               {editingUniformItem.hasSize && (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold text-blue-600">
+                    <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold text-blue-600">
                       {t("size_preset")}
                     </label>
                     <div className="flex flex-wrap gap-2">
@@ -5534,7 +5534,7 @@ function AppContent() {
                             sizeOptions: CLOTHING_SIZES,
                           })
                         }
-                        className="px-2 py-1 bg-blue-50 text-blue-700 text-[10px] rounded font-bold hover:bg-blue-100 transition-colors"
+                        className="px-2 py-1 bg-blue-50 text-blue-700 text-[0.625rem] rounded font-bold hover:bg-blue-100 transition-colors"
                       >
                         Clothing Sizes
                       </button>
@@ -5546,7 +5546,7 @@ function AppContent() {
                             sizeOptions: SHOE_SIZES,
                           })
                         }
-                        className="px-2 py-1 bg-green-50 text-green-700 text-[10px] rounded font-bold hover:bg-green-100 transition-colors"
+                        className="px-2 py-1 bg-green-50 text-green-700 text-[0.625rem] rounded font-bold hover:bg-green-100 transition-colors"
                       >
                         Shoe Sizes
                       </button>
@@ -5558,14 +5558,14 @@ function AppContent() {
                             sizeOptions: BERET_SIZES,
                           })
                         }
-                        className="px-2 py-1 bg-amber-50 text-amber-700 text-[10px] rounded font-bold hover:bg-amber-100 transition-colors"
+                        className="px-2 py-1 bg-amber-50 text-amber-700 text-[0.625rem] rounded font-bold hover:bg-amber-100 transition-colors"
                       >
                         Beret Sizes
                       </button>
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] uppercase tracking-widest font-mono mb-2 font-bold">
+                    <label className="block text-[0.625rem] uppercase tracking-widest font-mono mb-2 font-bold">
                       {t("size_options_label")}
                     </label>
                     <input
@@ -5709,7 +5709,7 @@ function AppContent() {
                 <div className="bg-gray-50 rounded-[32px] p-8 border border-gray-100">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div>
-                      <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
+                      <label className="block text-[0.625rem] font-black text-gray-400 uppercase tracking-widest mb-2">
                         {t("rank_label")}
                       </label>
                       <input
@@ -5720,7 +5720,7 @@ function AppContent() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
+                      <label className="block text-[0.625rem] font-black text-gray-400 uppercase tracking-widest mb-2">
                         {t("name_label")}
                       </label>
                       <input
@@ -5731,7 +5731,7 @@ function AppContent() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
+                      <label className="block text-[0.625rem] font-black text-gray-400 uppercase tracking-widest mb-2">
                         {t("member_no_label")}
                       </label>
                       <input
@@ -5742,7 +5742,7 @@ function AppContent() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
+                      <label className="block text-[0.625rem] font-black text-gray-400 uppercase tracking-widest mb-2">
                         {t("type_label")}
                       </label>
                       <div className="bg-amber-100 text-amber-700 px-4 py-3 rounded-xl font-black text-center text-xs uppercase tracking-widest border border-amber-200">
@@ -5756,7 +5756,7 @@ function AppContent() {
                 <div className="border border-gray-100 rounded-[32px] overflow-hidden shadow-sm">
                   <table className="w-full text-left">
                     <thead>
-                      <tr className="bg-gray-50 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                      <tr className="bg-gray-50 text-[0.625rem] font-black text-gray-400 uppercase tracking-widest">
                         <th className="px-8 py-4">{t("item_header")}</th>
                         <th className="px-8 py-4 text-center">{t("quantity")}</th>
                         <th className="px-8 py-4 text-center">{t("pending")}</th>
@@ -5975,7 +5975,7 @@ function AppContent() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* PIC Signature */}
                 <div className="space-y-4">
-                  <label className="block text-[10px] font-black text-m3-on-surface-variant uppercase tracking-widest text-center">
+                  <label className="block text-[0.625rem] font-black text-m3-on-surface-variant uppercase tracking-widest text-center">
                     {t("pic_signature_label")}
                   </label>
                   <div className="border-2 border-dashed border-m3-outline/20 rounded-3xl p-4 bg-m3-surface-container flex flex-col items-center">
@@ -6035,7 +6035,7 @@ function AppContent() {
 
                 {/* Member Signature */}
                 <div className="space-y-4">
-                  <label className="block text-[10px] font-black text-m3-on-surface-variant uppercase tracking-widest text-center">
+                  <label className="block text-[0.625rem] font-black text-m3-on-surface-variant uppercase tracking-widest text-center">
                     {t("member_signature_label")}
                   </label>
                   <div className="border-2 border-dashed border-m3-outline/20 rounded-3xl p-4 bg-m3-surface-container flex flex-col items-center">
@@ -6103,7 +6103,7 @@ function AppContent() {
                   </label>
                   <span
                     className={cn(
-                      "text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg",
+                      "text-[0.625rem] font-mono font-bold px-2.5 py-1 rounded-lg",
                       backendGasConfigured
                         ? "text-m3-primary bg-m3-primary/10"
                         : "text-amber-700 bg-amber-100",
@@ -6137,7 +6137,7 @@ function AppContent() {
                       className="min-w-[200px] flex-1 bg-transparent py-1 text-xs font-mono text-[#141414] outline-none"
                     />
                   </div>
-                  <p className="mt-1.5 text-[11px] font-mono text-m3-on-surface-variant/75 break-all">
+                  <p className="mt-1.5 text-[0.6875rem] font-mono text-m3-on-surface-variant/75 break-all">
                     將發送至：{buildVoucherRecipientEmails(recipientEmailInput)}
                   </p>
                 </div>
@@ -6170,7 +6170,7 @@ function AppContent() {
                         type="button"
                         onClick={() => setVoucherPreviewMode("single")}
                         className={cn(
-                          "px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all",
+                          "px-3 py-1.5 rounded-lg text-[0.6875rem] font-bold transition-all",
                           voucherPreviewMode === "single"
                             ? "bg-m3-primary text-white shadow-xs"
                             : "text-m3-on-surface-variant hover:bg-m3-surface-container",
@@ -6182,7 +6182,7 @@ function AppContent() {
                         type="button"
                         onClick={() => setVoucherPreviewMode("history")}
                         className={cn(
-                          "px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all",
+                          "px-3 py-1.5 rounded-lg text-[0.6875rem] font-bold transition-all",
                           voucherPreviewMode === "history"
                             ? "bg-m3-primary text-white shadow-xs"
                             : "text-m3-on-surface-variant hover:bg-m3-surface-container",
@@ -6367,7 +6367,7 @@ function AppContent() {
               <h1 className="text-2xl font-bold tracking-tight text-m3-on-surface">
                 {t("reset_password_label")}
               </h1>
-              <p className="text-[10px] text-m3-on-surface-variant font-black uppercase tracking-widest mt-1">
+              <p className="text-[0.625rem] text-m3-on-surface-variant font-black uppercase tracking-widest mt-1">
                 Reset Password
               </p>
             </div>
@@ -6607,7 +6607,7 @@ function AppContent() {
                 : t("forgot_password_label")}
             </button>
 
-            <p className="text-center text-[10px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest pt-1">
+            <p className="text-center text-[0.625rem] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest pt-1">
               Authorized Personnel Only
             </p>
           </div>
@@ -6778,10 +6778,7 @@ function AppContent() {
             {/* Duty Manager / Admin Group */}
             {isDutyManager && (
               <div className="space-y-1">
-                <p
-                  className="px-4 font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.2em] mb-2"
-                  style={{ fontSize: "13.5px" }}
-                >
+                <p className="px-4 text-[0.84375rem] font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.2em] mb-2">
                   {t("nav_mgmt")}
                 </p>
                 <button
@@ -6799,7 +6796,7 @@ function AppContent() {
                   <CalendarCog size={20} />
                   <span>{t("nav_duty_manage")}</span>
                   {pendingDutyRequestsCount > 0 && (
-                    <span className="ml-auto px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-500 text-white leading-none">
+                    <span className="ml-auto px-2 py-0.5 rounded-full text-[0.6875rem] font-black bg-amber-500 text-white leading-none">
                       {pendingDutyRequestsCount}
                     </span>
                   )}
@@ -6919,10 +6916,10 @@ function AppContent() {
             {/* Font Size Selector (Mobile & Desktop) */}
             <div className="mb-3 rounded-2xl bg-white border border-m3-outline/10 p-3 space-y-2 shadow-xs">
               <div className="flex items-center justify-between px-0.5">
-                <span className="text-[11px] font-bold text-m3-on-surface-variant">
+                <span className="text-[0.6875rem] font-bold text-m3-on-surface-variant">
                   {t("font_size_label")}
                 </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
+                <span className="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
                   {currentFontSizePct}
                 </span>
               </div>
@@ -6934,7 +6931,7 @@ function AppContent() {
                     onClick={() => setFontSize(opt.id)}
                     aria-label={`${t("font_size_label")}: ${t(opt.labelKey)}`}
                     className={cn(
-                      "py-1.5 rounded-lg text-[11px] font-bold transition-all",
+                      "py-1.5 rounded-lg text-[0.6875rem] font-bold transition-all",
                       fontSize === opt.id
                         ? "bg-m3-primary text-m3-on-primary shadow-sm"
                         : "text-m3-on-surface-variant hover:text-m3-on-surface",
@@ -6982,7 +6979,7 @@ function AppContent() {
               <h1 className="font-bold text-base sm:text-lg leading-none text-m3-on-surface truncate">
                 {t("system_title")}
               </h1>
-              <p className="text-[10px] sm:text-xs uppercase font-bold tracking-widest text-m3-on-surface-variant mt-1 truncate">
+              <p className="text-[0.625rem] sm:text-xs uppercase font-bold tracking-widest text-m3-on-surface-variant mt-1 truncate">
                 {t("system_subtitle")}
               </p>
             </div>
@@ -7003,7 +7000,7 @@ function AppContent() {
                   title={`${t("font_size_label")}：${t(opt.labelKey)} (${opt.pct})`}
                   aria-label={`${t("font_size_label")}: ${t(opt.labelKey)}`}
                   className={cn(
-                    "px-2.5 py-1 rounded-full text-[10px] font-bold transition-all whitespace-nowrap",
+                    "px-2.5 py-1 rounded-full text-[0.625rem] font-bold transition-all whitespace-nowrap",
                     fontSize === opt.id
                       ? "bg-m3-primary text-m3-on-primary shadow-sm scale-105"
                       : "text-m3-on-surface-variant hover:text-m3-on-surface",
@@ -7018,7 +7015,7 @@ function AppContent() {
               <button
                 onClick={() => setLang("zh")}
                 className={cn(
-                  "px-2 sm:px-3 py-1 rounded-full text-[10px] font-bold transition-all uppercase tracking-tighter",
+                  "px-2 sm:px-3 py-1 rounded-full text-[0.625rem] font-bold transition-all uppercase tracking-tighter",
                   lang === "zh"
                     ? "bg-m3-primary text-m3-on-primary shadow-sm scale-105"
                     : "text-m3-on-surface-variant hover:text-m3-on-surface",
@@ -7029,7 +7026,7 @@ function AppContent() {
               <button
                 onClick={() => setLang("en")}
                 className={cn(
-                  "px-2 sm:px-3 py-1 rounded-full text-[10px] font-bold transition-all uppercase tracking-tighter",
+                  "px-2 sm:px-3 py-1 rounded-full text-[0.625rem] font-bold transition-all uppercase tracking-tighter",
                   lang === "en"
                     ? "bg-m3-primary text-m3-on-primary shadow-sm scale-105"
                     : "text-m3-on-surface-variant hover:text-m3-on-surface",
@@ -7050,14 +7047,14 @@ function AppContent() {
                 {t("todo_open_btn")}
               </span>
               {todoTotalCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-m3-error text-white text-[10px] font-black flex items-center justify-center">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-m3-error text-white text-[0.625rem] font-black flex items-center justify-center">
                   {todoTotalCount}
                 </span>
               )}
             </button>
 
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center bg-m3-primary-container text-m3-on-primary-container px-2.5 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-xs uppercase font-bold tracking-wider sm:tracking-widest rounded-full shadow-sm border border-m3-primary/10 whitespace-nowrap">
+              <span className="inline-flex items-center bg-m3-primary-container text-m3-on-primary-container px-2.5 py-1 sm:px-3 sm:py-1.5 text-[0.625rem] sm:text-xs uppercase font-bold tracking-wider sm:tracking-widest rounded-full shadow-sm border border-m3-primary/10 whitespace-nowrap">
                 {t("home")} /{" "}
                 {activeTab === "inventory"
                   ? t("nav_inventory")
@@ -7109,7 +7106,7 @@ function AppContent() {
                     <p className="text-xs font-bold text-m3-on-surface leading-none">
                       {user.displayName}
                     </p>
-                    <p className="text-[9px] text-m3-on-surface-variant uppercase font-bold tracking-tighter mt-1 opacity-60">
+                    <p className="text-[0.5625rem] text-m3-on-surface-variant uppercase font-bold tracking-tighter mt-1 opacity-60">
                       {userProfile?.role}
                     </p>
                   </div>
@@ -7246,7 +7243,7 @@ function AppContent() {
                 <div key={item.id} className="m3-card m3-card-elevated group">
                   <div className="p-6">
                     <div className="flex justify-between items-start mb-6">
-                      <span className="text-[10px] font-bold uppercase tracking-widest bg-m3-surface-variant/30 text-m3-on-surface-variant px-3 py-1.5 rounded-lg border border-m3-outline/10 shadow-sm">
+                      <span className="text-[0.625rem] font-bold uppercase tracking-widest bg-m3-surface-variant/30 text-m3-on-surface-variant px-3 py-1.5 rounded-lg border border-m3-outline/10 shadow-sm">
                         {item.category}
                       </span>
                       <StatusBadge status={item.status} t={t} />
@@ -7258,7 +7255,7 @@ function AppContent() {
 
                     <div className="grid grid-cols-2 gap-4 mb-6 text-xs font-bold text-m3-on-surface-variant/70">
                       <div className="bg-m3-surface rounded-xl p-3 border border-m3-outline/5">
-                        <p className="uppercase tracking-widest text-[9px] mb-1 opacity-60">
+                        <p className="uppercase tracking-widest text-[0.5625rem] mb-1 opacity-60">
                           {t("equipment_code")}
                         </p>
                         <p className="text-m3-on-surface">
@@ -7266,14 +7263,14 @@ function AppContent() {
                         </p>
                       </div>
                       <div className="bg-m3-surface rounded-xl p-3 border border-m3-outline/5 text-right">
-                        <p className="uppercase tracking-widest text-[9px] text-m3-primary/70 mb-1">
+                        <p className="uppercase tracking-widest text-[0.5625rem] text-m3-primary/70 mb-1">
                           HEX ID (QR)
                         </p>
                         <p className="text-m3-primary">{item.id}</p>
                       </div>
                       {item.purchaseDate && (
                         <div className="col-span-2 bg-m3-surface rounded-xl p-3 border border-m3-outline/5">
-                          <p className="uppercase tracking-widest text-[9px] mb-1 opacity-60">
+                          <p className="uppercase tracking-widest text-[0.5625rem] mb-1 opacity-60">
                             {t("purchase_date")}
                           </p>
                           <p className="text-m3-on-surface">
@@ -7340,7 +7337,7 @@ function AppContent() {
                             </div>
                           </div>
                           <div className="space-y-1 pt-2 border-t border-m3-secondary-container/20">
-                            <div className="flex justify-between items-center text-[10px]">
+                            <div className="flex justify-between items-center text-[0.625rem]">
                               <span className="text-m3-on-surface-variant font-medium uppercase tracking-wider">
                                 {t("duty_matter")}
                               </span>
@@ -7348,7 +7345,7 @@ function AppContent() {
                                 {item.currentBorrowerDutyMatter || "-"}
                               </span>
                             </div>
-                            <div className="flex justify-between items-center text-[10px]">
+                            <div className="flex justify-between items-center text-[0.625rem]">
                               <span className="text-m3-on-surface-variant font-medium uppercase tracking-wider">
                                 {t("duty_date")}
                               </span>
@@ -7470,7 +7467,7 @@ function AppContent() {
 
                   <div className="p-6 bg-m3-primary-container/20 rounded-2xl border border-m3-primary/20 text-m3-on-surface mb-8 relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                     <div>
-                      <p className="text-[10px] text-m3-primary font-bold uppercase tracking-widest mb-2 opacity-70">
+                      <p className="text-[0.625rem] text-m3-primary font-bold uppercase tracking-widest mb-2 opacity-70">
                         {t("borrower_approval")}
                       </p>
                       <div className="text-lg font-bold flex items-center gap-2">
@@ -7484,7 +7481,7 @@ function AppContent() {
                     </div>
                     <div className="h-10 w-px bg-m3-primary/10 hidden md:block" />
                     <div>
-                      <p className="text-[10px] text-m3-primary font-bold uppercase tracking-widest mb-2 opacity-70">
+                      <p className="text-[0.625rem] text-m3-primary font-bold uppercase tracking-widest mb-2 opacity-70">
                         {t("date_and_matter")}
                       </p>
                       <div className="text-sm font-bold flex flex-col">
@@ -7530,7 +7527,7 @@ function AppContent() {
                   <h3 className="text-xl font-bold text-m3-on-surface tracking-tight">
                     {t("available_list")}
                   </h3>
-                  <span className="bg-green-100 text-green-700 text-[10px] px-3 py-1 font-bold rounded-full shadow-sm border border-green-200 uppercase tracking-wider">
+                  <span className="bg-green-100 text-green-700 text-[0.625rem] px-3 py-1 font-bold rounded-full shadow-sm border border-green-200 uppercase tracking-wider">
                     {equipment.filter((e) => e.status === "available").length}{" "}
                     {t("available")}
                   </span>
@@ -7545,7 +7542,7 @@ function AppContent() {
                         className="bg-m3-surface-container-low rounded-[24px] p-5 flex items-center justify-between group transition-all shadow-sm border border-m3-outline/5 hover:border-m3-primary/20"
                       >
                         <div className="overflow-hidden mr-4">
-                          <p className="text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-widest mb-0.5 opacity-60 truncate">
+                          <p className="text-[0.625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest mb-0.5 opacity-60 truncate">
                             {item.equipmentCode}
                           </p>
                           <p className="font-bold text-m3-on-surface truncate">
@@ -7628,7 +7625,7 @@ function AppContent() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 relative z-10">
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Shield size={14} /> {t("rank")}
                   </label>
                   <select
@@ -7650,7 +7647,7 @@ function AppContent() {
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Hash size={14} /> {t("member_number")}
                   </label>
                   <input
@@ -7666,7 +7663,7 @@ function AppContent() {
                   />
                 </div>
                 <div data-tour-id="tour-return-date-field" className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Calendar size={14} /> {t("return_date")}
                   </label>
                   <input
@@ -7714,7 +7711,7 @@ function AppContent() {
                   </div>
                   <div className="p-6 bg-m3-secondary-container/20 rounded-2xl border border-m3-secondary-container/20 text-m3-on-surface mb-8 relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                     <div>
-                      <p className="text-[10px] text-m3-on-secondary-container font-bold uppercase tracking-widest mb-2 opacity-70">
+                      <p className="text-[0.625rem] text-m3-on-secondary-container font-bold uppercase tracking-widest mb-2 opacity-70">
                         {t("borrowing_record")}
                       </p>
                       <div className="text-lg font-bold flex items-center gap-2">
@@ -7734,7 +7731,7 @@ function AppContent() {
                     {(selectedItemForAction.currentBorrowerDutyDate ||
                       selectedItemForAction.currentBorrowerDutyMatter) && (
                       <div className="flex flex-col">
-                        <p className="text-[10px] text-m3-on-secondary-container font-bold uppercase tracking-widest mb-2 opacity-70">
+                        <p className="text-[0.625rem] text-m3-on-secondary-container font-bold uppercase tracking-widest mb-2 opacity-70">
                           {t("date_and_matter")}
                         </p>
                         <div className="text-sm font-bold flex flex-col">
@@ -7780,7 +7777,7 @@ function AppContent() {
                 <h3 className="text-xl font-bold text-m3-on-surface tracking-tight">
                   {t("borrowed_items_list")}
                 </h3>
-                <span className="bg-m3-secondary-container text-m3-on-secondary-container text-[10px] px-3 py-1 font-bold rounded-full shadow-sm">
+                <span className="bg-m3-secondary-container text-m3-on-secondary-container text-[0.625rem] px-3 py-1 font-bold rounded-full shadow-sm">
                   {
                     equipment.filter(
                       (e) =>
@@ -7813,7 +7810,7 @@ function AppContent() {
                       className="bg-m3-surface-container-low rounded-[24px] p-6 group transition-all shadow-sm border border-m3-outline/5"
                     >
                       <div className="flex justify-between items-start mb-4">
-                        <span className="text-[10px] font-bold text-m3-on-surface-variant bg-m3-surface-variant/30 px-2.5 py-1 rounded-lg border border-m3-outline/10 uppercase tracking-wider">
+                        <span className="text-[0.625rem] font-bold text-m3-on-surface-variant bg-m3-surface-variant/30 px-2.5 py-1 rounded-lg border border-m3-outline/10 uppercase tracking-wider">
                           {item.equipmentCode}
                         </span>
                         <Package size={18} className="text-m3-primary/30" />
@@ -7821,7 +7818,7 @@ function AppContent() {
                       <h4 className="font-bold text-m3-on-surface mb-1 truncate">
                         {item.name}
                       </h4>
-                      <p className="text-[10px] text-m3-on-surface-variant font-medium mb-4">
+                      <p className="text-[0.625rem] text-m3-on-surface-variant font-medium mb-4">
                         {item.currentBorrowerName} (
                         {(item.currentBorrowerRank || "").toUpperCase()}{" "}
                         {item.currentBorrowerMemberNumber})
@@ -7831,13 +7828,13 @@ function AppContent() {
                         item.currentBorrowerDutyMatter) && (
                         <div className="mb-4 space-y-1.5 pt-3 border-t border-m3-outline/5">
                           {item.currentBorrowerDutyDate && (
-                            <div className="flex items-center gap-2 text-[10px] font-bold text-m3-on-surface-variant">
+                            <div className="flex items-center gap-2 text-[0.625rem] font-bold text-m3-on-surface-variant">
                               <Calendar size={12} className="opacity-50" />
                               <span>{item.currentBorrowerDutyDate}</span>
                             </div>
                           )}
                           {item.currentBorrowerDutyMatter && (
-                            <div className="flex items-center gap-2 text-[10px] font-bold text-amber-600">
+                            <div className="flex items-center gap-2 text-[0.625rem] font-bold text-amber-600">
                               <FileText size={12} className="opacity-50" />
                               <span className="truncate">
                                 {item.currentBorrowerDutyMatter}
@@ -7924,14 +7921,14 @@ function AppContent() {
                       <div className="absolute top-0 right-0 w-24 h-24 bg-m3-primary/5 rounded-full -mr-12 -mt-12 blur-xl" />
                       <div className="flex justify-between items-start relative z-10">
                         <div className="space-y-1">
-                          <p className="text-[10px] font-bold text-m3-on-surface-variant bg-m3-surface-variant/30 px-2.5 py-1 rounded-lg border border-m3-outline/10 uppercase tracking-widest mb-2 inline-block">
+                          <p className="text-[0.625rem] font-bold text-m3-on-surface-variant bg-m3-surface-variant/30 px-2.5 py-1 rounded-lg border border-m3-outline/10 uppercase tracking-widest mb-2 inline-block">
                             {scannedItem.equipmentCode}
                           </p>
                           <h3 className="text-2xl font-bold text-m3-on-surface tracking-tight uppercase leading-tight">
                             {scannedItem.name}
                           </h3>
                           <div className="flex items-center gap-3 mt-3">
-                            <span className="text-[10px] font-bold bg-m3-secondary-container text-m3-on-secondary-container px-2 py-1 rounded-full shadow-sm">
+                            <span className="text-[0.625rem] font-bold bg-m3-secondary-container text-m3-on-secondary-container px-2 py-1 rounded-full shadow-sm">
                               {t("equipment_id")}: {scannedItem.id}
                             </span>
                             <p className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider">
@@ -7941,7 +7938,7 @@ function AppContent() {
                         </div>
                         <div
                           className={cn(
-                            "px-4 py-2 rounded-2xl text-[11px] font-bold uppercase tracking-widest shadow-sm",
+                            "px-4 py-2 rounded-2xl text-[0.6875rem] font-bold uppercase tracking-widest shadow-sm",
                             scannedItem.status === "available"
                               ? "bg-green-100 text-green-700"
                               : "bg-amber-100 text-amber-700",
@@ -7956,7 +7953,7 @@ function AppContent() {
                       {scannedItem.accessories &&
                         scannedItem.accessories.length > 0 && (
                           <div className="p-4 bg-m3-secondary-container/10 border border-m3-secondary-container/20 rounded-2xl relative z-10">
-                            <p className="text-[10px] font-bold text-m3-on-secondary-container uppercase tracking-widest mb-4 flex items-center gap-2 opacity-70">
+                            <p className="text-[0.625rem] font-bold text-m3-on-secondary-container uppercase tracking-widest mb-4 flex items-center gap-2 opacity-70">
                               <Settings size={14} /> {t("accessories_and_expiry")}
                             </p>
                             <div className="space-y-2">
@@ -7970,7 +7967,7 @@ function AppContent() {
                                   </span>
                                   <span
                                     className={cn(
-                                      "px-2 py-0.5 rounded-lg font-bold text-[10px]",
+                                      "px-2 py-0.5 rounded-lg font-bold text-[0.625rem]",
                                       acc.expiryDate &&
                                         differenceInDays(
                                           parseISO(acc.expiryDate),
@@ -8012,7 +8009,7 @@ function AppContent() {
                               </div>
                               {(scannedItem.currentBorrowerDutyDate ||
                                 scannedItem.currentBorrowerDutyMatter) && (
-                                <div className="text-[10px] opacity-70 border-t border-amber-200/50 pt-2 flex flex-col gap-1">
+                                <div className="text-[0.625rem] opacity-70 border-t border-amber-200/50 pt-2 flex flex-col gap-1">
                                   {scannedItem.currentBorrowerDutyDate && (
                                     <div className="flex items-center gap-1">
                                       <Calendar size={10} /> {t("duty_date_label")}:{" "}
@@ -8135,7 +8132,7 @@ function AppContent() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 relative z-10">
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Shield size={14} /> {t("rank")}
                   </label>
                   <select
@@ -8157,7 +8154,7 @@ function AppContent() {
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Hash size={14} /> {t("member_no")}
                   </label>
                   <input
@@ -8194,7 +8191,7 @@ function AppContent() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 relative z-10">
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Calendar size={14} /> {t("new_duty_date_label")}
                   </label>
                   <input
@@ -8210,7 +8207,7 @@ function AppContent() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <FileText size={14} /> {t("new_duty_matter_label")}
                   </label>
                   <input
@@ -8235,7 +8232,7 @@ function AppContent() {
                   <h3 className="text-xl font-bold text-m3-on-surface tracking-tight">
                   {t("renewable_list")}
                 </h3>
-                <span className="bg-m3-secondary-container text-m3-on-secondary-container text-[10px] px-3 py-1 font-bold rounded-full shadow-sm uppercase tracking-wider">
+                <span className="bg-m3-secondary-container text-m3-on-secondary-container text-[0.625rem] px-3 py-1 font-bold rounded-full shadow-sm uppercase tracking-wider">
                   {t("items_count", {
                     count: records.filter(
                       (r) =>
@@ -8263,7 +8260,7 @@ function AppContent() {
                       <div className="absolute top-0 right-0 w-16 h-16 bg-m3-primary/5 rounded-full -mr-8 -mt-8 blur-xl opacity-0 group-hover:opacity-100 transition-opacity" />
                       <div className="relative z-10">
                         <div className="flex justify-between items-start mb-4">
-                          <span className="text-[10px] font-bold text-m3-on-surface-variant bg-m3-surface-variant/30 px-2.5 py-1 rounded-lg border border-m3-outline/10 uppercase tracking-widest">
+                          <span className="text-[0.625rem] font-bold text-m3-on-surface-variant bg-m3-surface-variant/30 px-2.5 py-1 rounded-lg border border-m3-outline/10 uppercase tracking-widest">
                             {equipment.find((e) => e.id === record.equipmentId)
                               ?.equipmentCode || t("unknown")}
                           </span>
@@ -8381,7 +8378,7 @@ function AppContent() {
 
               <div data-tour-id="tour-exchange-holder-inputs" className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-end relative z-10">
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Shield size={14} /> {t("rank")}
                   </label>
                   <select
@@ -8403,7 +8400,7 @@ function AppContent() {
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     <Hash size={14} /> {t("member_no")}
                   </label>
                   <input
@@ -8461,7 +8458,7 @@ function AppContent() {
                         <div className="overflow-hidden mr-4">
                           <p
                             className={cn(
-                              "text-[10px] font-bold uppercase tracking-widest mb-1 opacity-60 truncate",
+                              "text-[0.625rem] font-bold uppercase tracking-widest mb-1 opacity-60 truncate",
                               selectedExchangeItems.includes(item.id)
                                 ? "text-m3-on-primary"
                                 : "text-m3-on-surface-variant",
@@ -8476,7 +8473,7 @@ function AppContent() {
                             item.currentBorrowerDutyMatter) && (
                             <div
                               className={cn(
-                                "mt-2 text-[9px] font-bold uppercase opacity-70",
+                                "mt-2 text-[0.5625rem] font-bold uppercase opacity-70",
                                 selectedExchangeItems.includes(item.id)
                                   ? "text-m3-on-primary"
                                   : "text-m3-on-surface-variant",
@@ -8567,7 +8564,7 @@ function AppContent() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10 relative z-10">
                   <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                    <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                       <Shield size={14} /> {t("rank")}
                     </label>
                     <select
@@ -8589,7 +8586,7 @@ function AppContent() {
                     </select>
                   </div>
                   <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                    <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                       <Hash size={14} /> {t("member_no")}
                     </label>
                     <input
@@ -8605,7 +8602,7 @@ function AppContent() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                    <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                       <Calendar size={14} /> {t("duty_date")}
                     </label>
                     <input
@@ -8621,7 +8618,7 @@ function AppContent() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                    <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                       <FileText size={14} /> {t("duty_matter")}
                     </label>
                     <input
@@ -8754,7 +8751,7 @@ function AppContent() {
                     </div>
                     <span
                       className={cn(
-                        "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider",
+                        "px-3 py-1 rounded-full text-[0.625rem] font-bold uppercase tracking-wider",
                         record.status === "borrowed"
                           ? "bg-amber-100 text-amber-700"
                           : "bg-green-100 text-green-700",
@@ -8776,7 +8773,7 @@ function AppContent() {
                       <span className="text-m3-on-surface-variant opacity-60 font-bold uppercase tracking-widest">
                         Rank
                       </span>
-                      <span className="bg-m3-secondary-container text-m3-on-secondary-container px-2 py-0.5 rounded text-[9px] font-black uppercase">
+                      <span className="bg-m3-secondary-container text-m3-on-secondary-container px-2 py-0.5 rounded text-[0.5625rem] font-black uppercase">
                         {record.rank}
                       </span>
                     </div>
@@ -8788,7 +8785,7 @@ function AppContent() {
                         {record.dutyMatter || "-"}
                       </span>
                     </div>
-                    <div className="pt-3 border-t border-m3-outline/5 flex justify-between items-center text-[10px]">
+                    <div className="pt-3 border-t border-m3-outline/5 flex justify-between items-center text-[0.625rem]">
                       <span className="text-m3-on-surface-variant/40 font-bold uppercase tracking-widest">
                         Date / Time
                       </span>
@@ -8840,7 +8837,7 @@ function AppContent() {
                         {record.borrowerName} ({record.memberNumber})
                       </td>
                       <td className="px-6 py-4">
-                        <span className="bg-m3-secondary-container text-m3-on-secondary-container px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider">
+                        <span className="bg-m3-secondary-container text-m3-on-secondary-container px-2 py-1 rounded-md text-[0.625rem] font-bold uppercase tracking-wider">
                           {record.rank}
                         </span>
                       </td>
@@ -8853,7 +8850,7 @@ function AppContent() {
                       <td className="px-6 py-4 text-right">
                         <span
                           className={cn(
-                            "px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider",
+                            "px-3 py-1 rounded-full text-[0.625rem] font-bold uppercase tracking-wider",
                             record.status === "borrowed"
                               ? "bg-amber-100 text-amber-700"
                               : "bg-green-100 text-green-700",
@@ -8949,7 +8946,7 @@ function AppContent() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8 relative z-10">
                 {/* Action Type */}
                 <div className="space-y-3">
-                  <label className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
+                  <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
                     <Package size={14} /> {t("action_type")}
                   </label>
                   <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-3 lg:grid-cols-5 gap-2 p-1.5 bg-m3-surface-container-high rounded-2xl border border-m3-outline/5 shadow-inner">
@@ -8981,7 +8978,7 @@ function AppContent() {
                           setUniformTransactionType(type);
                         }}
                         className={cn(
-                          "py-2.5 px-2 text-[9px] font-bold rounded-xl transition-all uppercase tracking-wider text-center flex flex-col items-center justify-center gap-1",
+                          "py-2.5 px-2 text-[0.5625rem] font-bold rounded-xl transition-all uppercase tracking-wider text-center flex flex-col items-center justify-center gap-1",
                           uniformTransactionType === type
                             ? "bg-m3-primary text-m3-on-primary shadow-md"
                             : "text-m3-on-surface-variant hover:bg-m3-surface-container-highest",
@@ -8996,7 +8993,7 @@ function AppContent() {
                               : type === "restock"
                                 ? t("restock_label")
                                 : t("reversal_label")}
-                        <span className="text-[7px] opacity-70 scale-90">
+                        <span className="text-[0.4375rem] opacity-70 scale-90">
                           {type.toUpperCase()}
                         </span>
                       </button>
@@ -9006,7 +9003,7 @@ function AppContent() {
 
                 {/* Rank */}
                 <div className="space-y-3">
-                  <label className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
+                  <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
                     <Shield size={14} /> {t("rank")}
                   </label>
                   <select
@@ -9025,7 +9022,7 @@ function AppContent() {
 
                 {/* Name */}
                 <div className="space-y-3">
-                  <label className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
+                  <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
                     <UserIcon size={14} /> {t("name")}
                   </label>
                   <input
@@ -9044,7 +9041,7 @@ function AppContent() {
 
                 {/* No */}
                 <div className="space-y-3">
-                  <label className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
+                  <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1 flex items-center gap-2">
                     <Hash size={14} /> {t("member_no")}
                   </label>
                   <input
@@ -9063,7 +9060,7 @@ function AppContent() {
 
                 {/* Division */}
                 <div className="space-y-3">
-                  <label className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     {t("division_label")}
                   </label>
                   <select
@@ -9085,7 +9082,7 @@ function AppContent() {
 
                 {/* Gender */}
                 <div className="space-y-3">
-                  <label className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+                  <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
                     {t("gender_label")}
                   </label>
                   <select
@@ -9323,7 +9320,7 @@ function AppContent() {
                               <div className="font-bold text-m3-on-surface">
                                 {item.name}
                               </div>
-                              <div className="text-[10px] font-mono text-m3-on-surface-variant/60 uppercase tracking-widest mt-1">
+                              <div className="text-[0.625rem] font-mono text-m3-on-surface-variant/60 uppercase tracking-widest mt-1">
                                 #{item.id} | {item.unit}
                               </div>
                             </div>
@@ -9351,7 +9348,7 @@ function AppContent() {
                             )}
                           >
                             <div className="bg-m3-surface-container-low p-3 rounded-2xl text-center">
-                              <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">
+                              <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">
                                 {t("quantity")}
                               </p>
                               <div className="flex items-center justify-center gap-3">
@@ -9440,7 +9437,7 @@ function AppContent() {
                               (uniformTransactionType === "exchange" &&
                                 tableConfig.prefix === "issue_")) && (
                               <div className="bg-m3-surface-container-low p-3 rounded-2xl text-center">
-                                <p className="text-[9px] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">
+                                <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant/40 uppercase tracking-widest mb-2">
                                   {t("out_of_stock")}
                                 </p>
                                 <input
@@ -9473,7 +9470,7 @@ function AppContent() {
                           ) && (
                             <div className="grid grid-cols-2 gap-4 mb-4">
                               <div className="space-y-1">
-                                <p className="text-[9px] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest ml-1">
+                                <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest ml-1">
                                   {t("pending")}
                                   {uniformTransactionType === "restock" && " (+/-)"}
                                 </p>
@@ -9489,7 +9486,7 @@ function AppContent() {
                                 />
                               </div>
                               <div className="space-y-1">
-                                <p className="text-[9px] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest ml-1">
+                                <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest ml-1">
                                   {t("loaned")}
                                   {uniformTransactionType === "restock" && " (+/-)"}
                                 </p>
@@ -9522,7 +9519,7 @@ function AppContent() {
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-m3-surface-container-highest/30 text-[10px] font-bold uppercase tracking-wider text-m3-on-surface-variant shadow-sm">
+                      <tr className="bg-m3-surface-container-highest/30 text-[0.625rem] font-bold uppercase tracking-wider text-m3-on-surface-variant shadow-sm">
                         <th className="w-8 px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">#</th>
                         <th className="min-w-[140px] px-2 lg:px-3 py-3.5 whitespace-nowrap">{t("description")}</th>
                         <th className="w-12 px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">{t("unit")}</th>
@@ -9540,7 +9537,7 @@ function AppContent() {
                           <th className="w-[98px] lg:w-[112px] px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">
                             {t("pending")}
                             {uniformTransactionType === "restock" && (
-                              <span className="ml-1 text-[9px] opacity-70">(+/-)</span>
+                              <span className="ml-1 text-[0.5625rem] opacity-70">(+/-)</span>
                             )}
                           </th>
                         )}
@@ -9552,7 +9549,7 @@ function AppContent() {
                           <th className="w-[98px] lg:w-[112px] px-2 lg:px-3 py-3.5 text-center whitespace-nowrap">
                             {t("loaned")}
                             {uniformTransactionType === "restock" && (
-                              <span className="ml-1 text-[9px] opacity-70">(+/-)</span>
+                              <span className="ml-1 text-[0.5625rem] opacity-70">(+/-)</span>
                             )}
                           </th>
                         )}
@@ -9632,19 +9629,19 @@ function AppContent() {
                                   <span className="text-sm font-bold leading-snug break-words text-m3-on-surface group-hover:text-m3-primary transition-colors">
                                     {item.name}
                                   </span>
-                                  <span className="text-[10px] font-mono text-m3-on-surface-variant opacity-60 tracking-wider">
+                                  <span className="text-[0.625rem] font-mono text-m3-on-surface-variant opacity-60 tracking-wider">
                                     ID: {item.id}
                                   </span>
 
                                   {(item.remarks || item.exchangeWarning) && (
                                     <div className="mt-1 flex flex-col gap-1">
                                       {item.remarks && (
-                                        <span className="text-[11px] text-m3-on-surface-variant italic font-medium">
+                                        <span className="text-[0.6875rem] text-m3-on-surface-variant italic font-medium">
                                           *{item.remarks}
                                         </span>
                                       )}
                                       {item.exchangeWarning && (
-                                        <span className="text-[11px] text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded-lg w-fit border border-amber-100 flex items-center gap-1 animate-pulse">
+                                        <span className="text-[0.6875rem] text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded-lg w-fit border border-amber-100 flex items-center gap-1 animate-pulse">
                                           <AlertTriangle size={12} />{" "}
                                           {item.exchangeWarning}
                                         </span>
@@ -9653,7 +9650,7 @@ function AppContent() {
                                   )}
                                   {item.hasSize && (
                                     <div className="mt-2 space-y-1">
-                                      <p className="text-[9px] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1 opacity-70">
+                                      <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1 opacity-70">
                                         {t("size")}
                                       </p>
                                       <select
@@ -9678,7 +9675,7 @@ function AppContent() {
                                   )}
                                 </div>
                               </td>
-                              <td className="px-2 lg:px-3 py-4 align-middle text-center text-[10px] font-bold text-m3-on-surface-variant uppercase">
+                              <td className="px-2 lg:px-3 py-4 align-middle text-center text-[0.625rem] font-bold text-m3-on-surface-variant uppercase">
                                 {item.unit || "pc"}
                               </td>
                               <td className="px-2 lg:px-3 py-4 align-middle">
@@ -9973,7 +9970,7 @@ function AppContent() {
                               <p className="font-bold text-lg leading-tight group-hover:text-m3-on-primary transition-colors">
                                 {u.displayName}
                               </p>
-                              <p className="text-[11px] font-bold opacity-60 uppercase tracking-widest mt-1 text-m3-on-surface-variant group-hover:text-m3-on-primary/80">
+                              <p className="text-[0.6875rem] font-bold opacity-60 uppercase tracking-widest mt-1 text-m3-on-surface-variant group-hover:text-m3-on-primary/80">
                                 {u.rank} | {u.memberNumber}
                               </p>
                             </div>
@@ -10066,7 +10063,7 @@ function AppContent() {
                     <Send size={16} />
                   )}
                   <span>匯出借出清單到 Telegram</span>
-                  <span className="bg-white/20 text-white text-[10px] px-2 py-0.5 rounded-full font-mono font-bold">
+                  <span className="bg-white/20 text-white text-[0.625rem] px-2 py-0.5 rounded-full font-mono font-bold">
                     {getCurrentlyBorrowedItems().length}
                   </span>
                 </button>
@@ -10099,7 +10096,7 @@ function AppContent() {
                   <span>{opt.label}</span>
                   <span
                     className={cn(
-                      "px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums",
+                      "px-1.5 py-0.5 rounded-full text-[0.625rem] font-bold tabular-nums",
                       auditActionFilter === opt.id
                         ? "bg-white/20 text-white"
                         : "bg-gray-100 text-gray-500",
@@ -10124,7 +10121,7 @@ function AppContent() {
                       </div>
                       <span
                         className={cn(
-                          "px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider",
+                          "px-2.5 py-0.5 rounded-full text-[0.5625rem] font-black uppercase tracking-wider",
                           log.action.includes("延長") ||
                             log.action.includes("Extend")
                             ? "bg-purple-50 text-purple-700"
@@ -10159,13 +10156,13 @@ function AppContent() {
                       </span>
                     </div>
                     <div className="space-y-2">
-                      <div className="flex justify-between text-[10px]">
+                      <div className="flex justify-between text-[0.625rem]">
                         <span className="text-gray-400 font-bold uppercase tracking-widest">
                           {t("target_label")}
                         </span>
                         <span className="font-bold">{log.targetName}</span>
                       </div>
-                      <div className="flex justify-between text-[10px]">
+                      <div className="flex justify-between text-[0.625rem]">
                         <span className="text-gray-400 font-bold uppercase tracking-widest">
                           {t("time_label")}
                         </span>
@@ -10173,7 +10170,7 @@ function AppContent() {
                           {formatDateTime(log.timestamp)}
                         </span>
                       </div>
-                      <div className="pt-2 border-t border-gray-100 mt-2 text-[10px] text-gray-500 line-clamp-2">
+                      <div className="pt-2 border-t border-gray-100 mt-2 text-[0.625rem] text-gray-500 line-clamp-2">
                         {log.details || "-"}
                       </div>
                     </div>
@@ -10219,14 +10216,14 @@ function AppContent() {
                           <div className="font-bold text-sm text-[#141414]">
                             {log.userName}
                           </div>
-                          <div className="text-[10px] text-gray-400 font-mono">
+                          <div className="text-[0.625rem] text-gray-400 font-mono">
                             {log.userId.substring(0, 8)}...
                           </div>
                         </td>
                         <td className="px-6 py-4">
                           <span
                             className={cn(
-                              "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap",
+                              "px-3 py-1 rounded-full text-[0.625rem] font-black uppercase tracking-wider whitespace-nowrap",
                               log.action.includes("延長") ||
                                 log.action.includes("Extend")
                                 ? "bg-purple-50 text-purple-700"
@@ -10264,7 +10261,7 @@ function AppContent() {
                           <div className="font-bold text-sm text-[#141414]">
                             {log.targetName}
                           </div>
-                          <div className="text-[10px] text-gray-400 font-mono">
+                          <div className="text-[0.625rem] text-gray-400 font-mono">
                             {log.targetId}
                           </div>
                         </td>
@@ -10417,7 +10414,7 @@ function AppContent() {
                   <h2 className="text-xl md:text-2xl font-bold tracking-tight text-m3-on-surface">
                     {t("edit_equipment")}
                   </h2>
-                  <p className="text-[10px] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
+                  <p className="text-[0.625rem] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
                     Update Equipment Details
                   </p>
                 </div>
@@ -10500,7 +10497,7 @@ function AppContent() {
                     {(editingEquipment.accessories || []).map((acc, index) => (
                       <span
                         key={`edit-acc-${index}-${acc.name}`}
-                        className="bg-m3-surface-container-high text-m3-on-surface border border-m3-outline/10 px-3 py-1.5 rounded-full text-[10px] font-bold flex items-center gap-2 shadow-sm"
+                        className="bg-m3-surface-container-high text-m3-on-surface border border-m3-outline/10 px-3 py-1.5 rounded-full text-[0.625rem] font-bold flex items-center gap-2 shadow-sm"
                       >
                         <span className="opacity-60">{acc.expiryDate || t("no_expiry")}</span>
                         <span>{acc.name}</span>
@@ -10607,7 +10604,7 @@ function AppContent() {
                   <h2 className="text-xl md:text-2xl font-bold tracking-tight text-m3-on-surface">
                     {t("add_user")}
                   </h2>
-                  <p className="text-[10px] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
+                  <p className="text-[0.625rem] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
                     Pre-register New User
                   </p>
                 </div>
@@ -10763,7 +10760,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight text-m3-on-surface">
                     {t("edit_user_title")}
                   </h2>
-                  <p className="text-[10px] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
+                  <p className="text-[0.625rem] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
                     Edit User Profile
                   </p>
                 </div>
@@ -10891,7 +10888,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight text-m3-on-surface">
                     {t("reset_password_bulk")}
                   </h2>
-                  <p className="text-[10px] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
+                  <p className="text-[0.625rem] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
                     Select users to send reset emails
                   </p>
                 </div>
@@ -10909,13 +10906,13 @@ function AppContent() {
                         onClick={() =>
                           setSelectedBulkUserIds(users.map((u) => u.uid))
                         }
-                        className="text-[10px] font-bold uppercase hover:underline transition-all"
+                        className="text-[0.625rem] font-bold uppercase hover:underline transition-all"
                       >
                         {t("select_all")}
                       </button>
                       <button
                         onClick={() => setSelectedBulkUserIds([])}
-                        className="text-[10px] font-bold uppercase hover:underline transition-all"
+                        className="text-[0.625rem] font-bold uppercase hover:underline transition-all"
                       >
                         {t("deselect_all")}
                       </button>
@@ -10950,7 +10947,7 @@ function AppContent() {
                           <span className="font-bold text-sm text-m3-on-surface group-hover:text-m3-primary transition-colors">
                             {u.displayName}
                           </span>
-                          <span className="text-[10px] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest">
+                          <span className="text-[0.625rem] font-bold text-m3-on-surface-variant/60 uppercase tracking-widest">
                             {u.rank} | {u.memberNumber}
                           </span>
                         </div>
@@ -11008,7 +11005,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight text-m3-on-surface">
                     {t("qr_generate_title")}
                   </h2>
-                  <p className="text-[10px] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
+                  <p className="text-[0.625rem] text-m3-on-surface-variant font-bold uppercase tracking-widest mt-1">
                     Equipment Identification
                   </p>
                 </div>
@@ -11027,7 +11024,7 @@ function AppContent() {
                       <p className="font-bold text-m3-on-surface uppercase tracking-tight">
                         {qr.name}
                       </p>
-                      <p className="font-mono text-[10px] font-bold text-m3-primary bg-m3-primary/10 px-3 py-1 rounded-full mt-2 inline-block">
+                      <p className="font-mono text-[0.625rem] font-bold text-m3-primary bg-m3-primary/10 px-3 py-1 rounded-full mt-2 inline-block">
                         HEX: {qr.code}
                       </p>
                     </div>
@@ -11068,7 +11065,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight">
                     {t("confirm_deletion")}
                   </h2>
-                  <p className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60">
+                  <p className="text-[0.625rem] font-bold uppercase tracking-widest mt-1 opacity-60">
                     Confirm Deletion
                   </p>
                 </div>
@@ -11078,7 +11075,7 @@ function AppContent() {
                 {t("delete_equipment_confirm")}
               </p>
               <div className="bg-m3-surface-container-high rounded-[24px] p-6 mb-8 border border-m3-outline/5">
-                <p className="text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-widest mb-1 opacity-50">
+                <p className="text-[0.625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest mb-1 opacity-50">
                   裝備名稱 Name
                 </p>
                 <p className="font-bold text-xl text-m3-on-surface">
@@ -11122,7 +11119,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight">
                     {t("import_confirmation")}
                   </h2>
-                  <p className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60">
+                  <p className="text-[0.625rem] font-bold uppercase tracking-widest mt-1 opacity-60">
                     Import Confirmation
                   </p>
                 </div>
@@ -11149,7 +11146,7 @@ function AppContent() {
                       {pendingImport.toUpdate.length}
                     </span>
                   </div>
-                  <p className="text-[10px] text-amber-700 font-bold leading-relaxed opacity-80 uppercase tracking-widest mt-2">
+                  <p className="text-[0.625rem] text-amber-700 font-bold leading-relaxed opacity-80 uppercase tracking-widest mt-2">
                     注意：這將會覆蓋資料庫中現有的裝備內容。
                   </p>
                 </div>
@@ -11196,7 +11193,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight">
                     {t("delete_borrow_record")}
                   </h2>
-                  <p className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60">
+                  <p className="text-[0.625rem] font-bold uppercase tracking-widest mt-1 opacity-60">
                     Delete Borrowing Record
                   </p>
                 </div>
@@ -11213,11 +11210,11 @@ function AppContent() {
                   <span className="text-xs font-bold text-m3-on-surface-variant">
                     {recordToDelete.borrowerName}
                   </span>
-                  <span className="bg-m3-surface-container px-2 py-0.5 rounded text-[10px] font-mono border border-m3-outline/5">
+                  <span className="bg-m3-surface-container px-2 py-0.5 rounded text-[0.625rem] font-mono border border-m3-outline/5">
                     {recordToDelete.rank} {recordToDelete.memberNumber}
                   </span>
                 </div>
-                <p className="text-[10px] font-mono font-bold text-m3-on-surface-variant bg-m3-surface-container/50 p-2 rounded-lg inline-block">
+                <p className="text-[0.625rem] font-mono font-bold text-m3-on-surface-variant bg-m3-surface-container/50 p-2 rounded-lg inline-block">
                   {formatDateTime(recordToDelete.borrowDate)}
                 </p>
               </div>
@@ -11271,7 +11268,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight">
                     {userToDelete.disabled ? t("enable_user") : t("disable_user")}
                   </h2>
-                  <p className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60">
+                  <p className="text-[0.625rem] font-bold uppercase tracking-widest mt-1 opacity-60">
                     {userToDelete.disabled
                       ? "Enable User Account"
                       : "Disable User Account"}
@@ -11290,13 +11287,13 @@ function AppContent() {
                   {userToDelete.email}
                 </p>
                 <div className="flex items-center gap-2 mt-2">
-                  <span className="bg-m3-surface-container px-2 py-1 rounded text-[10px] font-bold text-m3-on-surface-variant border border-m3-outline/5 uppercase tracking-widest">
+                  <span className="bg-m3-surface-container px-2 py-1 rounded text-[0.625rem] font-bold text-m3-on-surface-variant border border-m3-outline/5 uppercase tracking-widest">
                     {userToDelete.rank} {userToDelete.memberNumber}
                   </span>
                 </div>
               </div>
 
-              <p className="text-[11px] font-bold uppercase tracking-widest mb-8 text-m3-on-surface-variant opacity-70 leading-relaxed">
+              <p className="text-[0.6875rem] font-bold uppercase tracking-widest mb-8 text-m3-on-surface-variant opacity-70 leading-relaxed">
                 {userToDelete.disabled
                   ? t("user_enabled_desc")
                   : t("user_disabled_desc")}
@@ -11340,14 +11337,14 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight">
                     {t("send_reset_email")}
                   </h2>
-                  <p className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60">
+                  <p className="text-[0.625rem] font-bold uppercase tracking-widest mt-1 opacity-60">
                     Request Password Reset Email
                   </p>
                 </div>
               </div>
 
               <div className="bg-m3-surface-container-high rounded-[24px] p-6 mb-8 border border-m3-outline/5 space-y-1">
-                <p className="text-[9px] font-bold text-m3-on-surface-variant uppercase tracking-widest opacity-60">
+                <p className="text-[0.5625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest opacity-60">
                   {t("target_label")} Target
                 </p>
                 <p className="font-bold text-lg text-m3-on-surface">
@@ -11399,7 +11396,7 @@ function AppContent() {
                   <h2 className="text-2xl font-bold tracking-tight">
                     {t("set_new_password")}
                   </h2>
-                  <p className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-60">
+                  <p className="text-[0.625rem] font-bold uppercase tracking-widest mt-1 opacity-60">
                     Set Your Password
                   </p>
                 </div>
@@ -11416,7 +11413,7 @@ function AppContent() {
 
               <form onSubmit={handleFirstTimeRegister} className="space-y-8">
                 <div className="space-y-3">
-                  <label className="block text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
+                  <label className="block text-[0.625rem] font-bold text-m3-on-surface-variant uppercase tracking-widest ml-1">
                     {t("password_login_label")}
                   </label>
                   <div className="relative group">
@@ -11469,7 +11466,7 @@ function AppContent() {
             )}
           >
             <ArrowLeftRight size={20} className={activeTab === "borrow" ? "scale-110" : ""} />
-            <span className="text-[10px] font-bold uppercase tracking-widest">{t("nav_borrow")}</span>
+            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_borrow")}</span>
           </button>
           <button
             onClick={() => setActiveTab("return")}
@@ -11479,7 +11476,7 @@ function AppContent() {
             )}
           >
             <RotateCcw size={20} className={activeTab === "return" ? "scale-110" : ""} />
-            <span className="text-[10px] font-bold uppercase tracking-widest">{t("nav_return")}</span>
+            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_return")}</span>
           </button>
           <button
             onClick={() => setActiveTab("exchange")}
@@ -11489,7 +11486,7 @@ function AppContent() {
             )}
           >
             <ArrowRightLeft size={20} className={activeTab === "exchange" ? "scale-110" : ""} />
-            <span className="text-[10px] font-bold uppercase tracking-widest">{t("nav_exchange")}</span>
+            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_exchange")}</span>
           </button>
           <button
             onClick={() => setActiveTab("extend")}
@@ -11499,7 +11496,7 @@ function AppContent() {
             )}
           >
             <RefreshCw size={20} className={activeTab === "extend" ? "scale-110" : ""} />
-            <span className="text-[10px] font-bold uppercase tracking-widest">{t("nav_extend")}</span>
+            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_extend")}</span>
           </button>
           <button
             onClick={() => setActiveTab("qr-scan")}
@@ -11509,7 +11506,7 @@ function AppContent() {
             )}
           >
             <QrCode size={20} className={activeTab === "qr-scan" ? "scale-110" : ""} />
-            <span className="text-[10px] font-bold uppercase tracking-widest">{t("nav_scan")}</span>
+            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_scan")}</span>
           </button>
         </nav>
       {allModals}
@@ -11601,7 +11598,7 @@ function DutyInfoForm({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 relative z-10">
         <div className="space-y-2">
-          <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+          <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
             <Shield size={14} /> {t("rank")}
           </label>
           <select
@@ -11620,7 +11617,7 @@ function DutyInfoForm({
           </select>
         </div>
         <div className="space-y-2">
-          <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+          <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
             <Hash size={14} /> {t("member_no")}
           </label>
           <input
@@ -11638,7 +11635,7 @@ function DutyInfoForm({
           />
         </div>
         <div className="space-y-2">
-          <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+          <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
             <Calendar size={14} /> {t("duty_date")}
           </label>
           <input
@@ -11651,7 +11648,7 @@ function DutyInfoForm({
           />
         </div>
         <div data-tour-id="tour-duty-matter-field" className="space-y-2">
-          <label className="flex items-center gap-2 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
+          <label className="flex items-center gap-2 text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
             <FileText size={14} /> {t("duty_matter")}
           </label>
           <input

@@ -521,7 +521,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           )}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+            <span className="text-[0.6875rem] font-bold text-gray-400 uppercase tracking-wider">
               {t("uh_kpi_active_records")}
             </span>
             <History size={16} className="text-purple-500" />
@@ -542,7 +542,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           )}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+            <span className="text-[0.6875rem] font-bold text-gray-400 uppercase tracking-wider">
               {t("uh_kpi_members_with_holdings")}
             </span>
             <Users size={16} className="text-blue-500" />
@@ -571,7 +571,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           )}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+            <span className="text-[0.6875rem] font-bold text-gray-400 uppercase tracking-wider">
               {t("uh_kpi_total_pending")}
             </span>
             <Clock size={16} className="text-amber-500" />
@@ -600,7 +600,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           )}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+            <span className="text-[0.6875rem] font-bold text-gray-400 uppercase tracking-wider">
               {t("uh_kpi_total_loaned")}
             </span>
             <PackageCheck size={16} className="text-indigo-500" />
@@ -630,7 +630,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
         >
           <History size={16} />
           <span>{t("uh_tab_history")}</span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 tabular-nums">
+          <span className="text-[0.625rem] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 tabular-nums">
             {uniformRecords.length}
           </span>
         </button>
@@ -646,7 +646,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
         >
           <Users size={16} />
           <span>{t("uh_tab_holdings")}</span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 tabular-nums">
+          <span className="text-[0.625rem] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 tabular-nums">
             {memberSummaries.length}
           </span>
         </button>
@@ -664,7 +664,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           <span>{t("uh_tab_tracking")}</span>
           <span
             className={cn(
-              "text-[10px] px-2 py-0.5 rounded-full tabular-nums",
+              "text-[0.625rem] px-2 py-0.5 rounded-full tabular-nums",
               pendingLoanedEntries.length > 0
                 ? "bg-amber-100 text-amber-800"
                 : "bg-gray-100 text-gray-500",
@@ -1050,7 +1050,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                               {record.transactionType === "exchange" && (
                                 <span
                                   className={cn(
-                                    "text-[9px] font-black uppercase px-2 py-0.5 rounded shadow-xs",
+                                    "text-[0.5625rem] font-black uppercase px-2 py-0.5 rounded shadow-xs",
                                     isRet
                                       ? "bg-red-100 text-red-700 border border-red-200"
                                       : "bg-blue-100 text-blue-700 border border-blue-200",
@@ -1073,14 +1073,14 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                 x{Math.abs(item.quantity || 0)}
                               </div>
                               {item.size && (
-                                <div className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[10px] font-black">
+                                <div className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[0.625rem] font-black">
                                   {item.size}
                                 </div>
                               )}
                               {item.secondaryQuantity ? (
                                 <div
                                   className={cn(
-                                    "px-2 py-0.5 rounded text-[10px] font-black",
+                                    "px-2 py-0.5 rounded text-[0.625rem] font-black",
                                     preserveSign && item.secondaryQuantity < 0
                                       ? "bg-red-50 text-red-700 border border-red-200"
                                       : "bg-amber-50 text-amber-700",
@@ -1092,7 +1092,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                               {item.loanedQuantity ? (
                                 <div
                                   className={cn(
-                                    "px-2 py-0.5 rounded text-[10px] font-black",
+                                    "px-2 py-0.5 rounded text-[0.625rem] font-black",
                                     preserveSign && item.loanedQuantity < 0
                                       ? "bg-red-50 text-red-700 border border-red-200"
                                       : "bg-indigo-50 text-indigo-700",
@@ -1102,7 +1102,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                 </div>
                               ) : null}
                               {item.remarks && (
-                                <span className="text-[10px] text-gray-400 italic">
+                                <span className="text-[0.625rem] text-gray-400 italic">
                                   ({item.remarks})
                                 </span>
                               )}
@@ -1113,7 +1113,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
 
                       {record.remarks && (
                         <div className="text-xs text-gray-500 italic bg-gray-50 p-3.5 rounded-2xl border border-gray-100 w-full md:w-auto">
-                          <span className="font-bold uppercase tracking-widest text-[9px] block mb-1 opacity-50">
+                          <span className="font-bold uppercase tracking-widest text-[0.5625rem] block mb-1 opacity-50">
                             {t("remarks_bilingual")}
                           </span>
                           {record.remarks}
@@ -1129,7 +1129,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
             <div className="bg-white rounded-[28px] border border-gray-100 shadow-sm overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[820px]">
                 <thead>
-                  <tr className="bg-gray-50 text-[10px] font-black uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                  <tr className="bg-gray-50 text-[0.625rem] font-black uppercase tracking-wider text-gray-500 border-b border-gray-100">
                     <th className="px-4 py-3.5">{t("timestamp")}</th>
                     <th className="px-4 py-3.5">{t("category")}</th>
                     <th className="px-4 py-3.5">{t("member_info_label")}</th>
@@ -1151,7 +1151,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                         <div className="flex flex-col gap-1">
                           <span
                             className={cn(
-                              "text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full w-fit",
+                              "text-[0.625rem] font-black uppercase px-2.5 py-0.5 rounded-full w-fit",
                               record.transactionType === "issue"
                                 ? "bg-green-100 text-green-700"
                                 : record.transactionType === "exchange"
@@ -1166,7 +1166,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                             {getTransactionLabel(record.transactionType, t)}
                           </span>
                           {record.isReversed && (
-                            <span className="text-[9px] font-black text-gray-400">
+                            <span className="text-[0.5625rem] font-black text-gray-400">
                               {t("reversed_tag")}
                             </span>
                           )}
@@ -1176,7 +1176,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                         <div className="font-black text-[#141414]">
                           {record.userName}
                         </div>
-                        <div className="text-[11px] font-bold text-gray-400">
+                        <div className="text-[0.6875rem] font-bold text-gray-400">
                           {(record.userRank || "").toUpperCase()} · {record.userMemberNo}
                         </div>
                       </td>
@@ -1194,7 +1194,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                 {record.transactionType === "exchange" && (
                                   <span
                                     className={cn(
-                                      "text-[9px] font-black px-1.5 py-0.5 rounded",
+                                      "text-[0.5625rem] font-black px-1.5 py-0.5 rounded",
                                       isRet
                                         ? "bg-red-50 text-red-600"
                                         : "bg-blue-50 text-blue-600",
@@ -1210,17 +1210,17 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                   x{Math.abs(item.quantity || 0)}
                                 </span>
                                 {item.size && (
-                                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 rounded">
+                                  <span className="text-[0.625rem] font-bold text-blue-700 bg-blue-50 px-1.5 rounded">
                                     {item.size}
                                   </span>
                                 )}
                                 {item.secondaryQuantity ? (
-                                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 rounded">
+                                  <span className="text-[0.625rem] font-bold text-amber-700 bg-amber-50 px-1.5 rounded">
                                     P:{preserveSign ? item.secondaryQuantity : Math.abs(item.secondaryQuantity)}
                                   </span>
                                 ) : null}
                                 {item.loanedQuantity ? (
-                                  <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 rounded">
+                                  <span className="text-[0.625rem] font-bold text-indigo-700 bg-indigo-50 px-1.5 rounded">
                                     L:{preserveSign ? item.loanedQuantity : Math.abs(item.loanedQuantity)}
                                   </span>
                                 ) : null}
@@ -1546,7 +1546,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                         <div className="overflow-x-auto">
                           <table className="w-full text-left border-collapse min-w-[540px]">
                             <thead>
-                              <tr className="text-[10px] font-black uppercase tracking-wider text-gray-400 border-b border-gray-100">
+                              <tr className="text-[0.625rem] font-black uppercase tracking-wider text-gray-400 border-b border-gray-100">
                                 <th className="pb-2.5 pr-3">{t("item_name")}</th>
                                 <th className="pb-2.5 px-3 text-center">{t("size")}</th>
                                 <th className="pb-2.5 px-3 text-center">{t("uh_member_net_qty")}</th>
@@ -1566,7 +1566,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                         {h.itemName}
                                       </span>
                                       {h.nonReturnable && (
-                                        <span className="text-[10px] font-black bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
+                                        <span className="text-[0.625rem] font-black bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
                                           {t("uh_non_returnable_badge")}
                                         </span>
                                       )}
@@ -1617,7 +1617,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                                   : 0,
                                             })
                                           }
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-black transition-all"
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[0.6875rem] font-black transition-all"
                                         >
                                           <PackageCheck size={12} />
                                           <span>{t("uh_prefill_restock_btn")}</span>
@@ -1635,7 +1635,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                     {/* Expandable Member Transaction History */}
                     {isExpanded && (
                       <div className="bg-gray-50/70 border-t border-gray-100 p-5 md:p-6 space-y-2.5">
-                        <div className="text-[11px] font-black uppercase tracking-widest text-gray-400 mb-2">
+                        <div className="text-[0.6875rem] font-black uppercase tracking-widest text-gray-400 mb-2">
                           {t("all_records_summary")} ({summary.records.length})
                         </div>
                         {summary.records.map((rec, idx) => (
@@ -1647,7 +1647,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                               <div className="flex flex-wrap items-center gap-2">
                                 <span
                                   className={cn(
-                                    "text-[10px] font-black uppercase px-2 py-0.5 rounded-full",
+                                    "text-[0.625rem] font-black uppercase px-2 py-0.5 rounded-full",
                                     rec.transactionType === "issue"
                                       ? "bg-green-100 text-green-700"
                                       : rec.transactionType === "exchange"
@@ -1660,7 +1660,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                   {getTransactionLabel(rec.transactionType, t)}
                                 </span>
                                 {rec.isReversed && (
-                                  <span className="text-[10px] font-black bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
+                                  <span className="text-[0.625rem] font-black bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">
                                     {t("reversed_tag")}
                                   </span>
                                 )}
@@ -1753,7 +1753,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[600px]">
                   <thead>
-                    <tr className="bg-amber-50/60 text-[10px] font-black uppercase tracking-wider text-amber-900 border-b border-amber-100">
+                    <tr className="bg-amber-50/60 text-[0.625rem] font-black uppercase tracking-wider text-amber-900 border-b border-amber-100">
                       <th className="px-5 py-3">{t("item_name")}</th>
                       <th className="px-4 py-3 text-center">{t("size")}</th>
                       <th className="px-4 py-3 text-center">
@@ -1787,7 +1787,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                             {row.members.map((m, idx) => (
                               <span
                                 key={`${row.key}-m-${idx}`}
-                                className="px-2 py-0.5 rounded-lg bg-gray-100 text-gray-700 font-bold text-[11px]"
+                                className="px-2 py-0.5 rounded-lg bg-gray-100 text-gray-700 font-bold text-[0.6875rem]"
                               >
                                 {m.userName}
                                 {m.userMemberNo ? ` (${m.userMemberNo})` : ""} x
@@ -1868,7 +1868,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[660px]">
                   <thead>
-                    <tr className="bg-gray-50 text-[10px] font-black uppercase tracking-wider text-gray-500 border-b border-gray-100">
+                    <tr className="bg-gray-50 text-[0.625rem] font-black uppercase tracking-wider text-gray-500 border-b border-gray-100">
                       <th className="px-5 py-3">{t("member_info_label")}</th>
                       <th className="px-4 py-3">{t("item_name")}</th>
                       <th className="px-4 py-3 text-center">{t("size")}</th>
@@ -1888,7 +1888,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                           <div className="font-black text-[#141414]">
                             {entry.member.userName}
                           </div>
-                          <div className="text-[11px] font-bold text-gray-400">
+                          <div className="text-[0.6875rem] font-bold text-gray-400">
                             {entry.member.userRank} · {entry.member.userMemberNo}
                           </div>
                         </td>

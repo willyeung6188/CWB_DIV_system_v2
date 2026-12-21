@@ -285,14 +285,14 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 {req.dutyTitle}
                               </span>
                               {isNew && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-amber-950 shrink-0">
+                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-black bg-amber-400 text-amber-950 shrink-0">
                                   {t("todo_req_new_badge")}
                                 </span>
                               )}
                             </div>
                             <span
                               className={cn(
-                                "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 border",
+                                "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold shrink-0 border",
                                 isApproved
                                   ? "bg-emerald-100 text-emerald-800 border-emerald-200"
                                   : "bg-rose-100 text-rose-800 border-rose-200",
@@ -338,7 +338,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                             </span>
                             <span
                               className={cn(
-                                "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                                "inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold border",
                                 attSummary.isPartial
                                   ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                                   : "bg-white text-m3-on-surface-variant border-m3-outline/20",
@@ -352,18 +352,18 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                           </div>
 
                           {isApproved ? (
-                            <p className="text-[11px] font-bold text-emerald-800 bg-emerald-100/60 border border-emerald-200/80 rounded-xl px-2.5 py-1.5">
+                            <p className="text-[0.6875rem] font-bold text-emerald-800 bg-emerald-100/60 border border-emerald-200/80 rounded-xl px-2.5 py-1.5">
                               {t("todo_req_approved_hint")}
                             </p>
                           ) : req.rejectionReason ? (
-                            <p className="text-[11px] font-bold text-rose-800 bg-rose-100/70 border border-rose-200/80 rounded-xl px-2.5 py-1.5 break-words">
+                            <p className="text-[0.6875rem] font-bold text-rose-800 bg-rose-100/70 border border-rose-200/80 rounded-xl px-2.5 py-1.5 break-words">
                               {t("duty_req_rejection_reason_label")}：
                               {req.rejectionReason}
                             </p>
                           ) : null}
 
                           <div className="flex items-center justify-between gap-2 pt-0.5">
-                            <p className="text-[10px] font-medium text-m3-on-surface-variant/75 min-w-0 truncate">
+                            <p className="text-[0.625rem] font-medium text-m3-on-surface-variant/75 min-w-0 truncate">
                               {req.reviewedByName
                                 ? t("duty_req_reviewed_by", {
                                     name: req.reviewedByName,
@@ -378,7 +378,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 disabled={isClearing}
                                 onClick={() => handleClearOneClick(req)}
                                 title={t("todo_req_dismiss_one")}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-m3-on-surface-variant hover:text-rose-700 hover:bg-rose-100/70 transition-colors shrink-0 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-bold text-m3-on-surface-variant hover:text-rose-700 hover:bg-rose-100/70 transition-colors shrink-0 disabled:opacity-50"
                               >
                                 <X size={11} />
                                 <span>{t("todo_req_dismiss_one")}</span>
@@ -431,7 +431,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 {duty.title}
                               </span>
                               {duty.lastChangeSummary && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-black bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
                                   <AlertTriangle
                                     size={11}
                                     className="text-amber-600 fill-amber-200 shrink-0"
@@ -440,20 +440,20 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 </span>
                               )}
                               {isJoint && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
                                   {t("duty_joint_badge")}
                                 </span>
                               )}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {isOvernight && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                   {t("duty_overnight_badge")}
                                 </span>
                               )}
                               <span
                                 className={cn(
-                                  "px-2.5 py-0.5 rounded-full text-[11px] font-bold",
+                                  "px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold",
                                   rel === t("todo_today")
                                     ? "bg-m3-primary text-white"
                                     : "bg-m3-primary-container/70 text-m3-on-primary-container",
@@ -476,7 +476,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                             </span>
                           </div>
                           {duty.lastChangeSummary && (
-                            <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-300/80 rounded-xl px-2.5 py-1.5 flex items-start gap-1.5">
+                            <p className="text-[0.6875rem] font-bold text-amber-900 bg-amber-50 border border-amber-300/80 rounded-xl px-2.5 py-1.5 flex items-start gap-1.5">
                               <AlertTriangle
                                 size={13}
                                 className="text-amber-600 fill-amber-200 shrink-0 mt-0.5"
@@ -557,7 +557,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                             {deadlineInfo && (
                               <p
                                 className={cn(
-                                  "text-[11px] font-bold",
+                                  "text-[0.6875rem] font-bold",
                                   isOverdue
                                     ? "text-m3-error"
                                     : "text-amber-700",
@@ -570,13 +570,13 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                             )}
                           </div>
                           {isOverdue ? (
-                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-m3-error-container text-m3-error shrink-0">
+                            <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-m3-error-container text-m3-error shrink-0">
                               {overdueDays > 0
                                 ? t("todo_overdue_days", { days: overdueDays })
                                 : t("todo_overdue")}
                             </span>
                           ) : isDueToday ? (
-                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 shrink-0">
+                            <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-amber-100 text-amber-800 shrink-0">
                               {t("todo_due_today")}
                             </span>
                           ) : null}
@@ -619,14 +619,14 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                           className="bg-amber-50/45 rounded-2xl border border-amber-300/80 p-3.5 space-y-1.5 shadow-xs"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-black bg-m3-primary-container text-m3-on-primary-container">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[0.6875rem] font-black bg-m3-primary-container text-m3-on-primary-container">
                               {req.rank ? `[${req.rank}] ` : ""}
                               {req.displayName}
                               {req.memberNumber ? ` (${req.memberNumber})` : ""}
                             </span>
                             <span
                               className={cn(
-                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border",
+                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-bold border",
                                 attSummary.isPartial
                                   ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                                   : "bg-white text-m3-on-surface-variant border-m3-outline/20",
@@ -655,7 +655,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                             </span>
                           </div>
                           {req.note && (
-                            <p className="text-[11px] font-medium text-m3-on-surface-variant bg-white/80 border border-amber-200/70 rounded-xl px-2.5 py-1 break-words">
+                            <p className="text-[0.6875rem] font-medium text-m3-on-surface-variant bg-white/80 border border-amber-200/70 rounded-xl px-2.5 py-1 break-words">
                               {req.note}
                             </p>
                           )}
@@ -704,7 +704,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 {duty.title}
                               </p>
                               {isJointDivisionDuty(duty) && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
                                   {t("duty_joint_badge")}
                                 </span>
                               )}
@@ -715,7 +715,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 : `${duty.date} · ${duty.startTime}–${duty.endTime}`}
                             </p>
                           </div>
-                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                          <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
                             {(duty.requiredCount || 0) === 0
                               ? `${t("duty_headcount_tbd")} (${t("duty_assigned_only_badge", { count: assignedCount })})`
                               : `${assignedCount}/${duty.requiredCount} (${t("duty_shortage_badge", { count: shortage })})`}

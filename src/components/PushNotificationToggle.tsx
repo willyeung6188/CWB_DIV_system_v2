@@ -100,7 +100,7 @@ const PushNotificationToggle: React.FC<PushNotificationToggleProps> = ({
   if (variant === "sidebar") {
     if (uiState === "ios-install-required") {
       return (
-        <div className="mb-3 rounded-2xl bg-sky-50 border border-sky-200 px-3 py-2.5 text-[11px] font-semibold text-sky-900 flex items-start gap-2">
+        <div className="mb-3 rounded-2xl bg-sky-50 border border-sky-200 px-3 py-2.5 text-[0.6875rem] font-semibold text-sky-900 flex items-start gap-2">
           <Share size={14} className="shrink-0 mt-0.5 text-sky-600" />
           <span className="leading-snug">{t("push_ios_install_hint")}</span>
         </div>
@@ -113,7 +113,7 @@ const PushNotificationToggle: React.FC<PushNotificationToggleProps> = ({
 
     if (uiState === "denied") {
       return (
-        <div className="mb-3 rounded-2xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-semibold text-amber-800 flex items-start gap-2">
+        <div className="mb-3 rounded-2xl bg-amber-50 border border-amber-200 px-3 py-2 text-[0.6875rem] font-semibold text-amber-800 flex items-start gap-2">
           <BellOff size={14} className="shrink-0 mt-0.5 text-amber-600" />
           <span className="leading-snug">{t("push_denied_hint")}</span>
         </div>
@@ -207,7 +207,7 @@ const PushNotificationToggle: React.FC<PushNotificationToggleProps> = ({
           <p className="text-xs font-black text-m3-on-surface">
             {isEnabled ? t("push_status_on_title") : t("push_status_off_title")}
           </p>
-          <p className="text-[11px] font-medium text-m3-on-surface-variant">
+          <p className="text-[0.6875rem] font-medium text-m3-on-surface-variant">
             {isEnabled ? t("push_status_on_desc") : t("push_status_off_desc")}
           </p>
         </div>

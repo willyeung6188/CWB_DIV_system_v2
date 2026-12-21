@@ -559,7 +559,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
             <Settings size={16} />
             <span>{t("duty_go_manage")}</span>
             {pendingRequestsCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-400 text-amber-950 leading-none">
+              <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-black bg-amber-400 text-amber-950 leading-none">
                 {pendingRequestsCount}
               </span>
             )}
@@ -587,7 +587,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
               : "border-m3-outline/10",
           )}
         >
-          <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+          <p className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider">
             {t("duty_stat_upcoming")}
           </p>
           <p className="text-2xl md:text-3xl font-black text-m3-on-surface mt-1">
@@ -605,7 +605,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
               : "border-m3-outline/10",
           )}
         >
-          <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+          <p className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider">
             {t("duty_stat_mine")}
           </p>
           <p className="text-2xl md:text-3xl font-black text-m3-primary mt-1">
@@ -614,7 +614,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
         </button>
 
         <div className="text-left p-4 md:p-5 rounded-3xl border border-m3-outline/10 bg-white shadow-sm">
-          <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+          <p className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider">
             {t("duty_stat_next7")}
           </p>
           <p className="text-2xl md:text-3xl font-black text-amber-600 mt-1">
@@ -803,12 +803,12 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                     {group.label}
                   </span>
                   {group.monthKey === thisMonthKey && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-m3-primary-container text-m3-on-primary-container">
+                    <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-m3-primary-container text-m3-on-primary-container">
                       {t("duty_timeline_this_month")}
                     </span>
                   )}
                   {group.monthKey === nextMonthKey && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                       {t("duty_timeline_next_month")}
                     </span>
                   )}
@@ -903,19 +903,19 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                             </div>
                             <div className="flex flex-wrap items-center justify-center gap-1 mt-0 md:mt-1">
                               {isPastDuty && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600">
+                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-gray-100 text-gray-600">
                                   {t("duty_past_badge")}
                                 </span>
                               )}
                               {isOvernight && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                   {t("duty_overnight_badge")}
                                 </span>
                               )}
                               {relLabel && (
                                 <span
                                   className={cn(
-                                    "px-2.5 py-0.5 rounded-full text-[11px] font-bold",
+                                    "px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold",
                                     relLabel === t("todo_today")
                                       ? "bg-m3-primary text-white"
                                       : "bg-white/90 text-m3-primary border border-m3-primary/15",
@@ -941,27 +941,26 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                     {duty.title}
                                   </h3>
                                   {duty.isCancelled && (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-300 text-red-700 border border-amber-500">
-                                      <XCircle size={12} />
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-amber-300 text-red-700 border border-amber-500">
+                                      <XCircle className="w-3.5 h-3.5 shrink-0" />
                                       {t("duty_cancelled_badge")}
                                     </span>
                                   )}
                                   {duty.lastChangeSummary && (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
                                       <AlertTriangle
-                                        size={12}
-                                        className="text-amber-600 fill-amber-200 shrink-0"
+                                        className="w-3.5 h-3.5 text-amber-600 fill-amber-200 shrink-0"
                                       />
                                       {t("duty_changed_badge")}
                                     </span>
                                   )}
                                   {isJoint && (
-                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
                                       {t("duty_joint_badge")}
                                     </span>
                                   )}
                                   {mine && (
-                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-m3-primary text-white">
+                                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-m3-primary text-white">
                                       {t("duty_my_badge")}
                                     </span>
                                   )}
@@ -991,7 +990,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                 {(duty.requiredCount || 0) === 0 ? (
                                   <>
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-m3-surface-container text-m3-on-surface">
-                                      <Users size={13} />
+                                      <Users className="w-3.5 h-3.5 shrink-0" />
                                       {t("duty_assigned_only_badge", {
                                         count: assignedCount,
                                       })}
@@ -1003,19 +1002,19 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                 ) : (
                                   <>
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-m3-surface-container text-m3-on-surface">
-                                      <Users size={13} />
+                                      <Users className="w-3.5 h-3.5 shrink-0" />
                                       {assignedCount} / {duty.requiredCount}
                                     </span>
                                     {shortage > 0 ? (
                                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                        <AlertTriangle size={12} />
+                                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                                         {t("duty_shortage_badge", {
                                           count: shortage,
                                         })}
                                       </span>
                                     ) : (
                                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        <CheckCircle2 size={12} />
+                                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                         {t("duty_full_badge")}
                                       </span>
                                     )}
@@ -1058,7 +1057,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
 
                             {/* Assigned Members */}
                             <div className="space-y-1.5">
-                              <p className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
+                              <p className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider">
                                 {t("duty_field_assigned")} ({assignedCount})
                               </p>
                               {assigned.length === 0 ? (
@@ -1122,7 +1121,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                         </span>
                                         <span
                                           className={cn(
-                                            "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                                            "inline-flex items-center px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold border",
                                             attSummary.isPartial
                                               ? "bg-indigo-50 text-indigo-700 border-indigo-200"
                                               : "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -1133,7 +1132,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                         </span>
                                       </div>
                                       {pendingReq.note && (
-                                        <span className="text-[11px] font-medium text-m3-on-surface-variant pl-1 truncate max-w-md">
+                                        <span className="text-[0.6875rem] font-medium text-m3-on-surface-variant pl-1 truncate max-w-md">
                                           {pendingReq.note}
                                         </span>
                                       )}
@@ -1170,7 +1169,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                         </p>
                                       )}
                                       {latestRejectedReq.reviewedByName && (
-                                        <p className="text-[11px] text-rose-600/80 font-medium">
+                                        <p className="text-[0.6875rem] text-rose-600/80 font-medium">
                                           {t("duty_req_reviewed_by", {
                                             name: latestRejectedReq.reviewedByName,
                                           })}
@@ -1304,7 +1303,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                     {(requestAttendanceType === "late" ||
                       requestAttendanceType === "late_and_early") && (
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-m3-on-surface-variant ml-1">
+                        <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant ml-1">
                           {t("duty_req_late_time_label")} *
                         </label>
                         <input
@@ -1322,7 +1321,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                     {(requestAttendanceType === "early_leave" ||
                       requestAttendanceType === "late_and_early") && (
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-m3-on-surface-variant ml-1">
+                        <label className="text-[0.6875rem] font-bold text-m3-on-surface-variant ml-1">
                           {t("duty_req_early_time_label")} *
                         </label>
                         <input
@@ -1385,7 +1384,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                         <div
                           key={`${item.source}-${item.dutyId}`}
                           className={cn(
-                            "rounded-xl px-2.5 py-1.5 border text-[11px] font-semibold",
+                            "rounded-xl px-2.5 py-1.5 border text-[0.6875rem] font-semibold",
                             item.severity === "overlap"
                               ? "bg-white/90 border-rose-200 text-rose-800"
                               : "bg-white/90 border-amber-200 text-amber-800",
@@ -1394,7 +1393,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
                               className={cn(
-                                "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+                                "px-1.5 py-0.5 rounded-md text-[0.625rem] font-black",
                                 item.severity === "overlap"
                                   ? "bg-rose-100 text-rose-700"
                                   : "bg-amber-100 text-amber-800",

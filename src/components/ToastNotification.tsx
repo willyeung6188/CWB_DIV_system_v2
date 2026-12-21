@@ -133,7 +133,7 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
           <div className="text-base md:text-lg font-black text-m3-on-surface leading-snug">
             {toast.title || defaultTitle}
           </div>
-          <div className="text-sm md:text-[15px] font-semibold text-m3-on-surface-variant mt-1 leading-relaxed break-words">
+          <div className="text-sm md:text-[0.9375rem] font-semibold text-m3-on-surface-variant mt-1 leading-relaxed break-words">
             {toast.message}
           </div>
         </div>
