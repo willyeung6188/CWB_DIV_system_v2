@@ -5993,7 +5993,7 @@ function AppContent() {
                           canvasProps={{
                             width: 350,
                             height: 150,
-                            className: "sigCanvas w-full cursor-crosshair",
+                            className: "sigCanvas w-full cursor-crosshair touch-none",
                           }}
                         />
                       </Suspense>
@@ -6053,7 +6053,7 @@ function AppContent() {
                           canvasProps={{
                             width: 350,
                             height: 150,
-                            className: "sigCanvas w-full cursor-crosshair",
+                            className: "sigCanvas w-full cursor-crosshair touch-none",
                           }}
                         />
                       </Suspense>

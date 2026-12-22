@@ -15,6 +15,18 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
+// Prevent accidental pinch-zoom and double-tap zoom on iOS Safari / PWAs
+const preventGestureZoom = (e: Event) => {
+  e.preventDefault();
+};
+document.addEventListener('gesturestart', preventGestureZoom, { passive: false });
+document.addEventListener('gesturechange', preventGestureZoom, { passive: false });
+document.addEventListener('dblclick', (e: MouseEvent) => {
+  const target = e.target as HTMLElement | null;
+  if (target?.closest("input, textarea, [contenteditable='true']")) return;
+  e.preventDefault();
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
