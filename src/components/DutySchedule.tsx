@@ -576,7 +576,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
       />
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-3 gap-3 md:gap-4">
+      <div data-tour-id="tour-duty-stats" className="grid grid-cols-3 gap-3 md:gap-4">
         <button
           type="button"
           onClick={() => handleSelectFilterTab("upcoming")}
@@ -624,7 +624,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
       </div>
 
       {/* Filters + Search + Timeline Range */}
-      <div className="bg-white rounded-[28px] border border-m3-outline/10 p-4 md:p-5 shadow-sm space-y-3.5">
+      <div data-tour-id="tour-duty-filters" className="bg-white rounded-[28px] border border-m3-outline/10 p-4 md:p-5 shadow-sm space-y-3.5">
         <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between">
           <div className="flex flex-wrap gap-1.5 bg-m3-surface-container p-1 rounded-2xl w-fit">
             {(["upcoming", "mine", "past"] as ScheduleFilter[]).map((tab) => (
@@ -771,6 +771,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
       </div>
 
       {/* Duties Timeline */}
+      <div data-tour-id="tour-duty-timeline">
       {filteredDuties.length === 0 ? (
         <div className="py-24 text-center bg-white rounded-[32px] border border-dashed border-m3-outline/20 space-y-3">
           <CalendarDays
@@ -1212,6 +1213,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
           ))}
         </div>
       )}
+      </div>
 
       {/* Duty Request Modal */}
       {requestTargetDuty && (

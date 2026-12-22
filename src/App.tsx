@@ -11457,56 +11457,81 @@ function AppContent() {
         )}
       </main>
         {/* Bottom Navigation (Mobile Only) */}
-        <nav className="fixed bottom-0 left-0 right-0 bg-m3-surface-container border-t border-m3-outline/10 z-40 md:hidden flex items-center justify-around pt-2 px-2 pb-safe shadow-[0px_-4px_12px_rgba(0,0,0,0.05)] touch-manipulation">
+        <nav
+          aria-label="Mobile Navigation"
+          className="fixed bottom-0 left-0 right-0 bg-m3-surface-container border-t border-m3-outline/10 z-40 md:hidden grid grid-cols-6 items-center pt-1.5 px-1 pb-safe shadow-[0px_-4px_12px_rgba(0,0,0,0.05)] touch-manipulation"
+        >
           <button
+            type="button"
             onClick={() => setActiveTab("borrow")}
+            aria-current={activeTab === "borrow" ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-1 p-2 rounded-2xl transition-all w-20",
+              "flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-2xl transition-all min-w-0",
               activeTab === "borrow" ? "text-m3-primary" : "text-m3-on-surface-variant opacity-60"
             )}
           >
             <ArrowLeftRight size={20} className={activeTab === "borrow" ? "scale-110" : ""} />
-            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_borrow")}</span>
+            <span className="text-[0.625rem] font-bold leading-tight text-center tracking-tight">{t("nav_borrow")}</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("return")}
+            aria-current={activeTab === "return" ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-1 p-2 rounded-2xl transition-all w-20",
+              "flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-2xl transition-all min-w-0",
               activeTab === "return" ? "text-m3-primary" : "text-m3-on-surface-variant opacity-60"
             )}
           >
             <RotateCcw size={20} className={activeTab === "return" ? "scale-110" : ""} />
-            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_return")}</span>
+            <span className="text-[0.625rem] font-bold leading-tight text-center tracking-tight">{t("nav_return")}</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("exchange")}
+            aria-current={activeTab === "exchange" ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-1 p-2 rounded-2xl transition-all w-20",
+              "flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-2xl transition-all min-w-0",
               activeTab === "exchange" ? "text-m3-primary" : "text-m3-on-surface-variant opacity-60"
             )}
           >
             <ArrowRightLeft size={20} className={activeTab === "exchange" ? "scale-110" : ""} />
-            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_exchange")}</span>
+            <span className="text-[0.625rem] font-bold leading-tight text-center tracking-tight">{t("nav_exchange")}</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("extend")}
+            aria-current={activeTab === "extend" ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-1 p-2 rounded-2xl transition-all w-20",
+              "flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-2xl transition-all min-w-0",
               activeTab === "extend" ? "text-m3-primary" : "text-m3-on-surface-variant opacity-60"
             )}
           >
             <RefreshCw size={20} className={activeTab === "extend" ? "scale-110" : ""} />
-            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_extend")}</span>
+            <span className="text-[0.625rem] font-bold leading-tight text-center tracking-tight">{t("nav_extend")}</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("qr-scan")}
+            aria-current={activeTab === "qr-scan" ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-1 p-2 rounded-2xl transition-all w-20",
+              "flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-2xl transition-all min-w-0",
               activeTab === "qr-scan" ? "text-m3-primary" : "text-m3-on-surface-variant opacity-60"
             )}
           >
             <QrCode size={20} className={activeTab === "qr-scan" ? "scale-110" : ""} />
-            <span className="text-[0.625rem] font-bold uppercase tracking-widest">{t("nav_scan")}</span>
+            <span className="text-[0.625rem] font-bold leading-tight text-center tracking-tight">{t("nav_scan")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("duties")}
+            aria-current={activeTab === "duties" ? "page" : undefined}
+            className={cn(
+              "flex flex-col items-center justify-center gap-1 py-1.5 px-0.5 rounded-2xl transition-all min-w-0",
+              activeTab === "duties" ? "text-m3-primary" : "text-m3-on-surface-variant opacity-60"
+            )}
+          >
+            <CalendarDays size={20} className={activeTab === "duties" ? "scale-110" : ""} />
+            <span className="text-[0.625rem] font-bold leading-tight text-center tracking-tight">{t("nav_duties")}</span>
           </button>
         </nav>
       {allModals}

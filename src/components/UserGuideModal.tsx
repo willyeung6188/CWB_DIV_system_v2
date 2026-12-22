@@ -5,17 +5,21 @@ import {
   ArrowRightLeft,
   BookOpen,
   Calendar,
+  CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Compass,
   Eye,
+  EyeOff,
+  Hand,
   MailCheck,
   MessageSquare,
   QrCode,
   RefreshCw,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   UserCheck,
   X,
@@ -29,6 +33,7 @@ export type GuideTargetTab =
   | "exchange"
   | "extend"
   | "qr-scan"
+  | "duties"
   | "feedback";
 
 interface UserGuideModalProps {
@@ -49,6 +54,7 @@ type SectionId =
   | "exchange"
   | "extend"
   | "qr-scan"
+  | "duties"
   | "feedback";
 
 interface TourSectionMeta {
@@ -123,6 +129,14 @@ const SECTIONS: TourSectionMeta[] = [
     labelEn: "QR Scan",
     stepsZh: ["啟動掃描器", "檢視並操作"],
     stepsEn: ["Start Camera", "Inspect / Act"],
+  },
+  {
+    id: "duties",
+    targetTab: "duties",
+    labelZh: "值勤安排",
+    labelEn: "Duty Schedule",
+    stepsZh: ["統計與我的更表", "篩選與搜尋", "詳情與申請值勤"],
+    stepsEn: ["Stats & Mine", "Filter & Search", "Details & Apply"],
   },
   {
     id: "feedback",
@@ -357,6 +371,50 @@ const TOUR_STEPS: SpotlightStep[] = [
       "Once scanned, accessory expiry dates, current holder, and instant Borrow/Return buttons appear here.",
   },
 
+  // Duties (1, 2, 3)
+  {
+    id: "duties-stats",
+    sectionId: "duties",
+    sectionStep: 1,
+    targetTab: "duties",
+    targetId: "tour-duty-stats",
+    icon: <CalendarDays size={18} />,
+    titleZh: "值勤第 1 步：檢視值勤統計與我的更表",
+    titleEn: "Duty Step 1: Duty Stats & My Schedule",
+    descZh:
+      "上方三張統計卡一目了然顯示「將來值勤」、「我的值勤」及「未來 7 天」場次，點擊卡片即可快速切換篩選（手機底部快捷列亦可一鍵直達本頁）。",
+    descEn:
+      "These summary cards show Upcoming, My Duties, and Next 7 Days counts. Tap a card to filter instantly (also reachable anytime from the mobile bottom bar).",
+  },
+  {
+    id: "duties-filters",
+    sectionId: "duties",
+    sectionStep: 2,
+    targetTab: "duties",
+    targetId: "tour-duty-filters",
+    icon: <SlidersHorizontal size={18} />,
+    titleZh: "值勤第 2 步：篩選更表、搜尋與時間範圍",
+    titleEn: "Duty Step 2: Filter, Search & Date Range",
+    descZh:
+      "可切換「將來值勤」、「我的值勤」或「過往紀錄」，並輸入關鍵字搜尋地點／隊員，或以「本月／下月／自訂日期」快速定位更表。",
+    descEn:
+      "Switch between Upcoming, My Duties, and Past records, search by location or member, or narrow results by This Month, Next Month, or Custom Dates.",
+  },
+  {
+    id: "duties-timeline",
+    sectionId: "duties",
+    sectionStep: 3,
+    targetTab: "duties",
+    targetId: "tour-duty-timeline",
+    icon: <Hand size={18} />,
+    titleZh: "值勤第 3 步：查閱更表詳情與申請參與值勤",
+    titleEn: "Duty Step 3: View Details & Apply for Duty",
+    descZh:
+      "每張值勤卡顯示日期時間、地點、已編排隊員、缺人提示及更動通知；如未編入該更，可按「申請參與值勤」（支援全更／遲到／早退並自動檢查時間衝突），審批前亦可隨時撤回。",
+    descEn:
+      "Each card shows date, time, venue, assigned members, staffing status, and change alerts. Tap 'Apply for Duty' on open shifts (full, late, or early leave with conflict checks) and withdraw anytime before approval.",
+  },
+
   // Feedback (1, 2, 3)
   {
     id: "feedback-category",
@@ -501,7 +559,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
         return;
       }
 
-      if (attempts < 20) {
+      if (attempts < 35) {
         attempts++;
         pollTimer = window.setTimeout(locateAndScroll, 75);
       }
@@ -886,9 +944,10 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
             <button
               type="button"
               onClick={() => onClose(true)}
-              className="px-3 py-2 rounded-xl text-[0.8125rem] font-bold text-m3-on-surface-variant hover:bg-m3-surface-variant/30 transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm font-bold bg-rose-50 text-rose-700 border-2 border-rose-300 hover:bg-rose-100 hover:border-rose-400 active:scale-95 transition-all shadow-sm"
             >
-              {isZh ? "永不彈出並關閉" : "Never Show Again"}
+              <EyeOff size={15} className="shrink-0" />
+              <span>{isZh ? "永不彈出並關閉" : "Never Show Again"}</span>
             </button>
 
             <div className="flex items-center gap-2 ml-auto">
