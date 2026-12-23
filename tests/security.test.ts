@@ -12,7 +12,7 @@ import {
   sanitizeDiagnosticText,
   sanitizeSingleLine,
   timingSafeEqualString,
-} from "../security";
+} from "../server/utils/security.ts";
 
 describe("server security helpers", () => {
   it("escapes HTML and strips newlines for single-line values", () => {

@@ -104,6 +104,10 @@ interface DutyManagementProps {
   ) => void | Promise<void>;
   initialFilter?: ManageFilter;
   initialFilterNonce?: number;
+  onLoadPastDuties?: (loadMore?: boolean) => void;
+  hasLoadedPastDuties?: boolean;
+  hasMorePastDuties?: boolean;
+  isLoadingPastDuties?: boolean;
   t: (key: string, variables?: Record<string, string | number>) => string;
 }
 
@@ -135,6 +139,10 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
   onAuditLog,
   initialFilter,
   initialFilterNonce,
+  onLoadPastDuties,
+  hasLoadedPastDuties,
+  hasMorePastDuties,
+  isLoadingPastDuties,
   t,
 }) => {
   const todayStr = format(new Date(), "yyyy-MM-dd");
@@ -1469,7 +1477,12 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             <button
               key={tab}
               type="button"
-              onClick={() => setFilter(tab)}
+              onClick={() => {
+                setFilter(tab);
+                if (tab === "past" && !hasLoadedPastDuties && onLoadPastDuties) {
+                  onLoadPastDuties(false);
+                }
+              }}
               className={cn(
                 "px-4 py-2 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5",
                 filter === tab
@@ -1754,6 +1767,23 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
               </div>
             );
           })}
+          {filter === "past" && onLoadPastDuties && (hasMorePastDuties || isLoadingPastDuties) && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={isLoadingPastDuties}
+                onClick={() => onLoadPastDuties(true)}
+                className="m3-button-tonal inline-flex items-center gap-2 text-xs font-bold disabled:opacity-60"
+              >
+                {isLoadingPastDuties ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <RotateCcw size={14} />
+                )}
+                <span>{isLoadingPastDuties ? "載入中…" : "載入更早值勤紀錄"}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
