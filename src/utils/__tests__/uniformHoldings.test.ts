@@ -6,8 +6,8 @@ import {
   computeMemberHoldings,
   getMemberGroupKey,
   isNonReturnableUniformItem,
-} from "../src/utils/uniformHoldings";
-import type { UniformItem, UniformRecord } from "../src/types";
+} from "../uniformHoldings";
+import type { UniformItem, UniformRecord } from "../../types";
 
 const catalog: UniformItem[] = [
   { id: "1", name: "Shirt", category: "Member", stock: 10, unit: "pc", sortOrder: 1 },

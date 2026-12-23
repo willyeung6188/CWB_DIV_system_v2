@@ -4,8 +4,8 @@ import {
   findMemberDutyConflicts,
   parseDutyIntervalMs,
   validateAttendanceTimes,
-} from "../src/utils/dutyConflictHelpers";
-import type { Duty, DutyRequest } from "../src/types";
+} from "../dutyConflictHelpers";
+import type { Duty, DutyRequest } from "../../types";
 
 describe("computeEffectiveAttendanceRange", () => {
   it("returns full range when attendanceType is full or omitted", () => {

@@ -5,7 +5,7 @@ import {
   isValidGasWebhookUrl,
   sanitizeSignatureDataUrl,
   sanitizeSpreadsheetCell,
-} from "../src/lib/sanitize";
+} from "../sanitize";
 
 describe("client sanitize helpers", () => {
   it("escapes HTML special characters", () => {

@@ -4,7 +4,7 @@ import {
   EQUIPMENT_RETURN_GRACE_DAYS,
   formatDateTime,
   getEquipmentReturnDeadline,
-} from "../src/utils/equipmentHelpers";
+} from "../equipmentHelpers";
 
 describe("getEquipmentReturnDeadline", () => {
   const fixedToday = new Date("2026-12-20T12:00:00Z");

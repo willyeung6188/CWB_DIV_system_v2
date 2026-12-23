@@ -5,7 +5,7 @@ import {
   isJointDivisionDuty,
   preserveHiddenDutyNoRemark,
   upsertDivisionRemark,
-} from "../src/utils/dutyExcelParser";
+} from "../dutyExcelParser";
 
 describe("preserveHiddenDutyNoRemark", () => {
   it("preserves hidden Duty No. tag from existing remarks", () => {
