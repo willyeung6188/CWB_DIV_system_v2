@@ -1,197 +1,240 @@
-import { getDb } from "../config/firebaseAdmin";
-import { recordServerDiagnosticEvent } from "../utils/diagnostics";
-import { escapeHtml, stripOuterQuotes } from "../utils/security";
+import { getAdminDb } from "../config/firebaseAdmin.ts";
+import { recordServerDiagnosticEvent } from "../utils/diagnostics.ts";
+import {
+  escapeHtml,
+  sanitizeMultiline,
+  sanitizeSingleLine,
+} from "../utils/security.ts";
 
-export const cleanTelegramTokenValue = (raw: string): string => {
-  let val = stripOuterQuotes(raw).replace(/[\r\n\s]+/g, "");
-  if (!val) return "";
-  if (val.includes("api.telegram.org/bot")) {
-    const parts = val.split("api.telegram.org/bot");
-    if (parts.length > 1) val = parts[1].split("/")[0];
-  } else if (val.includes("/bot")) {
-    const parts = val.split("/bot");
-    if (parts.length > 1) val = parts[1].split("/")[0];
-  }
-  if (val.toLowerCase().startsWith("bot") && /^\d+:/.test(val.slice(3))) {
-    val = val.slice(3);
-  }
-  const tokenMatch = val.match(/(\d{6,15}:[A-Za-z0-9_-]{20,})/);
-  return tokenMatch ? tokenMatch[1] : val;
+export const isTelegramConfigured = (): boolean => {
+  return Boolean(
+    (process.env.TELEGRAM_BOT_TOKEN || "").trim() &&
+      (process.env.TELEGRAM_CHAT_ID || "").trim(),
+  );
 };
 
-export const getServerTelegramConfig = (): {
-  token: string;
-  chatId: string;
-  tokenSource: string;
-  chatIdSource: string;
-} => {
-  const primaryToken = cleanTelegramTokenValue(process.env.TELEGRAM_BOT_TOKEN || "");
-  const legacyToken = cleanTelegramTokenValue(process.env.VITE_TELEGRAM_BOT_TOKEN || "");
-  const tokenRegex = /^\d{6,15}:[A-Za-z0-9_-]{20,}$/;
+export const sendTelegramMessage = async (
+  htmlText: string,
+): Promise<{ sent: boolean; configured: boolean; error?: string }> => {
+  const token = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = (process.env.TELEGRAM_CHAT_ID || "").trim();
 
-  let token = primaryToken;
-  let tokenSource = primaryToken ? "TELEGRAM_BOT_TOKEN" : "none";
-  if ((!primaryToken || !tokenRegex.test(primaryToken)) && legacyToken && tokenRegex.test(legacyToken)) {
-    token = legacyToken;
-    tokenSource = "VITE_TELEGRAM_BOT_TOKEN";
-  } else if (!primaryToken && legacyToken) {
-    token = legacyToken;
-    tokenSource = "VITE_TELEGRAM_BOT_TOKEN";
-  }
-
-  const primaryChat = stripOuterQuotes(process.env.TELEGRAM_CHAT_ID || "").replace(/[\r\n\s]+/g, "");
-  const legacyChat = stripOuterQuotes(process.env.VITE_TELEGRAM_CHAT_ID || "").replace(/[\r\n\s]+/g, "");
-  const chatId = primaryChat || legacyChat;
-  const chatIdSource = primaryChat
-    ? "TELEGRAM_CHAT_ID"
-    : legacyChat
-      ? "VITE_TELEGRAM_CHAT_ID"
-      : "none";
-
-  return { token, chatId, tokenSource, chatIdSource };
-};
-
-export async function sendTelegramMessage(text: string): Promise<boolean> {
-  const { token: cleanToken, chatId: cleanChatId } = getServerTelegramConfig();
-
-  if (!cleanToken || !cleanChatId) {
-    console.warn("Telegram API configuration missing or empty. Notification skipped.");
-    recordServerDiagnosticEvent({
-      level: "warn",
-      category: "telegram",
-      message: "Telegram notification skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured",
-    });
-    return false;
+  if (!token || !chatId) {
+    return { sent: false, configured: false };
   }
 
   try {
-    const response = await fetch(`https://api.telegram.org/bot${cleanToken}/sendMessage`, {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: cleanChatId,
-        text,
+        chat_id: chatId,
+        text: htmlText,
         parse_mode: "HTML",
+        disable_web_page_preview: true,
       }),
-    });
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeout));
 
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => "");
-      console.error(`Telegram API error: ${response.status}`);
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => "");
       recordServerDiagnosticEvent({
-        level: "error",
+        level: "warn",
         category: "telegram",
-        status: response.status,
-        message: `Telegram sendMessage failed (HTTP ${response.status}): ${errBody || "API error"}`,
+        status: resp.status,
+        message: `Telegram API HTTP ${resp.status}: ${errText.slice(0, 140)}`,
       });
-      return false;
+      return {
+        sent: false,
+        configured: true,
+        error: `Telegram HTTP ${resp.status}`,
+      };
     }
-    return true;
-  } catch (error: any) {
-    console.error("Error sending Telegram message:", error);
+
+    return { sent: true, configured: true };
+  } catch (err: any) {
     recordServerDiagnosticEvent({
       level: "error",
       category: "telegram",
-      message: `Telegram sendMessage network error: ${error?.message || "unknown"}`,
+      message: `Telegram send failed: ${err?.message || "network error"}`,
     });
-    return false;
+    return {
+      sent: false,
+      configured: true,
+      error: err?.message || "Telegram network error",
+    };
   }
-}
+};
 
-export async function getReconciledBorrowedItems() {
-  const db = getDb();
-  const borrowedMap = new Map<string, any>();
+export const formatTelegramEventMessage = (
+  eventType: string,
+  payload: Record<string, unknown>,
+  actor: { displayName: string; rank?: string; memberNumber?: string },
+): string => {
+  const actorLabel = [
+    actor.rank ? `[${escapeHtml(sanitizeSingleLine(actor.rank, 20))}]` : "",
+    escapeHtml(sanitizeSingleLine(actor.displayName, 80)),
+    actor.memberNumber ? `(${escapeHtml(sanitizeSingleLine(actor.memberNumber, 30))})` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
-  try {
-    const equipSnap = await db.collection("equipment").where("status", "==", "borrowed").get();
-    equipSnap.docs.forEach((docSnap: any) => {
-      const d = docSnap.data();
-      borrowedMap.set(docSnap.id, {
-        id: docSnap.id,
-        name: d.name || "未知裝備",
-        equipmentCode: d.equipmentCode || docSnap.id,
-        currentBorrowerName: d.currentBorrowerName || "",
-        currentBorrowerRank: d.currentBorrowerRank || "",
-        currentBorrowerMemberNumber: d.currentBorrowerMemberNumber || "",
-        currentBorrowerDutyDate: d.currentBorrowerDutyDate || "",
-        currentBorrowerDutyMatter: d.currentBorrowerDutyMatter || "",
-      });
-    });
-  } catch (e: any) {
-    console.error("Error querying equipment for daily summary:", e.message);
-  }
-
-  try {
-    const recordsSnap = await db.collection("records").where("status", "==", "borrowed").get();
-    recordsSnap.docs.forEach((docSnap: any) => {
-      const r = docSnap.data();
-      if (!r.equipmentId) return;
-
-      const existing = borrowedMap.get(r.equipmentId);
-      if (!existing) {
-        borrowedMap.set(r.equipmentId, {
-          id: r.equipmentId,
-          name: r.equipmentName || "未知裝備",
-          equipmentCode: r.equipmentId,
-          currentBorrowerName: r.borrowerName || "",
-          currentBorrowerRank: r.rank || "",
-          currentBorrowerMemberNumber: r.memberNumber || "",
-          currentBorrowerDutyDate: r.dutyDate || "",
-          currentBorrowerDutyMatter: r.dutyMatter || "",
-        });
-      } else if (
-        r.isExchange ||
-        !existing.currentBorrowerName ||
-        existing.currentBorrowerName === "未知借用人"
-      ) {
-        if (r.borrowerName) existing.currentBorrowerName = r.borrowerName;
-        if (r.rank) existing.currentBorrowerRank = r.rank;
-        if (r.memberNumber) existing.currentBorrowerMemberNumber = r.memberNumber;
-        if (r.dutyDate) existing.currentBorrowerDutyDate = r.dutyDate;
-        if (r.dutyMatter) existing.currentBorrowerDutyMatter = r.dutyMatter;
+  const rawItems = Array.isArray(payload.items) ? payload.items : [];
+  const itemLines = rawItems
+    .slice(0, 25)
+    .map((item: any) => {
+      if (typeof item === "string") {
+        return `• ${escapeHtml(sanitizeSingleLine(item, 120))}`;
       }
+      const name = escapeHtml(sanitizeSingleLine(item?.name || item?.itemName || "Item", 120));
+      const code = item?.equipmentCode
+        ? ` (${escapeHtml(sanitizeSingleLine(item.equipmentCode, 40))})`
+        : item?.size
+          ? ` [${escapeHtml(sanitizeSingleLine(item.size, 30))}]`
+          : "";
+      const qty = typeof item?.quantity === "number" ? ` x${item.quantity}` : "";
+      return `• ${name}${code}${qty}`;
+    })
+    .join("\n");
+
+  const dutyDate = sanitizeSingleLine(payload.dutyDate, 60);
+  const dutyMatter = sanitizeSingleLine(payload.dutyMatter, 160);
+  const returnDate = sanitizeSingleLine(payload.returnDate, 60);
+  const remarks = sanitizeMultiline(payload.remarks, 400);
+
+  const headerMap: Record<string, string> = {
+    borrow: "📦 <b>裝備借用通知 Equipment Borrow</b>",
+    return: "✅ <b>裝備歸還通知 Equipment Return</b>",
+    extend: "⏱ <b>裝備續借通知 Equipment Extend</b>",
+    exchange: "🔄 <b>裝備交收通知 Equipment Exchange</b>",
+    uniform: "👔 <b>制服紀錄通知 Uniform Record</b>",
+  };
+
+  const lines = [
+    headerMap[eventType] || `ℹ️ <b>系統通知 (${escapeHtml(eventType)})</b>`,
+    `操作人員：${actorLabel}`,
+  ];
+
+  if (payload.previousHolder) {
+    lines.push(`原持有人：${escapeHtml(sanitizeSingleLine(payload.previousHolder, 100))}`);
+  }
+  if (payload.memberName) {
+    lines.push(`對象隊員：${escapeHtml(sanitizeSingleLine(payload.memberName, 100))}`);
+  }
+  if (dutyDate) lines.push(`日期：${escapeHtml(dutyDate)}`);
+  if (dutyMatter) lines.push(`事項：${escapeHtml(dutyMatter)}`);
+  if (returnDate) lines.push(`預計歸還：${escapeHtml(returnDate)}`);
+  if (itemLines) lines.push(`\n<b>項目清單：</b>\n${itemLines}`);
+  if (remarks) lines.push(`\n備註：${escapeHtml(remarks)}`);
+
+  return lines.join("\n");
+};
+
+export const sendDailyBorrowedSummary = async (
+  onlyIfBorrowed: boolean = true,
+): Promise<{ sent: boolean; configured: boolean; count: number; error?: string }> => {
+  try {
+    const db = getAdminDb();
+    const snap = await db
+      .collection("equipment")
+      .where("status", "==", "borrowed")
+      .get();
+
+    const count = snap.size;
+    if (onlyIfBorrowed && count === 0) {
+      return { sent: false, configured: isTelegramConfigured(), count: 0 };
+    }
+
+    const lines = snap.docs.slice(0, 40).map((d) => {
+      const data = d.data() || {};
+      const name = escapeHtml(sanitizeSingleLine(data.name || d.id, 80));
+      const code = data.equipmentCode
+        ? ` (${escapeHtml(sanitizeSingleLine(data.equipmentCode, 30))})`
+        : "";
+      const holder = escapeHtml(
+        sanitizeSingleLine(data.currentHolder || data.borrowerName || "-", 60),
+      );
+      const due = data.returnDate
+        ? ` | 預計歸還：${escapeHtml(sanitizeSingleLine(data.returnDate, 40))}`
+        : "";
+      return `• ${name}${code} — ${holder}${due}`;
     });
-  } catch (e: any) {
-    console.error("Error querying active records for daily summary:", e.message);
+
+    const hkDateStr = new Date().toLocaleDateString("zh-HK", {
+      timeZone: "Asia/Hong_Kong",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+
+    const message = [
+      `📋 <b>每日借出裝備摘要 (${escapeHtml(hkDateStr)})</b>`,
+      `目前借出總數：<b>${count}</b> 件`,
+      lines.length > 0 ? `\n${lines.join("\n")}` : "\n目前沒有未歸還裝備。",
+      count > 40 ? `\n...其餘 ${count - 40} 件請登入系統查看` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const res = await sendTelegramMessage(message);
+    return { ...res, count };
+  } catch (err: any) {
+    recordServerDiagnosticEvent({
+      level: "error",
+      category: "telegram",
+      message: `Daily summary failed: ${err?.message || "unknown"}`,
+    });
+    return {
+      sent: false,
+      configured: isTelegramConfigured(),
+      count: 0,
+      error: err?.message || "Failed to compile daily summary",
+    };
+  }
+};
+
+export const probeTelegram = async (): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  detail: string;
+}> => {
+  const start = Date.now();
+  const token = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = (process.env.TELEGRAM_CHAT_ID || "").trim();
+  if (!token || !chatId) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      detail: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured",
+    };
   }
 
-  return Array.from(borrowedMap.values());
-}
-
-export async function sendDailyBorrowedSummary(forceSend: boolean = false) {
-  const borrowedItems = await getReconciledBorrowedItems();
-  const timeStr = escapeHtml(
-    new Date().toLocaleDateString("zh-HK", { timeZone: "Asia/Hong_Kong" }),
-  );
-
-  if (borrowedItems.length === 0) {
-    const emptyMsg = `<b>📋 銅鑼灣支隊 - 每日借出裝備報告 (${timeStr})</b>\n\n現時沒有借出的裝備。`;
-    const sent = forceSend ? await sendTelegramMessage(emptyMsg) : false;
-    return { count: 0, message: emptyMsg, sent };
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeout));
+    const data = (await resp.json().catch(() => null)) as any;
+    if (resp.ok && data?.ok) {
+      return {
+        ok: true,
+        latencyMs: Date.now() - start,
+        detail: `Connected (@${data.result?.username || "bot"})`,
+      };
+    }
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      detail: `Telegram HTTP ${resp.status}`,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      detail: err?.message || "Telegram probe failed",
+    };
   }
-
-  let msg = `<b>📋 銅鑼灣支隊 - 每日借出裝備報告 (${timeStr})</b>\n\n`;
-  msg += `<b>現時共借出 ${borrowedItems.length} 項裝備：</b>\n`;
-
-  borrowedItems.forEach((item: any, idx: number) => {
-    const rank = item.currentBorrowerRank
-      ? `[${escapeHtml(String(item.currentBorrowerRank).toUpperCase())}] `
-      : "";
-    const num = item.currentBorrowerMemberNumber
-      ? `(${escapeHtml(item.currentBorrowerMemberNumber)})`
-      : "";
-    const name = escapeHtml(item.currentBorrowerName || "未知借用人");
-    const dutyDate = escapeHtml(item.currentBorrowerDutyDate || "未填寫");
-    const dutyMatter = item.currentBorrowerDutyMatter
-      ? ` (${escapeHtml(item.currentBorrowerDutyMatter)})`
-      : "";
-    const itemName = escapeHtml(item.name || "未知裝備");
-    const equipCode = escapeHtml(item.equipmentCode || item.id);
-    msg += `\n${idx + 1}. <b>${itemName}</b> [${equipCode}]\n`;
-    msg += `   👤 借用人: ${name} ${rank}${num}\n`.trim() + "\n";
-    msg += `   📅 值勤日期: ${dutyDate}${dutyMatter}\n`;
-  });
-
-  const sent = forceSend ? await sendTelegramMessage(msg) : false;
-  return { count: borrowedItems.length, message: msg, sent };
-}
+};

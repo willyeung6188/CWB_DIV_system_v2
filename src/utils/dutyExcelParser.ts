@@ -101,13 +101,9 @@ export const upsertDivisionRemark = (
 
 export const isJointDivisionDuty = (
   duty: Pick<Duty, "isJointDuty" | "remarks">,
-): boolean => {
-  if (duty.isJointDuty) return true;
-  const match = /(?:^|\|\s*)支隊:\s*([^|\r\n]+)/i.exec(duty.remarks || "");
-  if (!match) return false;
-  const value = match[1].trim().toUpperCase();
-  return value.length > 0 && value !== "CWB";
-};
+): boolean =>
+  Boolean(duty.isJointDuty) ||
+  /(?:^|\|\s*)支隊:\s*(?!CWB(?:\s*(?:\||$)))/i.test(duty.remarks || "");
 
 export const formatDutyRemarksForDisplay = (remarks?: string): string => {
   if (!remarks) return "";

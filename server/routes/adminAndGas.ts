@@ -1,401 +1,358 @@
+import crypto from "crypto";
 import type express from "express";
-import { firebaseConfig, getDb, SESSION_MAX_AGE_SECONDS } from "../config/firebaseAdmin";
-import { verifyAdmin } from "../middleware/auth";
-import { appendToSheet, isGoogleSheetsConfigured } from "../services/sheets";
-import { getServerTelegramConfig } from "../services/telegram";
+import { FieldValue } from "firebase-admin/firestore";
+import {
+  getAdminAuth,
+  getAdminDb,
+  getFirebaseConfig,
+  probeFirestoreAdmin,
+} from "../config/firebaseAdmin.ts";
+import {
+  type AuthenticatedRequest,
+  getSessionMaxAgeSeconds,
+  requireAdmin,
+  verifyFirebaseToken,
+} from "../middleware/auth.ts";
+import { isGoogleSheetsConfigured } from "../services/sheets.ts";
+import {
+  isTelegramConfigured,
+  probeTelegram,
+} from "../services/telegram.ts";
 import {
   clearServerDiagnosticEvents,
-  getRecentServerDiagnosticEvents,
+  getServerDiagnosticEvents,
   recordServerDiagnosticEvent,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.ts";
 import {
+  extractCleanEmail,
   isValidGasWebhookUrl,
-  sanitizeDiagnosticText,
+  isValidUidOrEmailParam,
   sanitizeSingleLine,
   stripOuterQuotes,
-} from "../utils/security";
+} from "../utils/security.ts";
 
-const getServerGasWebhookUrl = (): string => {
-  const primary = stripOuterQuotes(process.env.GAS_WEBHOOK_URL || "");
-  if (primary && isValidGasWebhookUrl(primary)) return primary;
-  const legacy = stripOuterQuotes(process.env.VITE_GAS_URL || "");
-  if (legacy && isValidGasWebhookUrl(legacy)) return legacy;
-  return "";
+const getGasWebhookUrl = (): string => {
+  const url = stripOuterQuotes(process.env.GAS_WEBHOOK_URL || "");
+  return isValidGasWebhookUrl(url) ? url : "";
 };
 
-export function registerAdminAndGasRoutes(
+export const registerAdminAndGasRoutes = (
   app: express.Express,
   sensitiveActionLimiter: express.RequestHandler,
-) {
-  // Google Sheets Backup Endpoint
-  app.post("/api/backup/sheets", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
-    try {
-      const { values, sheetName } = req.body || {};
-      if (!values || !Array.isArray(values) || values.length === 0 || values.length > 50) {
-        return res.status(400).json({ error: "Values array (1-50 entries) is required" });
+): void => {
+  // Admin: create Auth user + Firestore profile with a strong random password
+  app.post(
+    "/api/admin/users/create",
+    verifyFirebaseToken,
+    requireAdmin,
+    sensitiveActionLimiter,
+    async (req: AuthenticatedRequest, res: express.Response) => {
+      const email = extractCleanEmail(req.body?.email || "");
+      const displayName = sanitizeSingleLine(req.body?.displayName, 100);
+      const rawRole = sanitizeSingleLine(req.body?.role || "user", 20);
+      const role =
+        rawRole === "admin" || rawRole === "duty_admin" ? rawRole : "user";
+      const rank = sanitizeSingleLine(req.body?.rank, 20).toUpperCase();
+      const memberNumber = sanitizeSingleLine(req.body?.memberNumber, 40);
+
+      if (!email || !displayName) {
+        res.status(400).json({ error: "Valid email and displayName are required." });
+        return;
       }
 
-      const targetSheet =
-        typeof sheetName === "string" && sheetName.trim() ? sheetName.trim() : "Records";
-      if (!/^[A-Za-z0-9_ -]{1,50}$/.test(targetSheet)) {
-        return res.status(400).json({ error: "Invalid sheetName" });
+      try {
+        const auth = getAdminAuth();
+        const db = getAdminDb();
+
+        let uid = "";
+        try {
+          const existing = await auth.getUserByEmail(email);
+          uid = existing.uid;
+        } catch (lookupErr: any) {
+          if (lookupErr?.code !== "auth/user-not-found") throw lookupErr;
+          const randomPassword = `${crypto.randomBytes(18).toString("base64url")}A1!`;
+          const created = await auth.createUser({
+            email,
+            password: randomPassword,
+            displayName,
+            disabled: false,
+          });
+          uid = created.uid;
+        }
+
+        await db
+          .collection("users")
+          .doc(uid)
+          .set(
+            {
+              uid,
+              email,
+              displayName,
+              role,
+              rank,
+              memberNumber,
+              disabled: false,
+              createdAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true },
+          );
+
+        res.json({ success: true, uid, email, displayName, role });
+      } catch (err: any) {
+        console.error("[admin/users/create] error:", err?.message || err);
+        res.status(500).json({ error: err?.message || "Failed to create user." });
+      }
+    },
+  );
+
+  // Admin: disable or enable a Firebase Auth user
+  app.post(
+    "/api/admin/users/:uid/:action",
+    verifyFirebaseToken,
+    requireAdmin,
+    sensitiveActionLimiter,
+    async (req: AuthenticatedRequest, res: express.Response) => {
+      const targetUid = String(req.params.uid || "").trim();
+      const action = String(req.params.action || "").trim().toLowerCase();
+
+      if (!isValidUidOrEmailParam(targetUid)) {
+        res.status(400).json({ error: "Invalid user identifier." });
+        return;
+      }
+      if (action !== "disable" && action !== "enable") {
+        res.status(400).json({ error: "Invalid action. Use enable or disable." });
+        return;
+      }
+      if (action === "disable" && targetUid === req.user?.uid) {
+        res.status(400).json({ error: "You cannot disable your own account." });
+        return;
       }
 
-      await appendToSheet(values, targetSheet);
-      res.json({ success: true });
-    } catch (error: any) {
-      console.error("Backup Error:", error.message || error);
-      res.status(500).json({ error: "Backup operation failed" });
-    }
-  });
+      try {
+        const disabled = action === "disable";
+        await getAdminAuth().updateUser(targetUid, { disabled });
+        if (disabled) {
+          await getAdminAuth().revokeRefreshTokens(targetUid).catch(() => {});
+        }
+        res.json({ success: true, uid: targetUid, disabled });
+      } catch (err: any) {
+        if (err?.code === "auth/user-not-found") {
+          res.status(404).json({ error: "User not found in Firebase Auth." });
+          return;
+        }
+        console.error(`[admin/users/${action}] error:`, err?.message || err);
+        res.status(500).json({ error: err?.message || `Failed to ${action} user.` });
+      }
+    },
+  );
 
-  // Returns ONLY whether the backend has a valid GAS webhook configured
-  app.get("/api/uniform/gas-status", verifyAdmin, (_req, res) => {
-    res.json({ configured: Boolean(getServerGasWebhookUrl()) });
-  });
+  // Admin: check whether server-side GAS webhook is configured
+  app.get(
+    "/api/uniform/gas-status",
+    verifyFirebaseToken,
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: express.Response) => {
+      res.json({ configured: Boolean(getGasWebhookUrl()) });
+    },
+  );
 
-  app.post("/api/uniform/gas-backup", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
-    try {
-      const targetUrl = getServerGasWebhookUrl();
-
-      if (!targetUrl) {
-        return res.status(503).json({
+  // Admin: proxy uniform PDF backup to validated Google Apps Script webhook
+  app.post(
+    "/api/uniform/gas-backup",
+    verifyFirebaseToken,
+    requireAdmin,
+    sensitiveActionLimiter,
+    async (req: AuthenticatedRequest, res: express.Response) => {
+      const webhookUrl = getGasWebhookUrl();
+      if (!webhookUrl) {
+        res.status(503).json({
           success: false,
-          configured: false,
-          error: "GAS_WEBHOOK_URL is not configured on the server",
+          error: "Server-side GAS_WEBHOOK_URL is not configured or invalid.",
         });
+        return;
       }
 
       const payload = req.body?.payload;
       if (!payload || typeof payload !== "object") {
-        return res.status(400).json({ error: "Backup payload is required" });
+        res.status(400).json({ success: false, error: "Missing backup payload." });
+        return;
       }
 
-      const headers: Record<string, string> = {
-        "Content-Type": "text/plain;charset=utf-8",
-      };
-      const gasSecret = stripOuterQuotes(process.env.GAS_WEBHOOK_SECRET || "");
-      if (gasSecret) {
-        headers["X-Webhook-Secret"] = gasSecret;
-      }
-
-      const response = await fetch(targetUrl, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload),
-      });
-
-      const responseText = await response.text();
-      let parsed: any = null;
       try {
-        parsed = JSON.parse(responseText);
-      } catch {
-        parsed = null;
-      }
-
-      if (!response.ok || parsed?.status === "error") {
-        recordServerDiagnosticEvent({
-          level: "error",
-          category: "gas",
-          method: "POST",
-          path: "/api/uniform/gas-backup",
-          status: response.status,
-          message: parsed?.message || `GAS responded with status ${response.status}`,
-        });
-        return res.status(502).json({
-          success: false,
-          error: sanitizeSingleLine(
-            parsed?.message || `GAS responded with status ${response.status}`,
-            200,
-          ),
-        });
-      }
-
-      return res.json({ success: true, result: parsed });
-    } catch (error: any) {
-      console.error("GAS backup proxy error:", error.message || error);
-      recordServerDiagnosticEvent({
-        level: "error",
-        category: "gas",
-        method: "POST",
-        path: "/api/uniform/gas-backup",
-        status: 502,
-        message: error?.message || "GAS backup delivery failed",
-      });
-      return res.status(502).json({ success: false, error: "GAS backup delivery failed" });
-    }
-  });
-
-  // Admin-Only System Diagnostics & Live Probes (Never Exposes Secrets)
-  app.get("/api/admin/diagnostics", verifyAdmin, sensitiveActionLimiter, async (_req, res) => {
-    const startMs = Date.now();
-    let firestoreOk = false;
-    let firestoreError = "";
-
-    try {
-      const db = getDb();
-      await db.collection("users").limit(1).get();
-      firestoreOk = true;
-    } catch (err: any) {
-      firestoreError = sanitizeDiagnosticText(
-        err?.code || err?.message || "Firestore read failed",
-        140,
-      );
-      recordServerDiagnosticEvent({
-        level: "error",
-        category: "firestore",
-        method: "GET",
-        path: "/api/admin/diagnostics",
-        status: 500,
-        message: firestoreError,
-      });
-    }
-
-    const firestoreLatencyMs = Date.now() - startMs;
-    const { token: rawTelegramToken, chatId: rawTelegramChat } = getServerTelegramConfig();
-    const rawResendKey = stripOuterQuotes(process.env.RESEND_API_KEY || "");
-    const rawCronSecret = stripOuterQuotes(process.env.CRON_SECRET || "");
-    const rawGasSecret = stripOuterQuotes(process.env.GAS_WEBHOOK_SECRET || "");
-
-    res.json({
-      server: {
-        nodeVersion: process.version,
-        nodeEnv: process.env.NODE_ENV || "development",
-        uptimeSeconds: Math.floor(process.uptime()),
-        serverTime: new Date().toISOString(),
-        sessionMaxAgeSeconds: SESSION_MAX_AGE_SECONDS,
-        firebaseProjectId: firebaseConfig.projectId || "default",
-        firebaseDatabaseId: firebaseConfig.databaseId || "(default)",
-      },
-      integrations: {
-        firebaseAdmin: {
-          ok: firestoreOk,
-          latencyMs: firestoreLatencyMs,
-          ...(firestoreError ? { error: firestoreError } : {}),
-        },
-        gasWebhook: {
-          configured: Boolean(getServerGasWebhookUrl()),
-          secretConfigured: Boolean(rawGasSecret),
-        },
-        telegram: {
-          configured: Boolean(rawTelegramToken && rawTelegramChat),
-        },
-        resendEmail: {
-          configured: Boolean(rawResendKey),
-        },
-        googleSheets: {
-          configured: isGoogleSheetsConfigured(),
-        },
-        cronSecret: {
-          configured: Boolean(rawCronSecret),
-        },
-      },
-      recentEvents: getRecentServerDiagnosticEvents(),
-    });
-  });
-
-  app.post("/api/admin/diagnostics/probe", verifyAdmin, sensitiveActionLimiter, async (req, res) => {
-    const target = sanitizeSingleLine(req.body?.target, 32);
-    const startMs = Date.now();
-
-    if (target === "firestore") {
-      try {
-        const db = getDb();
-        const snap = await db.collection("users").limit(1).get();
-        return res.json({
-          target,
-          ok: true,
-          latencyMs: Date.now() - startMs,
-          detail: `Firestore reachable (sample docs: ${snap.size})`,
-        });
-      } catch (err: any) {
-        const msg = sanitizeDiagnosticText(
-          err?.code || err?.message || "Firestore probe failed",
-          160,
-        );
-        recordServerDiagnosticEvent({
-          level: "error",
-          category: "probe",
-          method: "POST",
-          path: "/api/admin/diagnostics/probe",
-          status: 500,
-          message: msg,
-        });
-        return res.json({ target, ok: false, latencyMs: Date.now() - startMs, detail: msg });
-      }
-    }
-
-    if (target === "gas") {
-      const targetUrl = getServerGasWebhookUrl();
-      if (!targetUrl) {
-        return res.json({
-          target,
-          ok: false,
-          latencyMs: 0,
-          detail: "GAS_WEBHOOK_URL is not configured on server",
-        });
-      }
-      try {
+        const secret = stripOuterQuotes(process.env.GAS_WEBHOOK_SECRET || "");
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
-        const headers: Record<string, string> = { "Content-Type": "text/plain;charset=utf-8" };
-        const gasSecret = stripOuterQuotes(process.env.GAS_WEBHOOK_SECRET || "");
-        if (gasSecret) headers["X-Webhook-Secret"] = gasSecret;
+        const timeout = setTimeout(() => controller.abort(), 25_000);
+        const bodyData = secret ? { ...payload, secret } : payload;
 
-        const resp = await fetch(targetUrl, {
+        const resp = await fetch(webhookUrl, {
           method: "POST",
-          headers,
-          body: JSON.stringify({ action: "ping" }),
+          headers: {
+            "Content-Type": "application/json",
+            ...(secret ? { "X-GAS-Secret": secret } : {}),
+          },
+          body: JSON.stringify(bodyData),
+          redirect: "follow",
           signal: controller.signal,
         }).finally(() => clearTimeout(timeout));
 
-        const latencyMs = Date.now() - startMs;
+        const text = await resp.text().catch(() => "");
         if (!resp.ok) {
-          const msg = `GAS responded with HTTP ${resp.status}`;
           recordServerDiagnosticEvent({
             level: "warn",
-            category: "probe",
-            method: "POST",
-            path: "/api/admin/diagnostics/probe",
+            category: "gas",
             status: resp.status,
-            message: msg,
+            message: `GAS webhook HTTP ${resp.status}`,
           });
-          return res.json({ target, ok: false, latencyMs, status: resp.status, detail: msg });
+          res.status(502).json({
+            success: false,
+            error: `GAS webhook returned HTTP ${resp.status}`,
+          });
+          return;
         }
-        return res.json({
-          target,
-          ok: true,
-          latencyMs,
-          status: resp.status,
-          detail: `GAS Webhook reachable (HTTP ${resp.status})`,
-        });
+
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = null;
+        }
+
+        if (parsed && parsed.success === false) {
+          res.status(502).json({
+            success: false,
+            error: sanitizeSingleLine(parsed.error || "GAS rejected backup", 160),
+          });
+          return;
+        }
+
+        res.json({ success: true });
       } catch (err: any) {
-        const msg = sanitizeDiagnosticText(
-          err?.name === "AbortError"
-            ? "GAS probe timed out (8s)"
-            : err?.message || "GAS probe failed",
-          160,
-        );
         recordServerDiagnosticEvent({
           level: "error",
-          category: "probe",
-          method: "POST",
-          path: "/api/admin/diagnostics/probe",
-          status: 502,
-          message: msg,
+          category: "gas",
+          message: `GAS backup failed: ${err?.message || "network error"}`,
         });
-        return res.json({ target, ok: false, latencyMs: Date.now() - startMs, detail: msg });
+        res.status(502).json({
+          success: false,
+          error: err?.message || "Failed to reach GAS webhook.",
+        });
       }
-    }
+    },
+  );
 
-    if (target === "telegram") {
-      const { token: rawToken, chatId: rawChatId, tokenSource, chatIdSource } =
-        getServerTelegramConfig();
-      if (!rawToken || !rawChatId) {
-        return res.json({
+  // Admin: server diagnostics snapshot (no secrets exposed)
+  app.get(
+    "/api/admin/diagnostics",
+    verifyFirebaseToken,
+    requireAdmin,
+    async (_req: AuthenticatedRequest, res: express.Response) => {
+      const fbConfig = getFirebaseConfig();
+      const fbProbe = await probeFirestoreAdmin();
+
+      res.json({
+        server: {
+          nodeVersion: process.version,
+          nodeEnv: process.env.NODE_ENV || "development",
+          uptimeSeconds: Math.floor(process.uptime()),
+          serverTime: new Date().toISOString(),
+          sessionMaxAgeSeconds: getSessionMaxAgeSeconds(),
+          firebaseProjectId: fbConfig.projectId,
+          firebaseDatabaseId: fbConfig.firestoreDatabaseId,
+        },
+        integrations: {
+          firebaseAdmin: fbProbe,
+          gasWebhook: {
+            configured: Boolean(getGasWebhookUrl()),
+            secretConfigured: Boolean((process.env.GAS_WEBHOOK_SECRET || "").trim()),
+          },
+          telegram: { configured: isTelegramConfigured() },
+          resendEmail: {
+            configured: Boolean(stripOuterQuotes(process.env.RESEND_API_KEY || "")),
+          },
+          googleSheets: { configured: isGoogleSheetsConfigured() },
+          geminiAi: { configured: Boolean((process.env.GEMINI_API_KEY || "").trim()) },
+          cronSecret: { configured: Boolean((process.env.CRON_SECRET || "").trim()) },
+        },
+        recentEvents: getServerDiagnosticEvents(),
+      });
+    },
+  );
+
+  // Admin: run live connectivity probe
+  app.post(
+    "/api/admin/diagnostics/probe",
+    verifyFirebaseToken,
+    requireAdmin,
+    sensitiveActionLimiter,
+    async (req: AuthenticatedRequest, res: express.Response) => {
+      const target = sanitizeSingleLine(req.body?.target, 30);
+
+      if (target === "firestore") {
+        const result = await probeFirestoreAdmin();
+        res.json({
           target,
-          ok: false,
-          latencyMs: 0,
-          detail: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured",
+          ok: result.ok,
+          latencyMs: result.latencyMs,
+          detail: result.ok ? "Firestore Admin read OK" : result.error || "Read failed",
         });
+        return;
       }
-      const validTokenShape = /^\d{6,15}:[A-Za-z0-9_-]{20,}$/.test(rawToken);
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
-        const resp = await fetch(`https://api.telegram.org/bot${rawToken}/getMe`, {
-          method: "GET",
-          signal: controller.signal,
-        });
-        const parsed = await resp.json().catch(() => null);
-        if (!resp.ok || !parsed?.ok) {
-          clearTimeout(timeout);
-          const latencyMs = Date.now() - startMs;
-          const shapeHint = validTokenShape
-            ? `Token format OK (${tokenSource}, len=${rawToken.length}) — please verify/regenerate token in @BotFather`
-            : `Invalid token format in ${tokenSource} (expected <digits>:<secret>, len=${rawToken.length})`;
-          const msg = `Telegram Bot token error (HTTP ${resp.status}): ${sanitizeDiagnosticText(parsed?.description || "getMe failed", 100)}. ${shapeHint}`;
-          recordServerDiagnosticEvent({
-            level: "warn",
-            category: "probe",
-            method: "POST",
-            path: "/api/admin/diagnostics/probe",
-            status: resp.status,
-            message: msg,
-          });
-          return res.json({ target, ok: false, latencyMs, detail: msg });
-        }
-        const botName = parsed?.result?.username
-          ? `@${sanitizeSingleLine(parsed.result.username, 64)}`
-          : "Bot verified";
 
-        const chatResp = await fetch(
-          `https://api.telegram.org/bot${rawToken}/getChat?chat_id=${encodeURIComponent(rawChatId)}`,
-          { method: "GET", signal: controller.signal },
-        ).finally(() => clearTimeout(timeout));
-        const latencyMs = Date.now() - startMs;
-        const chatParsed = await chatResp.json().catch(() => null);
-        if (!chatResp.ok || !chatParsed?.ok) {
-          const chatErr = sanitizeDiagnosticText(
-            chatParsed?.description || `HTTP ${chatResp.status}`,
-            120,
-          );
-          const msg = `Bot ${botName} OK, but ${chatIdSource} failed: ${chatErr}`;
-          recordServerDiagnosticEvent({
-            level: "warn",
-            category: "probe",
-            method: "POST",
-            path: "/api/admin/diagnostics/probe",
-            status: chatResp.status,
-            message: msg,
-          });
-          return res.json({ target, ok: false, latencyMs, detail: msg });
-        }
-        const chatLabel = sanitizeSingleLine(
-          chatParsed?.result?.title ||
-            chatParsed?.result?.username ||
-            chatParsed?.result?.type ||
-            "chat",
-          48,
-        );
-        return res.json({
-          target,
-          ok: true,
-          latencyMs,
-          detail: `Telegram OK (${botName} -> ${chatLabel})`,
-        });
-      } catch (err: any) {
-        const msg = sanitizeDiagnosticText(
-          err?.name === "AbortError"
-            ? "Telegram probe timed out (8s)"
-            : err?.message || "Telegram probe failed",
-          160,
-        );
-        recordServerDiagnosticEvent({
-          level: "error",
-          category: "probe",
-          method: "POST",
-          path: "/api/admin/diagnostics/probe",
-          status: 502,
-          message: msg,
-        });
-        return res.json({ target, ok: false, latencyMs: Date.now() - startMs, detail: msg });
+      if (target === "telegram") {
+        const result = await probeTelegram();
+        res.json({ target, ...result });
+        return;
       }
-    }
 
-    return res.status(400).json({ error: "Unsupported diagnostic probe target" });
-  });
+      if (target === "gas") {
+        const start = Date.now();
+        const url = getGasWebhookUrl();
+        if (!url) {
+          res.json({
+            target,
+            ok: false,
+            latencyMs: Date.now() - start,
+            detail: "GAS_WEBHOOK_URL not configured or invalid",
+          });
+          return;
+        }
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 8_000);
+          const resp = await fetch(url, {
+            method: "HEAD",
+            redirect: "follow",
+            signal: controller.signal,
+          }).finally(() => clearTimeout(timeout));
+          res.json({
+            target,
+            ok: resp.status < 500,
+            latencyMs: Date.now() - start,
+            detail: `Reachable (HTTP ${resp.status})`,
+          });
+        } catch (err: any) {
+          res.json({
+            target,
+            ok: false,
+            latencyMs: Date.now() - start,
+            detail: err?.message || "GAS probe failed",
+          });
+        }
+        return;
+      }
 
-  app.post("/api/admin/diagnostics/clear", verifyAdmin, sensitiveActionLimiter, (_req, res) => {
-    clearServerDiagnosticEvents();
-    recordServerDiagnosticEvent({
-      level: "info",
-      category: "diagnostics",
-      method: "POST",
-      path: "/api/admin/diagnostics/clear",
-      status: 200,
-      message: "Diagnostic log buffer cleared by admin",
-    });
-    res.json({ success: true });
-  });
-}
+      res.status(400).json({ error: "Invalid probe target." });
+    },
+  );
+
+  // Admin: clear in-memory diagnostic logs
+  app.post(
+    "/api/admin/diagnostics/clear",
+    verifyFirebaseToken,
+    requireAdmin,
+    (_req: AuthenticatedRequest, res: express.Response) => {
+      clearServerDiagnosticEvents();
+      res.json({ ok: true });
+    },
+  );
+};

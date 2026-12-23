@@ -56,6 +56,7 @@ interface DiagnosticsPayload {
     telegram: { configured: boolean };
     resendEmail: { configured: boolean };
     googleSheets: { configured: boolean };
+    geminiAi: { configured: boolean };
     cronSecret: { configured: boolean };
   };
   recentEvents: ServerDiagnosticEvent[];
@@ -569,10 +570,15 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               {integrations ? renderStatusPill(integrations.googleSheets.configured) : "-"}
             </div>
             <div className="flex items-center justify-between py-1">
-              <span className="font-semibold">Cron Secret</span>
-              {integrations
-                ? renderStatusPill(integrations.cronSecret.configured, "Cron OK", "No Cron")
-                : "-"}
+              <span className="font-semibold">Gemini AI / Cron Secret</span>
+              {integrations ? (
+                <div className="flex items-center gap-1.5">
+                  {renderStatusPill(integrations.geminiAi.configured, "Gemini OK", "No Gemini")}
+                  {renderStatusPill(integrations.cronSecret.configured, "Cron OK", "No Cron")}
+                </div>
+              ) : (
+                "-"
+              )}
             </div>
           </div>
 

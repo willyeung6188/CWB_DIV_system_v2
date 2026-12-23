@@ -1,4 +1,5 @@
-import { sanitizeDiagnosticText, sanitizeSingleLine } from "./security";
+import crypto from "crypto";
+import { sanitizeDiagnosticText } from "./security.ts";
 
 export interface ServerDiagnosticEvent {
   id: string;
@@ -11,31 +12,38 @@ export interface ServerDiagnosticEvent {
   message: string;
 }
 
-export const SERVER_DIAGNOSTICS_LIMIT = 50;
-const serverDiagnosticsBuffer: ServerDiagnosticEvent[] = [];
+const MAX_EVENTS = 120;
+const recentEvents: ServerDiagnosticEvent[] = [];
 
-export const recordServerDiagnosticEvent = (
-  event: Omit<ServerDiagnosticEvent, "id" | "timestamp">,
-) => {
-  serverDiagnosticsBuffer.push({
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+export const recordServerDiagnosticEvent = (input: {
+  level: "info" | "warn" | "error";
+  category: string;
+  method?: string;
+  path?: string;
+  status?: number;
+  message: string;
+}): void => {
+  const event: ServerDiagnosticEvent = {
+    id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
-    level: event.level,
-    category: sanitizeSingleLine(event.category, 40) || "server",
-    ...(event.method ? { method: sanitizeSingleLine(event.method, 10) } : {}),
-    ...(event.path ? { path: sanitizeSingleLine(event.path, 120) } : {}),
-    ...(typeof event.status === "number" ? { status: event.status } : {}),
-    message: sanitizeDiagnosticText(event.message, 240),
-  });
-  if (serverDiagnosticsBuffer.length > SERVER_DIAGNOSTICS_LIMIT) {
-    serverDiagnosticsBuffer.splice(0, serverDiagnosticsBuffer.length - SERVER_DIAGNOSTICS_LIMIT);
+    level: input.level,
+    category: sanitizeDiagnosticText(input.category, 40) || "server",
+    method: input.method ? sanitizeDiagnosticText(input.method, 16) : undefined,
+    path: input.path ? sanitizeDiagnosticText(input.path, 160) : undefined,
+    status: typeof input.status === "number" ? input.status : undefined,
+    message: sanitizeDiagnosticText(input.message, 280),
+  };
+
+  recentEvents.unshift(event);
+  if (recentEvents.length > MAX_EVENTS) {
+    recentEvents.length = MAX_EVENTS;
   }
 };
 
-export const getRecentServerDiagnosticEvents = (): ServerDiagnosticEvent[] => {
-  return serverDiagnosticsBuffer.slice().reverse();
+export const getServerDiagnosticEvents = (): ServerDiagnosticEvent[] => {
+  return [...recentEvents];
 };
 
 export const clearServerDiagnosticEvents = (): void => {
-  serverDiagnosticsBuffer.length = 0;
+  recentEvents.length = 0;
 };

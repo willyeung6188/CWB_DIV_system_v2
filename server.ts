@@ -1,22 +1,23 @@
 import "dotenv/config";
 import express from "express";
 import path from "path";
-import { createServer as createViteServer } from "vite";
-import { registerAdminAndGasRoutes } from "./server/routes/adminAndGas";
-import { registerAuthAndMemberRoutes } from "./server/routes/authAndMembers";
-import { registerNotificationRoutes } from "./server/routes/notifications";
-import { sendDailyBorrowedSummary } from "./server/services/telegram";
-import { recordServerDiagnosticEvent } from "./server/utils/diagnostics";
+import { registerAdminAndGasRoutes } from "./server/routes/adminAndGas.ts";
+import { registerAuthAndMemberRoutes } from "./server/routes/authAndMembers.ts";
+import { registerNotificationRoutes } from "./server/routes/notifications.ts";
+import { sendDailyBorrowedSummary } from "./server/services/telegram.ts";
+import { recordServerDiagnosticEvent } from "./server/utils/diagnostics.ts";
 import {
   createRateLimiter,
   resolveSecurityHeaderPolicy,
-} from "./server/utils/security";
+} from "./server/utils/security.ts";
 
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
   const securityHeaders = resolveSecurityHeaderPolicy(process.env);
-  const isProduction = securityHeaders.isProduction;
+  const isProduction =
+    securityHeaders.isProduction ||
+    (Boolean(process.env.K_SERVICE) && process.env.DISABLE_HMR !== "true");
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
@@ -110,6 +111,7 @@ async function startServer() {
 
   // Vite middleware for development, static assets for production
   if (!isProduction) {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",

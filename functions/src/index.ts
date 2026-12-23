@@ -8,18 +8,12 @@ import {
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { onSchedule } from "firebase-functions/v2/scheduler";
 
 // Named Enterprise Firestore database configured for this project (NOT "(default)")
 const FIRESTORE_DATABASE_ID =
   process.env.FIRESTORE_DATABASE_ID ||
   "ai-studio-b7101f9b-df7d-4117-b4fb-198efe8332cc";
 const REGION = "asia-east1";
-const BOOTSTRAP_ADMIN_EMAIL = (
-  process.env.BOOTSTRAP_ADMIN_EMAIL || "yklam121159@gmail.com"
-)
-  .trim()
-  .toLowerCase();
 
 initializeApp();
 const db = getFirestore(FIRESTORE_DATABASE_ID);
@@ -336,8 +330,7 @@ export const sendTestPushNotification = onCall(
       const callerEmail = String(request.auth?.token?.email || "").toLowerCase();
       const isBootstrapAdmin =
         request.auth?.token?.email_verified === true &&
-        Boolean(BOOTSTRAP_ADMIN_EMAIL) &&
-        callerEmail === BOOTSTRAP_ADMIN_EMAIL;
+        callerEmail === "yklam121159@gmail.com";
       if (!isBootstrapAdmin) {
         const callerSnap = await db.collection("users").doc(callerUid).get();
         const callerProfile = callerSnap.data();
@@ -365,186 +358,5 @@ export const sendTestPushNotification = onCall(
     });
 
     return result;
-  },
-);
-
-// =========================================================================
-// Scheduled Daily Borrowed Equipment Summary (08:30 HKT via Cloud Scheduler)
-// =========================================================================
-
-const escapeHtml = (input: unknown): string =>
-  String(input ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-
-const stripOuterQuotes = (input: unknown): string => {
-  let str = String(input ?? "").trim();
-  while (
-    str.length >= 2 &&
-    ((str.startsWith('"') && str.endsWith('"')) ||
-      (str.startsWith("'") && str.endsWith("'")))
-  ) {
-    str = str.slice(1, -1).trim();
-  }
-  return str;
-};
-
-const cleanTelegramToken = (raw: string): string => {
-  let val = stripOuterQuotes(raw).replace(/[\r\n\s]+/g, "");
-  if (!val) return "";
-  if (val.includes("api.telegram.org/bot")) {
-    const parts = val.split("api.telegram.org/bot");
-    if (parts.length > 1) val = parts[1].split("/")[0];
-  } else if (val.includes("/bot")) {
-    const parts = val.split("/bot");
-    if (parts.length > 1) val = parts[1].split("/")[0];
-  }
-  if (val.toLowerCase().startsWith("bot") && /^\d+:/.test(val.slice(3))) {
-    val = val.slice(3);
-  }
-  const match = val.match(/(\d{6,15}:[A-Za-z0-9_-]{20,})/);
-  return match ? match[1] : val;
-};
-
-async function getReconciledBorrowedItemsForSummary() {
-  const borrowedMap = new Map<string, Record<string, string>>();
-
-  const equipSnap = await db.collection("equipment").where("status", "==", "borrowed").get();
-  equipSnap.docs.forEach((docSnap) => {
-    const d = docSnap.data();
-    borrowedMap.set(docSnap.id, {
-      id: docSnap.id,
-      name: String(d.name || "未知裝備"),
-      equipmentCode: String(d.equipmentCode || docSnap.id),
-      currentBorrowerName: String(d.currentBorrowerName || ""),
-      currentBorrowerRank: String(d.currentBorrowerRank || ""),
-      currentBorrowerMemberNumber: String(d.currentBorrowerMemberNumber || ""),
-      currentBorrowerDutyDate: String(d.currentBorrowerDutyDate || ""),
-      currentBorrowerDutyMatter: String(d.currentBorrowerDutyMatter || ""),
-    });
-  });
-
-  const recordsSnap = await db.collection("records").where("status", "==", "borrowed").get();
-  recordsSnap.docs.forEach((docSnap) => {
-    const r = docSnap.data();
-    const equipmentId = String(r.equipmentId || "");
-    if (!equipmentId) return;
-
-    const existing = borrowedMap.get(equipmentId);
-    if (!existing) {
-      borrowedMap.set(equipmentId, {
-        id: equipmentId,
-        name: String(r.equipmentName || "未知裝備"),
-        equipmentCode: equipmentId,
-        currentBorrowerName: String(r.borrowerName || ""),
-        currentBorrowerRank: String(r.rank || ""),
-        currentBorrowerMemberNumber: String(r.memberNumber || ""),
-        currentBorrowerDutyDate: String(r.dutyDate || ""),
-        currentBorrowerDutyMatter: String(r.dutyMatter || ""),
-      });
-    } else if (
-      r.isExchange ||
-      !existing.currentBorrowerName ||
-      existing.currentBorrowerName === "未知借用人"
-    ) {
-      if (r.borrowerName) existing.currentBorrowerName = String(r.borrowerName);
-      if (r.rank) existing.currentBorrowerRank = String(r.rank);
-      if (r.memberNumber) existing.currentBorrowerMemberNumber = String(r.memberNumber);
-      if (r.dutyDate) existing.currentBorrowerDutyDate = String(r.dutyDate);
-      if (r.dutyMatter) existing.currentBorrowerDutyMatter = String(r.dutyMatter);
-    }
-  });
-
-  return Array.from(borrowedMap.values());
-}
-
-async function sendTelegramSummaryMessage(
-  token: string,
-  chatId: string,
-  text: string,
-): Promise<boolean> {
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: "HTML",
-      }),
-    });
-    if (!response.ok) {
-      const errText = await response.text().catch(() => "");
-      logger.error("Telegram scheduled summary failed", {
-        status: response.status,
-        error: errText.slice(0, 200),
-      });
-      return false;
-    }
-    return true;
-  } catch (err: any) {
-    logger.error("Telegram scheduled summary network error", {
-      error: String(err?.message || err),
-    });
-    return false;
-  }
-}
-
-export const sendDailyBorrowedSummaryScheduled = onSchedule(
-  {
-    schedule: "30 8 * * *",
-    timeZone: "Asia/Hong_Kong",
-    region: REGION,
-  },
-  async () => {
-    const token = cleanTelegramToken(process.env.TELEGRAM_BOT_TOKEN || "");
-    const chatId = stripOuterQuotes(process.env.TELEGRAM_CHAT_ID || "").replace(/[\r\n\s]+/g, "");
-
-    if (!token || !chatId) {
-      logger.warn(
-        "sendDailyBorrowedSummaryScheduled skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured",
-      );
-      return;
-    }
-
-    const borrowedItems = await getReconciledBorrowedItemsForSummary();
-    const timeStr = escapeHtml(
-      new Date().toLocaleDateString("zh-HK", { timeZone: "Asia/Hong_Kong" }),
-    );
-
-    let msg: string;
-    if (borrowedItems.length === 0) {
-      msg = `<b>📋 銅鑼灣支隊 - 每日借出裝備報告 (${timeStr})</b>\n\n現時沒有借出的裝備。`;
-    } else {
-      msg = `<b>📋 銅鑼灣支隊 - 每日借出裝備報告 (${timeStr})</b>\n\n`;
-      msg += `<b>現時共借出 ${borrowedItems.length} 項裝備：</b>\n`;
-      borrowedItems.forEach((item, idx) => {
-        const rank = item.currentBorrowerRank
-          ? `[${escapeHtml(item.currentBorrowerRank.toUpperCase())}] `
-          : "";
-        const num = item.currentBorrowerMemberNumber
-          ? `(${escapeHtml(item.currentBorrowerMemberNumber)})`
-          : "";
-        const name = escapeHtml(item.currentBorrowerName || "未知借用人");
-        const dutyDate = escapeHtml(item.currentBorrowerDutyDate || "未填寫");
-        const dutyMatter = item.currentBorrowerDutyMatter
-          ? ` (${escapeHtml(item.currentBorrowerDutyMatter)})`
-          : "";
-        const itemName = escapeHtml(item.name || "未知裝備");
-        const equipCode = escapeHtml(item.equipmentCode || item.id);
-        msg += `\n${idx + 1}. <b>${itemName}</b> [${equipCode}]\n`;
-        msg += `   👤 借用人: ${name} ${rank}${num}\n`.trim() + "\n";
-        msg += `   📅 值勤日期: ${dutyDate}${dutyMatter}\n`;
-      });
-    }
-
-    const sent = await sendTelegramSummaryMessage(token, chatId, msg);
-    logger.info("sendDailyBorrowedSummaryScheduled completed", {
-      count: borrowedItems.length,
-      sent,
-    });
   },
 );

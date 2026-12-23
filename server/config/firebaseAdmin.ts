@@ -1,7 +1,23 @@
 import fs from "fs";
 import path from "path";
-import admin from "firebase-admin";
-import { getFirestore } from "firebase-admin/firestore";
+import { getApps, initializeApp, type App } from "firebase-admin/app";
+import { getAuth, type Auth } from "firebase-admin/auth";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getMessaging, type Messaging } from "firebase-admin/messaging";
+import { recordServerDiagnosticEvent } from "../utils/diagnostics.ts";
+
+interface FirebaseAppletConfig {
+  projectId: string;
+  appId?: string;
+  apiKey?: string;
+  authDomain?: string;
+  firestoreDatabaseId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+}
+
+const DEFAULT_PROJECT_ID = "ai-studio-applet-webapp-fe633";
+const DEFAULT_DATABASE_ID = "ai-studio-b7101f9b-df7d-4117-b4fb-198efe8332cc";
 
 export const BOOTSTRAP_ADMIN_EMAIL = (
   process.env.BOOTSTRAP_ADMIN_EMAIL || "yklam121159@gmail.com"
@@ -9,93 +25,100 @@ export const BOOTSTRAP_ADMIN_EMAIL = (
   .trim()
   .toLowerCase();
 
-export const SESSION_MAX_AGE_SECONDS = (() => {
-  const raw = process.env.SESSION_MAX_AGE_SECONDS;
-  if (raw === undefined || raw === "") return 8 * 60 * 60; // Default 8-hour absolute cap
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 8 * 60 * 60;
-})();
+let cachedConfig: FirebaseAppletConfig | null = null;
+let cachedApp: App | null = null;
+let cachedDb: Firestore | null = null;
 
-export let firebaseConfig = {
-  apiKey: process.env.FIREBASE_API_KEY,
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.FIREBASE_PROJECT_ID,
-  databaseId: process.env.FIREBASE_DATABASE_ID,
-};
+export const getFirebaseConfig = (): FirebaseAppletConfig => {
+  if (cachedConfig) return cachedConfig;
 
-const configPath = path.join(process.cwd(), "firebase-applet-config.json");
-if (fs.existsSync(configPath)) {
+  let fileConfig: Partial<FirebaseAppletConfig> = {};
   try {
-    const fileConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    firebaseConfig = {
-      apiKey: firebaseConfig.apiKey || fileConfig.apiKey,
-      authDomain: firebaseConfig.authDomain || fileConfig.authDomain,
-      projectId: firebaseConfig.projectId || fileConfig.projectId,
-      databaseId: firebaseConfig.databaseId || fileConfig.firestoreDatabaseId,
-    };
-  } catch (err) {
-    console.error("Error loading firebase-applet-config.json:", err);
-  }
-}
-
-if (!admin.apps.length) {
-  const projectId = firebaseConfig.projectId || "ai-studio-applet-webapp-fe633";
-  admin.initializeApp({
-    projectId,
-  });
-}
-
-export const adminAuth = admin.auth();
-export { admin };
-
-export const getDb = () => {
-  const dbId =
-    process.env.FIREBASE_DATABASE_ID ||
-    (firebaseConfig.databaseId && firebaseConfig.databaseId !== "(default)"
-      ? firebaseConfig.databaseId
-      : undefined);
-
-  try {
-    if (dbId) {
-      return getFirestore(dbId);
+    const configPath = path.resolve(process.cwd(), "firebase-applet-config.json");
+    if (fs.existsSync(configPath)) {
+      fileConfig = JSON.parse(fs.readFileSync(configPath, "utf8")) as Partial<FirebaseAppletConfig>;
     }
-  } catch (e) {
-    console.error(
-      `Error initializing Firestore with databaseId ${dbId}, falling back to default`,
-      e,
-    );
+  } catch (err: any) {
+    recordServerDiagnosticEvent({
+      level: "warn",
+      category: "firebase-config",
+      message: `Failed reading firebase-applet-config.json: ${err?.message || "unknown"}`,
+    });
   }
-  return getFirestore();
+
+  cachedConfig = {
+    projectId: (
+      process.env.FIREBASE_PROJECT_ID ||
+      fileConfig.projectId ||
+      DEFAULT_PROJECT_ID
+    ).trim(),
+    apiKey: (process.env.FIREBASE_API_KEY || fileConfig.apiKey || "").trim(),
+    authDomain: (process.env.FIREBASE_AUTH_DOMAIN || fileConfig.authDomain || "").trim(),
+    firestoreDatabaseId: (
+      process.env.FIREBASE_DATABASE_ID ||
+      fileConfig.firestoreDatabaseId ||
+      DEFAULT_DATABASE_ID
+    ).trim(),
+    appId: fileConfig.appId,
+    storageBucket: fileConfig.storageBucket,
+    messagingSenderId: fileConfig.messagingSenderId,
+  };
+
+  return cachedConfig;
 };
 
-export const isVerifiedBootstrapAdmin = (
-  decodedToken: admin.auth.DecodedIdToken,
-): boolean => {
-  const email = decodedToken.email?.toLowerCase() || "";
-  const emailVerified =
-    decodedToken.email_verified === true ||
-    decodedToken.firebase?.sign_in_provider === "google.com";
-  return Boolean(
-    BOOTSTRAP_ADMIN_EMAIL && email === BOOTSTRAP_ADMIN_EMAIL && emailVerified,
-  );
+export const getAdminApp = (): App => {
+  if (cachedApp) return cachedApp;
+
+  const existing = getApps();
+  if (existing.length > 0) {
+    cachedApp = existing[0];
+    return cachedApp;
+  }
+
+  const config = getFirebaseConfig();
+  cachedApp = initializeApp({
+    projectId: config.projectId,
+  });
+  return cachedApp;
 };
 
-export const isIdentityToolkitLimitationError = (err: any): boolean => {
-  const errorMsg = String(err?.message || "");
-  const errorCode = String(err?.code || "");
-  const errorStatus = String(err?.status || "");
-  return (
-    errorCode === "app/invalid-credential" ||
-    errorCode === "auth/insufficient-permission" ||
-    errorMsg.toUpperCase().includes("PERMISSION_DENIED") ||
-    errorMsg.toUpperCase().includes("FORBIDDEN") ||
-    errorMsg.includes("403") ||
-    errorMsg.includes("Identity Toolkit API") ||
-    errorMsg.includes("Could not load the default credentials") ||
-    errorCode.includes("permission-denied") ||
-    errorCode.includes("403") ||
-    errorCode === "7" ||
-    errorStatus === "403" ||
-    errorStatus === "7"
-  );
+export const getAdminAuth = (): Auth => {
+  return getAuth(getAdminApp());
+};
+
+export const getAdminDb = (): Firestore => {
+  if (cachedDb) return cachedDb;
+  const config = getFirebaseConfig();
+  const app = getAdminApp();
+  cachedDb = config.firestoreDatabaseId
+    ? getFirestore(app, config.firestoreDatabaseId)
+    : getFirestore(app);
+  return cachedDb;
+};
+
+export const getAdminMessaging = (): Messaging => {
+  return getMessaging(getAdminApp());
+};
+
+export const probeFirestoreAdmin = async (): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  error?: string;
+}> => {
+  const start = Date.now();
+  try {
+    const db = getAdminDb();
+    await db.collection("users").limit(1).get();
+    return {
+      ok: true,
+      latencyMs: Date.now() - start,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      error: err?.message || "Firestore connection failed",
+    };
+  }
 };
