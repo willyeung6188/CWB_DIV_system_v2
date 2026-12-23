@@ -180,3 +180,105 @@ export const createRateLimiter = (options: {
     next();
   };
 };
+
+export interface ContentSecurityPolicyOptions {
+  isProduction: boolean;
+  isAiStudioPreview?: boolean;
+  strictFrameDeny?: boolean;
+}
+
+export const buildContentSecurityPolicy = (
+  options: ContentSecurityPolicyOptions,
+): string => {
+  const allowRelaxedDev = !options.isProduction || Boolean(options.isAiStudioPreview);
+
+  const scriptSrc = [
+    "'self'",
+    "'unsafe-inline'",
+    ...(allowRelaxedDev ? ["'unsafe-eval'"] : []),
+    "blob:",
+    "https://*.gstatic.com",
+    "https://apis.google.com",
+    "https://www.google.com",
+    "https://www.recaptcha.net",
+    "https://aistudio.google.com",
+    "https://*.usercontent.goog",
+    "https://*.googleusercontent.com",
+  ].join(" ");
+
+  const connectSrc = [
+    "'self'",
+    "https://*.googleapis.com",
+    "https://*.firebaseio.com",
+    "https://*.firebaseapp.com",
+    "https://*.firebasestorage.app",
+    "https://firestore.googleapis.com",
+    "https://identitytoolkit.googleapis.com",
+    "https://securetoken.googleapis.com",
+    "https://fcmregistrations.googleapis.com",
+    "https://firebaseinstallations.googleapis.com",
+    "https://*.cloudfunctions.net",
+    "https://*.run.app",
+    "https://aistudio.google.com",
+    "https://*.usercontent.goog",
+    "https://*.googleusercontent.com",
+    "wss:",
+    ...(allowRelaxedDev ? ["ws:", "http://localhost:*"] : []),
+  ].join(" ");
+
+  const frameAncestors =
+    options.strictFrameDeny && !options.isAiStudioPreview
+      ? "frame-ancestors 'none'"
+      : "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://*.google.com https://*.googleusercontent.com https://*.usercontent.goog";
+
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data: blob:",
+    "img-src 'self' data: blob: https:",
+    `connect-src ${connectSrc}`,
+    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net https://*.usercontent.goog blob:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    frameAncestors,
+  ].join("; ");
+};
+
+export interface SecurityHeaderPolicy {
+  isProduction: boolean;
+  isAiStudioPreview: boolean;
+  cspHeaderName: "Content-Security-Policy" | "Content-Security-Policy-Report-Only";
+  cspValue: string;
+  sendXFrameOptionsDeny: boolean;
+}
+
+export const resolveSecurityHeaderPolicy = (
+  env: NodeJS.ProcessEnv,
+): SecurityHeaderPolicy => {
+  const isProduction = env.NODE_ENV === "production";
+  const isAiStudioEditor = env.DISABLE_HMR === "true";
+  const isAiStudioPreview =
+    isAiStudioEditor ||
+    env.ALLOW_IFRAME_PREVIEW === "true" ||
+    /aistudio|usercontent\.goog|run\.app/i.test(env.APP_URL || "");
+  const strictFrameDeny = env.STRICT_FRAME_DENY === "true";
+  const cspHeaderName = isAiStudioEditor
+    ? "Content-Security-Policy-Report-Only"
+    : "Content-Security-Policy";
+  const cspValue = buildContentSecurityPolicy({
+    isProduction,
+    isAiStudioPreview,
+    strictFrameDeny,
+  });
+  const sendXFrameOptionsDeny = strictFrameDeny && !isAiStudioPreview;
+
+  return {
+    isProduction,
+    isAiStudioPreview,
+    cspHeaderName,
+    cspValue,
+    sendXFrameOptionsDeny,
+  };
+};

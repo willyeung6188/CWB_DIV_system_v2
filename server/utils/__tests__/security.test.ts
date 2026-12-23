@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildContentSecurityPolicy,
   escapeHtml,
   extractCleanEmail,
   isValidDocId,
@@ -7,6 +8,7 @@ import {
   isValidGasWebhookUrl,
   isValidUidOrEmailParam,
   normalizeFromAddress,
+  resolveSecurityHeaderPolicy,
   sanitizeDiagnosticText,
   sanitizeSingleLine,
   timingSafeEqualString,
@@ -60,5 +62,45 @@ describe("server security helpers", () => {
     expect(redacted).not.toContain("AKfycb_123");
     expect(redacted).not.toContain("AIzaSy1234567890");
     expect(redacted).toContain("[REDACTED]");
+  });
+
+  it("allows AI Studio iframe previews by default in CSP header policy", () => {
+    const policy = resolveSecurityHeaderPolicy({});
+    expect(policy.cspHeaderName).toBe("Content-Security-Policy");
+    expect(policy.cspValue).toContain("https://aistudio.google.com");
+    expect(policy.cspValue).toContain("https://*.usercontent.goog");
+    expect(policy.cspValue).not.toContain("frame-ancestors 'none'");
+    expect(policy.cspValue).toContain(" blob:");
+    expect(policy.cspValue).not.toContain("'blob:'");
+    expect(policy.sendXFrameOptionsDeny).toBe(false);
+  });
+
+  it("uses Report-Only CSP and relaxed directives in AI Studio editor mode", () => {
+    const policy = resolveSecurityHeaderPolicy({ DISABLE_HMR: "true" });
+    expect(policy.isAiStudioPreview).toBe(true);
+    expect(policy.cspHeaderName).toBe("Content-Security-Policy-Report-Only");
+    expect(policy.cspValue).toContain("'unsafe-eval'");
+    expect(policy.cspValue).toContain("https://aistudio.google.com");
+    expect(policy.cspValue).not.toContain("frame-ancestors 'none'");
+    expect(policy.sendXFrameOptionsDeny).toBe(false);
+  });
+
+  it("enforces strict frame denial only when explicitly opted in outside preview", () => {
+    const policy = resolveSecurityHeaderPolicy({
+      NODE_ENV: "production",
+      STRICT_FRAME_DENY: "true",
+    });
+    expect(policy.cspHeaderName).toBe("Content-Security-Policy");
+    expect(policy.cspValue).toContain("frame-ancestors 'none'");
+    expect(policy.cspValue).not.toContain("'unsafe-eval'");
+    expect(policy.sendXFrameOptionsDeny).toBe(true);
+
+    const directCsp = buildContentSecurityPolicy({
+      isProduction: true,
+      isAiStudioPreview: true,
+      strictFrameDeny: true,
+    });
+    expect(directCsp).not.toContain("frame-ancestors 'none'");
+    expect(directCsp).toContain("'unsafe-eval'");
   });
 });

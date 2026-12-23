@@ -7,65 +7,27 @@ import { registerAuthAndMemberRoutes } from "./server/routes/authAndMembers";
 import { registerNotificationRoutes } from "./server/routes/notifications";
 import { sendDailyBorrowedSummary } from "./server/services/telegram";
 import { recordServerDiagnosticEvent } from "./server/utils/diagnostics";
-import { createRateLimiter } from "./server/utils/security";
-
-function buildContentSecurityPolicy(isProduction: boolean): string {
-  const scriptSrc = [
-    "'self'",
-    "'unsafe-inline'",
-    ...(isProduction ? [] : ["'unsafe-eval'"]),
-    "https://www.gstatic.com",
-    "https://apis.google.com",
-    "https://www.google.com",
-    "https://www.recaptcha.net",
-  ].join(" ");
-
-  const connectSrc = [
-    "'self'",
-    "https://*.googleapis.com",
-    "https://*.firebaseio.com",
-    "https://*.firebaseapp.com",
-    "https://firestore.googleapis.com",
-    "https://identitytoolkit.googleapis.com",
-    "https://securetoken.googleapis.com",
-    "https://fcmregistrations.googleapis.com",
-    "https://firebaseinstallations.googleapis.com",
-    "https://*.cloudfunctions.net",
-    "https://*.run.app",
-    "wss://*.firebaseio.com",
-    ...(isProduction ? [] : ["ws:", "http://localhost:*"]),
-  ].join(" ");
-
-  return [
-    "default-src 'self'",
-    `script-src ${scriptSrc}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com",
-    `connect-src ${connectSrc}`,
-    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net blob:",
-    "worker-src 'self' blob:",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "frame-ancestors 'none'",
-  ].join("; ");
-}
+import {
+  createRateLimiter,
+  resolveSecurityHeaderPolicy,
+} from "./server/utils/security";
 
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
-  const isProduction = process.env.NODE_ENV === "production";
+  const securityHeaders = resolveSecurityHeaderPolicy(process.env);
+  const isProduction = securityHeaders.isProduction;
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
 
-  const cspHeader = buildContentSecurityPolicy(isProduction);
-
   // Security headers middleware
   app.use((req, res, next) => {
-    res.setHeader("Content-Security-Policy", cspHeader);
+    res.setHeader(securityHeaders.cspHeaderName, securityHeaders.cspValue);
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("X-Frame-Options", "DENY");
+    if (securityHeaders.sendXFrameOptionsDeny) {
+      res.setHeader("X-Frame-Options", "DENY");
+    }
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("X-DNS-Prefetch-Control", "off");
     res.setHeader("X-XSS-Protection", "0");
