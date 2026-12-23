@@ -68,6 +68,26 @@ import {
   printDutyRosterViaIframe,
 } from "../utils/dutyRosterPdf";
 import { sendPushViaBackendOrFunction } from "../lib/pushNotifications";
+import {
+  approveDutyRequestTx,
+  TransactionConflictError,
+} from "../services/firestoreTransactions";
+
+const DutyImportModal = React.lazy(() => import("./duties/DutyImportModal"));
+const DutyShortageExportModal = React.lazy(
+  () => import("./duties/DutyShortageExportModal"),
+);
+const DutyRosterPdfModal = React.lazy(
+  () => import("./duties/DutyRosterPdfModal"),
+);
+const DutyRequestsPanel = React.lazy(
+  () => import("./duties/DutyRequestsPanel"),
+);
+const RejectDutyRequestModal = React.lazy(() =>
+  import("./duties/DutyRequestsPanel").then((m) => ({
+    default: m.RejectDutyRequestModal,
+  })),
+);
 
 interface DutyManagementProps {
   duties: Duty[];
@@ -88,6 +108,10 @@ interface DutyManagementProps {
   ) => void | Promise<void>;
   initialFilter?: ManageFilter;
   initialFilterNonce?: number;
+  onLoadPastDuties?: (loadMore?: boolean) => void;
+  hasLoadedPastDuties?: boolean;
+  hasMorePastDuties?: boolean;
+  isLoadingPastDuties?: boolean;
   t: (key: string, variables?: Record<string, string | number>) => string;
 }
 
@@ -119,6 +143,10 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
   onAuditLog,
   initialFilter,
   initialFilterNonce,
+  onLoadPastDuties,
+  hasLoadedPastDuties,
+  hasMorePastDuties,
+  isLoadingPastDuties,
   t,
 }) => {
   const todayStr = format(new Date(), "yyyy-MM-dd");
@@ -938,22 +966,6 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
     setProcessingRequestId(req.id);
     try {
       const reviewedByName = getReviewerName();
-      const batch = writeBatch(db);
-
-      batch.update(doc(db, "duty_requests", req.id), {
-        status: "approved",
-        reviewedBy: currentUser?.uid || "",
-        reviewedByName,
-        reviewedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      const currentMembers = liveDuty.assignedMembers || [];
-      const currentIds = liveDuty.assignedMemberIds || [];
-      const alreadyAssigned =
-        currentIds.includes(req.userId) ||
-        currentMembers.some((m) => m.uid === req.userId);
-
       const effRange = computeEffectiveAttendanceRange({
         dutyStartTime: liveDuty.startTime,
         dutyEndTime: liveDuty.endTime,
@@ -962,34 +974,31 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
         earlyLeaveTime: req.earlyLeaveTime,
       });
 
-      if (!alreadyAssigned) {
-        const userRecord = users.find((u) => u.uid === req.userId);
-        const newMember: DutyAssignedMember = {
-          uid: req.userId,
-          displayName: userRecord?.displayName || req.displayName || "",
-          rank: (userRecord?.rank || req.rank || "").toUpperCase(),
-          memberNumber: userRecord?.memberNumber || req.memberNumber || "",
-        };
-        if (effRange.customTimeLabel) {
-          newMember.customTime = effRange.customTimeLabel.slice(0, 30);
-        }
-        const nextMembers = [...currentMembers, newMember];
-        const nextIds = Array.from(new Set([...currentIds, req.userId]));
-        batch.update(doc(db, "duties", liveDuty.id), {
-          assignedMembers: nextMembers,
-          assignedMemberIds: nextIds,
-          updatedAt: serverTimestamp(),
-        });
+      const userRecord = users.find((u) => u.uid === req.userId);
+      const newMember: DutyAssignedMember = {
+        uid: req.userId,
+        displayName: userRecord?.displayName || req.displayName || "",
+        rank: (userRecord?.rank || req.rank || "").toUpperCase(),
+        memberNumber: userRecord?.memberNumber || req.memberNumber || "",
+      };
+      if (effRange.customTimeLabel) {
+        newMember.customTime = effRange.customTimeLabel.slice(0, 30);
       }
 
-      await batch.commit();
+      const txResult = await approveDutyRequestTx({
+        requestId: req.id,
+        dutyId: liveDuty.id,
+        reviewedBy: currentUser?.uid || "",
+        reviewedByName,
+        newMember,
+      });
 
       const attSummary = formatRequestAttendanceSummary(req, t);
       void onAuditLog(
         "接受當更請求 Approve Duty Request",
         liveDuty.id,
-        liveDuty.title,
-        `隊員: ${req.rank ? `[${req.rank}] ` : ""}${req.displayName}${req.memberNumber ? ` (${req.memberNumber})` : ""} | 日期: ${liveDuty.date} | 出席: ${attSummary.label}${effRange.customTimeLabel ? ` (${effRange.customTimeLabel})` : ""}`,
+        txResult.dutyTitle || liveDuty.title,
+        `隊員: ${req.rank ? `[${req.rank}] ` : ""}${req.displayName}${req.memberNumber ? ` (${req.memberNumber})` : ""} | 日期: ${txResult.dutyDate || liveDuty.date} | 出席: ${attSummary.label}${effRange.customTimeLabel ? ` (${effRange.customTimeLabel})` : ""}`,
       );
 
       onNotify({
@@ -997,11 +1006,15 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
         message: t("duty_req_approve_success", { name: req.displayName }),
       });
     } catch (error: any) {
-      console.error("Failed to approve duty request:", error);
-      onNotify({
-        type: "error",
-        message: error?.message || "接受請求失敗，請檢查權限設定",
-      });
+      if (error instanceof TransactionConflictError) {
+        onNotify({ type: "error", message: error.message });
+      } else {
+        console.error("Failed to approve duty request:", error);
+        onNotify({
+          type: "error",
+          message: error?.message || "接受請求失敗，請檢查權限設定",
+        });
+      }
     } finally {
       setProcessingRequestId(null);
     }
@@ -1453,7 +1466,12 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             <button
               key={tab}
               type="button"
-              onClick={() => setFilter(tab)}
+              onClick={() => {
+                setFilter(tab);
+                if (tab === "past" && !hasLoadedPastDuties && onLoadPastDuties) {
+                  onLoadPastDuties(false);
+                }
+              }}
               className={cn(
                 "px-4 py-2 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5",
                 filter === tab
@@ -1507,298 +1525,22 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
 
       {/* Duty Requests Review View OR Duty Cards */}
       {filter === "requests" ? (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            {(["pending", "processed"] as RequestSubTab[]).map((sub) => {
-              const count =
-                sub === "pending"
-                  ? pendingRequests.length
-                  : processedRequests.length;
-              return (
-                <button
-                  key={sub}
-                  type="button"
-                  onClick={() => setRequestSubTab(sub)}
-                  className={cn(
-                    "px-4 py-1.5 rounded-full text-xs font-bold border transition-all inline-flex items-center gap-1.5",
-                    requestSubTab === sub
-                      ? "bg-m3-primary text-white border-m3-primary shadow-xs"
-                      : "bg-white text-m3-on-surface-variant border-m3-outline/15 hover:bg-m3-surface-container",
-                  )}
-                >
-                  <span>
-                    {sub === "pending"
-                      ? t("duty_req_subtab_pending")
-                      : t("duty_req_subtab_processed")}
-                  </span>
-                  <span
-                    className={cn(
-                      "px-1.5 py-0.5 rounded-full text-[0.625rem] font-black leading-none",
-                      requestSubTab === sub
-                        ? "bg-white/25 text-white"
-                        : "bg-m3-surface-container text-m3-on-surface-variant",
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {visibleRequests.length === 0 ? (
-            <div className="py-20 text-center bg-white rounded-[32px] border border-dashed border-m3-outline/20 space-y-3">
-              <Hand
-                size={44}
-                className="mx-auto text-m3-on-surface-variant/25"
-              />
-              <p className="text-sm font-bold text-m3-on-surface-variant">
-                {requestSubTab === "pending"
-                  ? t("duty_req_no_pending")
-                  : t("duty_req_no_processed")}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {visibleRequests.map((req) => {
-                const liveDuty = duties.find((d) => d.id === req.dutyId);
-                const liveAssigned = liveDuty
-                  ? (liveDuty.assignedMembers || []).length
-                  : 0;
-                const liveRequired = liveDuty?.requiredCount || 0;
-                const isFull =
-                  Boolean(liveDuty) &&
-                  liveRequired > 0 &&
-                  liveAssigned >= liveRequired;
-                const isOvernight =
-                  Boolean(req.dutyEndDate) &&
-                  (req.dutyEndDate || req.dutyDate) > req.dutyDate;
-                const attSummary = formatRequestAttendanceSummary(req, t);
-                const reqConflicts = getRequestMemberConflicts(req);
-
-                return (
-                  <div
-                    key={req.id}
-                    className={cn(
-                      "bg-white rounded-[28px] border p-5 md:p-6 shadow-sm space-y-4",
-                      req.status === "pending"
-                        ? "border-amber-200"
-                        : req.status === "approved"
-                          ? "border-emerald-200/80"
-                          : "border-rose-200/80",
-                    )}
-                  >
-                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                      <div className="space-y-2 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-black bg-m3-primary-container text-m3-on-primary-container">
-                            {req.rank ? `[${req.rank}] ` : ""}
-                            {req.displayName}
-                            {req.memberNumber ? ` (${req.memberNumber})` : ""}
-                          </span>
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold border",
-                              attSummary.isPartial
-                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                                : "bg-emerald-50 text-emerald-700 border-emerald-200",
-                            )}
-                          >
-                            <Clock size={11} />
-                            {attSummary.label}
-                            {attSummary.isPartial ? ` (${attSummary.timeRange})` : ""}
-                          </span>
-                          {req.status === "pending" ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              <Clock size={11} />
-                              {t("duty_req_subtab_pending")}
-                            </span>
-                          ) : req.status === "approved" ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 size={11} />
-                              {t("duty_req_status_approved")}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                              <XCircle size={11} />
-                              {t("duty_req_status_rejected")}
-                            </span>
-                          )}
-                          {!liveDuty ? (
-                            <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-gray-100 text-gray-600">
-                              {t("duty_req_duty_deleted_error")}
-                            </span>
-                          ) : liveRequired === 0 ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                              <Users size={11} />
-                              {t("duty_assigned_only_badge", {
-                                count: liveAssigned,
-                              })}{" "}
-                              · {t("duty_headcount_tbd")}
-                            </span>
-                          ) : (
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold border",
-                                isFull
-                                  ? "bg-amber-50 text-amber-800 border-amber-200"
-                                  : "bg-m3-surface-container text-m3-on-surface border-m3-outline/10",
-                              )}
-                            >
-                              <Users size={11} />
-                              {liveAssigned} / {liveRequired}
-                              {isFull ? ` · ${t("duty_full_badge")}` : ""}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="text-base md:text-lg font-black text-m3-on-surface">
-                          {req.dutyTitle}
-                        </h3>
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-m3-on-surface-variant">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock size={13} className="text-m3-primary" />
-                            {isOvernight
-                              ? `${req.dutyDate} ${req.dutyStartTime} – ${req.dutyEndDate} ${req.dutyEndTime}`
-                              : `${req.dutyDate} · ${req.dutyStartTime} – ${req.dutyEndTime}`}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5">
-                            <MapPin size={13} className="text-m3-primary" />
-                            {req.dutyLocation}
-                          </span>
-                          {formatReqTimestamp(req.createdAt) && (
-                            <span className="opacity-70">
-                              {formatReqTimestamp(req.createdAt)}
-                            </span>
-                          )}
-                        </div>
-
-                        {req.note && (
-                          <div className="bg-m3-surface-container/70 border border-m3-outline/10 rounded-2xl px-3.5 py-2 text-xs font-medium text-m3-on-surface-variant flex items-start gap-2">
-                            <FileText
-                              size={13}
-                              className="shrink-0 mt-0.5 opacity-60"
-                            />
-                            <span className="whitespace-pre-wrap break-words">
-                              {req.note}
-                            </span>
-                          </div>
-                        )}
-
-                        {req.status === "pending" && reqConflicts.hasConflict && (
-                          <div
-                            className={cn(
-                              "rounded-2xl border px-3.5 py-2.5 text-xs space-y-1.5",
-                              reqConflicts.hasOverlap
-                                ? "bg-rose-50 border-rose-300 text-rose-900"
-                                : "bg-amber-50 border-amber-300 text-amber-900",
-                            )}
-                          >
-                            <div className="flex items-center gap-1.5 font-black">
-                              <AlertTriangle
-                                size={14}
-                                className={
-                                  reqConflicts.hasOverlap
-                                    ? "text-rose-600 shrink-0"
-                                    : "text-amber-600 shrink-0"
-                                }
-                              />
-                              <span>
-                                {reqConflicts.hasOverlap
-                                  ? t("duty_conflict_overlap_title")
-                                  : t("duty_conflict_sameday_title")}
-                              </span>
-                            </div>
-                            <div className="space-y-1 pl-5">
-                              {[...reqConflicts.overlaps, ...reqConflicts.sameDay].map(
-                                (c) => (
-                                  <div
-                                    key={`${c.source}-${c.dutyId}`}
-                                    className="text-[0.6875rem] font-semibold"
-                                  >
-                                    <span
-                                      className={cn(
-                                        "inline-block mr-1.5 px-1.5 py-0.5 rounded text-[0.625rem] font-black",
-                                        c.severity === "overlap"
-                                          ? "bg-rose-100 text-rose-700"
-                                          : "bg-amber-100 text-amber-800",
-                                      )}
-                                    >
-                                      {c.source === "assigned"
-                                        ? t("duty_conflict_source_assigned")
-                                        : t("duty_conflict_source_pending")}
-                                      {" · "}
-                                      {c.severity === "overlap"
-                                        ? t("duty_conflict_badge_overlap")
-                                        : t("duty_conflict_badge_sameday")}
-                                    </span>
-                                    <span>
-                                      {c.title} · {c.date} ({c.timeRange}) · {c.location}
-                                    </span>
-                                  </div>
-                                ),
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {req.status === "rejected" && req.rejectionReason && (
-                          <div className="bg-rose-50/80 border border-rose-200 rounded-2xl px-3.5 py-2 text-xs text-rose-800 space-y-0.5">
-                            <p className="font-bold break-words">
-                              {t("duty_req_rejection_reason_label")}：
-                              {req.rejectionReason}
-                            </p>
-                          </div>
-                        )}
-
-                        {req.status !== "pending" && req.reviewedByName && (
-                          <p className="text-[0.6875rem] font-medium text-m3-on-surface-variant/75">
-                            {t("duty_req_reviewed_by", {
-                              name: req.reviewedByName,
-                            })}
-                            {formatReqTimestamp(req.reviewedAt)
-                              ? ` · ${formatReqTimestamp(req.reviewedAt)}`
-                              : ""}
-                          </p>
-                        )}
-                      </div>
-
-                      {req.status === "pending" && (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            disabled={
-                              processingRequestId === req.id || !liveDuty
-                            }
-                            onClick={() => handleApproveRequest(req)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-xs"
-                          >
-                            {processingRequestId === req.id ? (
-                              <Loader2 size={14} className="animate-spin" />
-                            ) : (
-                              <Check size={14} strokeWidth={2.5} />
-                            )}
-                            <span>{t("duty_req_approve_btn")}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={processingRequestId === req.id}
-                            onClick={() => openRejectModal(req)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all"
-                          >
-                            <XCircle size={14} />
-                            <span>{t("duty_req_reject_btn")}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <React.Suspense fallback={null}>
+          <DutyRequestsPanel
+            requestSubTab={requestSubTab}
+            setRequestSubTab={setRequestSubTab}
+            pendingRequests={pendingRequests}
+            processedRequests={processedRequests}
+            visibleRequests={visibleRequests}
+            duties={duties}
+            processingRequestId={processingRequestId}
+            getRequestMemberConflicts={getRequestMemberConflicts}
+            formatReqTimestamp={formatReqTimestamp}
+            onApproveRequest={handleApproveRequest}
+            onOpenRejectModal={openRejectModal}
+            t={t}
+          />
+        </React.Suspense>
       ) : filteredDuties.length === 0 ? (
         <div className="py-24 text-center bg-white rounded-[32px] border border-dashed border-m3-outline/20 space-y-4">
           <CalendarCog
@@ -2014,6 +1756,23 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
               </div>
             );
           })}
+          {filter === "past" && onLoadPastDuties && (hasMorePastDuties || isLoadingPastDuties) && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={isLoadingPastDuties}
+                onClick={() => onLoadPastDuties(true)}
+                className="m3-button-tonal inline-flex items-center gap-2 text-xs font-bold disabled:opacity-60"
+              >
+                {isLoadingPastDuties ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <RotateCcw size={14} />
+                )}
+                <span>{isLoadingPastDuties ? "載入中…" : "載入更早值勤紀錄"}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -2478,967 +2237,97 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
 
       {/* Import Preview Modal */}
       {showImportModal && importParseResult && (
-        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[125] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
-          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="px-6 py-5 border-b border-m3-outline/10 flex items-center justify-between bg-white shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-m3-primary-container text-m3-primary flex items-center justify-center shrink-0">
-                  <Upload size={20} />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-lg font-black text-m3-on-surface truncate">
-                    {t("duty_import_modal_title")}
-                  </h2>
-                  <p className="text-xs font-semibold text-m3-on-surface-variant truncate">
-                    {importFileName}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={isImportingDuties}
-                onClick={() => setShowImportModal(false)}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant shrink-0"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Summary & Controls */}
-            <div className="px-6 py-4 bg-m3-surface-container/60 border-b border-m3-outline/10 space-y-3 shrink-0">
-              <div className="text-xs font-bold text-m3-on-surface bg-white border border-m3-outline/15 rounded-2xl px-4 py-2.5">
-                {t("duty_import_summary", {
-                  total: importParseResult.totalRows,
-                  matched: importParseResult.rows.length,
-                  notAssigned: importParseResult.ignoredNotAssigned,
-                  nonCwb: importParseResult.ignoredNonCwb,
-                })}
-              </div>
-
-              {mpColumnsDisplay && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] font-semibold text-indigo-800 bg-indigo-50/80 border border-indigo-200/70 rounded-2xl px-4 py-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Users size={14} className="shrink-0 text-indigo-600" />
-                    <span>
-                      {t("duty_import_mp_detected", { cols: mpColumnsDisplay })}
-                    </span>
-                  </div>
-                  {unmatchedMpTotal > 0 && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold shrink-0">
-                      <AlertTriangle size={12} />
-                      {t("duty_import_mp_unmatched_summary", {
-                        count: unmatchedMpTotal,
-                      })}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={importHidePast}
-                    onChange={(e) => setImportHidePast(e.target.checked)}
-                    className="rounded border-m3-outline/40 text-m3-primary focus:ring-m3-primary"
-                  />
-                  <span>{t("duty_import_hide_past")}</span>
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAllVisibleImportSelection(true)}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-m3-outline/15 text-xs font-bold text-m3-on-surface hover:bg-m3-surface-container transition-all"
-                  >
-                    {t("duty_import_select_all")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAllVisibleImportSelection(false)}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-m3-outline/15 text-xs font-bold text-m3-on-surface-variant hover:bg-m3-surface-container transition-all"
-                  >
-                    {t("duty_import_deselect_all")}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Preview Table */}
-            <div className="flex-1 overflow-auto bg-white">
-              {visibleImportRows.length === 0 ? (
-                <div className="py-16 text-center text-sm font-bold text-m3-on-surface-variant">
-                  {t("duty_no_duties")}
-                </div>
-              ) : (
-                <table className="w-full text-left border-collapse min-w-[820px]">
-                  <thead className="sticky top-0 bg-m3-surface-container text-[0.6875rem] font-black uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/15 z-10">
-                    <tr>
-                      <th className="w-12 px-4 py-3 text-center">#</th>
-                      <th className="px-3 py-3 whitespace-nowrap">
-                        {t("duty_field_date")} / 時間
-                      </th>
-                      <th className="px-3 py-3">
-                        {t("duty_field_title")} / {t("duty_field_location")}
-                      </th>
-                      <th className="w-56 px-3 py-3">
-                        {t("duty_import_col_manpower")}
-                      </th>
-                      <th className="w-28 px-3 py-3 text-center whitespace-nowrap">
-                        {t("duty_field_required")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-m3-outline/10 text-xs">
-                    {visibleImportRows.map((row) => (
-                      <tr
-                        key={row.rowNumber}
-                        className={cn(
-                          "transition-colors",
-                          row.selected
-                            ? "bg-m3-primary-container/20"
-                            : "hover:bg-m3-surface-container/40",
-                          row.existingDutyId &&
-                            !row.canUpdateRoster &&
-                            "opacity-70",
-                        )}
-                      >
-                        <td className="px-4 py-3 text-center align-top">
-                          <input
-                            type="checkbox"
-                            checked={row.selected}
-                            onChange={() =>
-                              toggleImportRowSelected(row.rowNumber)
-                            }
-                            className="w-4 h-4 rounded border-m3-outline/40 text-m3-primary focus:ring-m3-primary mt-0.5 cursor-pointer"
-                          />
-                        </td>
-                        <td className="px-3 py-3 align-top whitespace-nowrap">
-                          <div className="font-black text-m3-on-surface">
-                            {row.isOvernight
-                              ? `${row.date} → ${row.endDate}`
-                              : row.date}
-                          </div>
-                          <div className="text-m3-on-surface-variant font-semibold mt-0.5">
-                            {row.startTime} – {row.endTime}
-                          </div>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {!row.existingDutyId ? (
-                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                {t("duty_import_badge_new")}
-                              </span>
-                            ) : row.canUpdateRoster ? (
-                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                {t("duty_import_badge_update_roster")}
-                              </span>
-                            ) : row.hasMpInput &&
-                              !row.hasRosterChanges &&
-                              row.unmatchedMpValues.length === 0 ? (
-                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                {t("duty_import_badge_unchanged")}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                {t("duty_import_duplicate_badge")}
-                              </span>
-                            )}
-                            {row.isOvernight && (
-                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                {t("duty_overnight_badge")}
-                              </span>
-                            )}
-                            {row.isPast && (
-                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-gray-100 text-gray-600">
-                                {t("duty_import_past_badge")}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-3 align-top">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-m3-on-surface">
-                              {row.title}
-                            </span>
-                            {row.isMultiDivision && (
-                              <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                {t("duty_import_multidiv_hint")}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-m3-on-surface-variant font-medium mt-0.5 flex items-center gap-1">
-                            <MapPin size={12} className="shrink-0 opacity-60" />
-                            <span>{row.location}</span>
-                          </div>
-                          {(() => {
-                            const displayRowRemarks =
-                              formatDutyRemarksForDisplay(row.remarks);
-                            return displayRowRemarks ? (
-                              <div className="text-[0.6875rem] text-m3-on-surface-variant/70 mt-1 break-words">
-                                {displayRowRemarks}
-                              </div>
-                            ) : null;
-                          })()}
-                        </td>
-                        <td className="px-3 py-3 align-top">
-                          {!row.hasMpInput ? (
-                            <span className="text-[0.6875rem] font-medium text-m3-on-surface-variant/60 italic">
-                              {row.existingDutyId
-                                ? t("duty_import_mp_keep_existing", {
-                                    count: row.existingAssignedCount,
-                                  })
-                                : t("duty_import_mp_pending")}
-                            </span>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {row.existingDutyId && row.canUpdateRoster && (
-                                <div className="text-[0.625rem] font-bold text-indigo-700">
-                                  {t("duty_import_mp_diff", {
-                                    from: row.existingAssignedCount,
-                                    to: row.matchedMembers.length,
-                                  })}
-                                </div>
-                              )}
-                              {row.matchedMembers.length > 0 && (
-                                <div className="flex flex-wrap gap-1">
-                                  {row.matchedMembers.map((m) => (
-                                    <span
-                                      key={m.uid}
-                                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
-                                    >
-                                      {m.rank ? `[${m.rank}] ` : ""}
-                                      {m.displayName}
-                                      {m.memberNumber
-                                        ? ` (${m.memberNumber})`
-                                        : ""}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                              {row.unmatchedMpValues.length > 0 && (
-                                <div className="flex flex-wrap gap-1">
-                                  {row.unmatchedMpValues.map((val, idx) => (
-                                    <span
-                                      key={`${row.rowNumber}-unmatched-${idx}`}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-amber-50 text-amber-800 border border-amber-300"
-                                    >
-                                      <AlertTriangle size={10} />
-                                      {t("duty_import_mp_not_found", {
-                                        value: val,
-                                      })}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-center align-top">
-                          <input
-                            type="number"
-                            min={0}
-                            max={200}
-                            placeholder={t("duty_headcount_tbd_placeholder")}
-                            value={row.requiredCount > 0 ? row.requiredCount : ""}
-                            onChange={(e) =>
-                              updateImportRowRequiredCount(
-                                row.rowNumber,
-                                e.target.value,
-                              )
-                            }
-                            className="w-24 text-center bg-m3-surface border border-m3-outline/20 focus:border-m3-primary rounded-xl px-2 py-1.5 font-bold outline-none"
-                          />
-                          {row.requiredCount === 0 && (
-                            <div className="text-[0.625rem] font-bold text-slate-500 mt-1">
-                              {t("duty_headcount_tbd")}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-m3-outline/10 bg-white flex items-center justify-end gap-3 shrink-0">
-              <button
-                type="button"
-                disabled={isImportingDuties}
-                onClick={() => setShowImportModal(false)}
-                className="m3-button-secondary text-xs font-bold"
-              >
-                {t("cancel")}
-              </button>
-              <button
-                type="button"
-                disabled={isImportingDuties || selectedImportRows.length === 0}
-                onClick={handleConfirmImportDuties}
-                className="m3-button-primary text-xs font-bold px-6 inline-flex items-center gap-2"
-              >
-                {isImportingDuties && (
-                  <Loader2 size={14} className="animate-spin" />
-                )}
-                <span>
-                  {selectedCreateCount > 0 && selectedUpdateCount > 0
-                    ? t("duty_import_confirm_mixed", {
-                        created: selectedCreateCount,
-                        updated: selectedUpdateCount,
-                      })
-                    : selectedUpdateCount > 0
-                      ? t("duty_import_confirm_update_only", {
-                          updated: selectedUpdateCount,
-                        })
-                      : t("duty_import_confirm_btn", {
-                          count: selectedCreateCount,
-                        })}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <React.Suspense fallback={null}>
+          <DutyImportModal
+            importFileName={importFileName}
+            importParseResult={importParseResult}
+            visibleImportRows={visibleImportRows}
+            selectedImportRows={selectedImportRows}
+            selectedCreateCount={selectedCreateCount}
+            selectedUpdateCount={selectedUpdateCount}
+            mpColumnsDisplay={mpColumnsDisplay}
+            unmatchedMpTotal={unmatchedMpTotal}
+            importHidePast={importHidePast}
+            setImportHidePast={setImportHidePast}
+            isImportingDuties={isImportingDuties}
+            onClose={() => setShowImportModal(false)}
+            onSelectAllVisible={setAllVisibleImportSelection}
+            onToggleRow={toggleImportRowSelected}
+            onUpdateRequiredCount={updateImportRowRequiredCount}
+            onConfirm={handleConfirmImportDuties}
+            t={t}
+          />
+        </React.Suspense>
       )}
 
       {/* Reject Duty Request Modal */}
       {rejectingRequest && (
-        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
-          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-4 border-b border-m3-outline/10 bg-white flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center">
-                  <XCircle size={20} />
-                </div>
-                <h2 className="text-lg font-black text-m3-on-surface">
-                  {t("duty_req_reject_modal_title")}
-                </h2>
-              </div>
-              <button
-                type="button"
-                disabled={isRejecting}
-                onClick={() => setRejectingRequest(null)}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmReject} className="p-6 space-y-4">
-              <div className="bg-white rounded-2xl border border-m3-outline/15 p-4 space-y-1">
-                <p className="font-black text-sm text-m3-on-surface">
-                  {rejectingRequest.rank ? `[${rejectingRequest.rank}] ` : ""}
-                  {rejectingRequest.displayName}
-                  {rejectingRequest.memberNumber
-                    ? ` (${rejectingRequest.memberNumber})`
-                    : ""}
-                </p>
-                <p className="text-xs font-semibold text-m3-on-surface-variant">
-                  {rejectingRequest.dutyTitle} · {rejectingRequest.dutyDate}{" "}
-                  {rejectingRequest.dutyStartTime}–{rejectingRequest.dutyEndTime}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
-                  {t("duty_req_rejection_reason_label")} *
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    t("duty_req_quick_reason_1"),
-                    t("duty_req_quick_reason_2"),
-                    t("duty_req_quick_reason_3"),
-                    t("duty_req_quick_reason_conflict"),
-                  ].map((reason) => (
-                    <button
-                      key={reason}
-                      type="button"
-                      onClick={() => setRejectReason(reason)}
-                      className="px-2.5 py-1 rounded-full text-[0.6875rem] font-bold bg-m3-surface-container hover:bg-rose-50 hover:text-rose-700 border border-m3-outline/15 transition-colors"
-                    >
-                      {reason}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  rows={3}
-                  required
-                  maxLength={500}
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder={t("duty_req_reject_reason_placeholder")}
-                  className="w-full bg-white border border-m3-outline/20 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 rounded-2xl px-4 py-3 text-sm font-medium outline-none resize-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  disabled={isRejecting}
-                  onClick={() => setRejectingRequest(null)}
-                  className="m3-button-secondary text-xs font-bold"
-                >
-                  {t("cancel")}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isRejecting || !rejectReason.trim()}
-                  className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-sm"
-                >
-                  {isRejecting && <Loader2 size={14} className="animate-spin" />}
-                  <span>{t("duty_req_reject_confirm_btn")}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <React.Suspense fallback={null}>
+          <RejectDutyRequestModal
+            rejectingRequest={rejectingRequest}
+            rejectReason={rejectReason}
+            setRejectReason={setRejectReason}
+            isRejecting={isRejecting}
+            onClose={() => setRejectingRequest(null)}
+            onSubmit={handleConfirmReject}
+            t={t}
+          />
+        </React.Suspense>
       )}
 
       {/* Export Understaffed Duties Appeal Text Modal */}
       {showExportShortageModal && (
-        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
-          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-m3-outline/10 bg-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                  <Share2 size={20} />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-lg font-black text-m3-on-surface truncate">
-                    {t("duty_export_shortage_title")}
-                  </h2>
-                  <p className="text-xs font-semibold text-m3-on-surface-variant">
-                    {exportPeriodLabel} ·{" "}
-                    {t("duty_export_found_count", {
-                      count: shortageDutiesForExport.length,
-                    })}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowExportShortageModal(false)}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant shrink-0"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Controls */}
-            <div className="px-6 py-4 bg-m3-surface-container/60 border-b border-m3-outline/10 space-y-3 shrink-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-2xl border border-m3-outline/10">
-                  {(
-                    [
-                      { id: "this_month", label: t("duty_export_scope_this_month") },
-                      { id: "next_month", label: t("duty_export_scope_next_month") },
-                      { id: "all", label: t("duty_export_scope_all_upcoming") },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setExportScope(opt.id)}
-                      className={cn(
-                        "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
-                        exportScope === opt.id
-                          ? "bg-amber-500 text-white shadow-xs"
-                          : "text-m3-on-surface-variant hover:text-m3-on-surface",
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200">
-                  {t("duty_export_found_count", {
-                    count: shortageDutiesForExport.length,
-                  })}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={exportIncludeTbd}
-                    onChange={(e) => setExportIncludeTbd(e.target.checked)}
-                    className="rounded border-m3-outline/40 text-amber-600 focus:ring-amber-500"
-                  />
-                  <span>{t("duty_export_include_tbd")}</span>
-                </label>
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={exportIncludeRemarks}
-                    onChange={(e) => setExportIncludeRemarks(e.target.checked)}
-                    className="rounded border-m3-outline/40 text-amber-600 focus:ring-amber-500"
-                  />
-                  <span>{t("duty_export_include_remarks")}</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 flex-1 overflow-y-auto bg-white">
-              {shortageDutiesForExport.length === 0 ? (
-                <div className="py-16 text-center space-y-3">
-                  <CheckCircle2
-                    size={44}
-                    className="mx-auto text-emerald-500/70"
-                  />
-                  <p className="text-sm font-bold text-m3-on-surface-variant">
-                    {t("duty_export_none_found")}
-                  </p>
-                </div>
-              ) : (
-                <textarea
-                  rows={14}
-                  value={exportTextDraft}
-                  onChange={(e) => setExportTextDraft(e.target.value)}
-                  className="w-full bg-m3-surface-container/50 border border-m3-outline/20 focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl p-4 text-xs sm:text-sm font-medium leading-relaxed text-m3-on-surface outline-none resize-y"
-                />
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-m3-outline/10 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={shortageDutiesForExport.length === 0}
-                onClick={() => {
-                  setExportTextDraft(buildShortageAppealText());
-                  setCopiedShortageText(false);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-m3-on-surface-variant hover:bg-m3-surface-container disabled:opacity-40 transition-colors"
-              >
-                <RotateCcw size={14} />
-                <span>{t("duty_export_reset_text")}</span>
-              </button>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!exportTextDraft.trim()}
-                  onClick={handleDownloadShortageTxt}
-                  className="m3-button-tonal text-xs font-bold px-4 inline-flex items-center gap-1.5 disabled:opacity-40"
-                >
-                  <FileDown size={15} />
-                  <span>{t("duty_export_download_txt")}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!exportTextDraft.trim()}
-                  onClick={handleCopyShortageText}
-                  className={cn(
-                    "px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-40",
-                    copiedShortageText
-                      ? "bg-emerald-600 text-white"
-                      : "bg-m3-primary text-white hover:opacity-95",
-                  )}
-                >
-                  {copiedShortageText ? (
-                    <Check size={15} strokeWidth={2.5} />
-                  ) : (
-                    <Copy size={15} />
-                  )}
-                  <span>
-                    {copiedShortageText
-                      ? t("duty_export_copied_btn")
-                      : t("duty_export_copy_btn")}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <React.Suspense fallback={null}>
+          <DutyShortageExportModal
+            exportPeriodLabel={exportPeriodLabel}
+            shortageDutiesForExport={shortageDutiesForExport}
+            exportScope={exportScope}
+            setExportScope={setExportScope}
+            exportIncludeTbd={exportIncludeTbd}
+            setExportIncludeTbd={setExportIncludeTbd}
+            exportIncludeRemarks={exportIncludeRemarks}
+            setExportIncludeRemarks={setExportIncludeRemarks}
+            exportTextDraft={exportTextDraft}
+            setExportTextDraft={setExportTextDraft}
+            copiedShortageText={copiedShortageText}
+            onResetText={() => {
+              setExportTextDraft(buildShortageAppealText());
+              setCopiedShortageText(false);
+            }}
+            onDownloadTxt={handleDownloadShortageTxt}
+            onCopyText={handleCopyShortageText}
+            onClose={() => setShowExportShortageModal(false)}
+            t={t}
+          />
+        </React.Suspense>
       )}
 
       {/* Export Excel-Style Duty Roster PDF Modal */}
       {showExportPdfModal && (
-        <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
-          <div className="bg-m3-surface border border-m3-outline/15 rounded-t-[32px] rounded-b-none sm:rounded-[28px] shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-m3-outline/10 bg-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                  <FileDown size={20} />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-lg font-black text-m3-on-surface truncate">
-                    {t("duty_pdf_modal_title")}
-                  </h2>
-                  <p className="text-xs font-semibold text-m3-on-surface-variant">
-                    {pdfDateBounds.start} → {pdfDateBounds.end} ·{" "}
-                    {t("duty_pdf_preview_count", {
-                      count: pdfDutiesForExport.length,
-                    })}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={isGeneratingPdf}
-                onClick={() => setShowExportPdfModal(false)}
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-m3-surface-container text-m3-on-surface-variant shrink-0"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Controls */}
-            <div className="px-6 py-4 bg-m3-surface-container/60 border-b border-m3-outline/10 space-y-3 shrink-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5 bg-white p-1 rounded-2xl border border-m3-outline/10">
-                  {(
-                    [
-                      {
-                        id: "next_1_month",
-                        label: t("duty_pdf_preset_next_month_rolling"),
-                      },
-                      {
-                        id: "this_month",
-                        label: t("duty_pdf_preset_this_month"),
-                      },
-                      {
-                        id: "next_month",
-                        label: t("duty_pdf_preset_next_month"),
-                      },
-                      {
-                        id: "custom",
-                        label: t("duty_pdf_preset_custom"),
-                      },
-                    ] as { id: RosterPeriodPreset; label: string }[]
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setPdfPeriodPreset(opt.id)}
-                      className={cn(
-                        "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
-                        pdfPeriodPreset === opt.id
-                          ? "bg-m3-primary text-white shadow-xs"
-                          : "text-m3-on-surface-variant hover:text-m3-on-surface",
-                      )}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
-                  {t("duty_pdf_preview_count", {
-                    count: pdfDutiesForExport.length,
-                  })}
-                </span>
-              </div>
-
-              {pdfPeriodPreset === "custom" && (
-                <div className="flex flex-wrap items-center gap-2.5 bg-white border border-m3-outline/15 rounded-2xl p-3">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">
-                      {t("duty_timeline_from")}
-                    </label>
-                    <input
-                      type="date"
-                      value={pdfCustomStart}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setPdfCustomStart(val);
-                        if (val && pdfCustomEnd && val > pdfCustomEnd) {
-                          setPdfCustomEnd(val);
-                        }
-                      }}
-                      className="bg-m3-surface-container border border-m3-outline/20 focus:border-m3-primary rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
-                    />
-                  </div>
-                  <span className="text-m3-on-surface-variant/60 font-bold">—</span>
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">
-                      {t("duty_timeline_to")}
-                    </label>
-                    <input
-                      type="date"
-                      min={pdfCustomStart || undefined}
-                      value={pdfCustomEnd}
-                      onChange={(e) => setPdfCustomEnd(e.target.value)}
-                      className="bg-m3-surface-container border border-m3-outline/20 focus:border-m3-primary rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-col md:flex-row md:items-center gap-3">
-                <div className="flex-1 flex items-center gap-2">
-                  <label className="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">
-                    {t("duty_pdf_subtitle_label")}
-                  </label>
-                  <input
-                    type="text"
-                    value={pdfSubtitle}
-                    onChange={(e) => {
-                      setPdfSubtitle(e.target.value);
-                      setPdfSubtitleEdited(true);
-                    }}
-                    className="flex-1 bg-white border border-m3-outline/20 focus:border-m3-primary rounded-xl px-3 py-1.5 text-xs font-bold outline-none"
-                  />
-                  <button
-                    type="button"
-                    title="重設預設副標題"
-                    onClick={() => {
-                      setPdfSubtitleEdited(false);
-                      setPdfSubtitle(
-                        buildDefaultRosterSubtitle(
-                          pdfPeriodPreset,
-                          pdfDateBounds.start,
-                          pdfDateBounds.end,
-                        ),
-                      );
-                    }}
-                    className="p-1.5 rounded-lg hover:bg-white text-m3-on-surface-variant border border-transparent hover:border-m3-outline/20"
-                  >
-                    <RotateCcw size={14} />
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4 shrink-0">
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={pdfIncludeCancelled}
-                      onChange={(e) => setPdfIncludeCancelled(e.target.checked)}
-                      className="rounded border-m3-outline/40 text-amber-600 focus:ring-amber-500"
-                    />
-                    <span>{t("duty_pdf_include_cancelled")}</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-m3-on-surface-variant cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={pdfIncludeRemarks}
-                      onChange={(e) => setPdfIncludeRemarks(e.target.checked)}
-                      className="rounded border-m3-outline/40 text-m3-primary focus:ring-m3-primary"
-                    />
-                    <span>{t("duty_pdf_include_remarks")}</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Live Excel-Style Preview Table */}
-            <div className="flex-1 overflow-auto bg-white p-4 sm:p-5">
-              {pdfDutiesForExport.length === 0 ? (
-                <div className="py-16 text-center space-y-2">
-                  <FileDown size={42} className="mx-auto text-m3-on-surface-variant/25" />
-                  <p className="text-sm font-bold text-m3-on-surface-variant">
-                    {t("duty_pdf_empty_notice")}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2 min-w-[760px]">
-                  <div className="text-black leading-snug">
-                    <p className="text-sm font-bold">
-                      香港聖約翰救傷隊 - HE 2聯隊銅鑼灣支隊
-                    </p>
-                    <p className="text-xs font-bold">{pdfSubtitle}</p>
-                  </div>
-                  <table className="w-full table-fixed border-collapse border border-black text-[0.6875rem] text-black">
-                    <colgroup>
-                      <col style={{ width: "8%" }} />
-                      <col style={{ width: "6.5%" }} />
-                      <col style={{ width: "6.5%" }} />
-                      <col style={{ width: "6.5%" }} />
-                      <col
-                        style={{
-                          width: pdfIncludeRemarks ? "11.5%" : "16%",
-                        }}
-                      />
-                      <col
-                        style={{
-                          width: pdfIncludeRemarks ? "15%" : "23.5%",
-                        }}
-                      />
-                      <col style={{ width: "5%" }} />
-                      <col
-                        style={{
-                          width: pdfIncludeRemarks ? "16%" : "28%",
-                        }}
-                      />
-                      {pdfIncludeRemarks && <col style={{ width: "25%" }} />}
-                    </colgroup>
-                    <thead>
-                      <tr className="bg-white">
-                        <th colSpan={2} className="border border-black px-2 py-1.5 font-bold text-center">
-                          日期
-                        </th>
-                        <th colSpan={2} className="border border-black px-2 py-1.5 font-bold text-center">
-                          時間
-                        </th>
-                        <th className="border border-black px-2 py-1.5 font-bold text-center">
-                          活動性質
-                        </th>
-                        <th className="border border-black px-2 py-1.5 font-bold text-center">
-                          地點
-                        </th>
-                        <th className="border border-black px-2 py-1.5 font-bold text-center">
-                          人數
-                        </th>
-                        <th className="border border-black px-2 py-1.5 font-bold text-center">
-                          當值人員
-                        </th>
-                        {pdfIncludeRemarks && (
-                          <th className="border border-black px-2 py-1.5 font-bold text-center">
-                            備註
-                          </th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pdfDutiesForExport.map((duty) => {
-                        const isCancelled = Boolean(duty.isCancelled);
-                        const effEnd = duty.endDate || duty.date;
-                        const isOvernight = effEnd > duty.date;
-                        const assigned = duty.assignedMembers || [];
-                        const headcount =
-                          (duty.requiredCount || 0) > 0
-                            ? String(duty.requiredCount)
-                            : assigned.length > 0
-                              ? String(assigned.length)
-                              : "待定";
-                        const startDt = (() => {
-                          try {
-                            return parseISO(duty.date);
-                          } catch {
-                            return null;
-                          }
-                        })();
-                        const endDt = (() => {
-                          try {
-                            return parseISO(effEnd);
-                          } catch {
-                            return null;
-                          }
-                        })();
-                        return (
-                          <tr
-                            key={duty.id}
-                            className={isCancelled ? "bg-[#ffff00]" : "bg-white"}
-                          >
-                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
-                              <div>
-                                {startDt
-                                  ? `${startDt.getMonth() + 1}月${startDt.getDate()}日`
-                                  : duty.date}
-                              </div>
-                              {isOvernight && endDt && (
-                                <div className="text-[0.625rem]">
-                                  至 {endDt.getMonth() + 1}月{endDt.getDate()}日
-                                </div>
-                              )}
-                            </td>
-                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
-                              {startDt ? `星期${WEEKDAYS_ZH[startDt.getDay()]}` : ""}
-                            </td>
-                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
-                              {duty.startTime.replace(/^0(?=[1-9]:)/, "")}
-                            </td>
-                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
-                              {duty.endTime.replace(/^0(?=[1-9]:)/, "")}
-                            </td>
-                            <td className="border border-black px-2 py-1 text-center">
-                              <div>{duty.title}</div>
-                              {isCancelled && (
-                                <div className="text-red-600 font-bold">
-                                  （已取消）
-                                </div>
-                              )}
-                            </td>
-                            <td className="border border-black px-2 py-1 text-center">
-                              {duty.location}
-                            </td>
-                            <td className="border border-black px-2 py-1 text-center whitespace-nowrap">
-                              {headcount}
-                            </td>
-                            <td className="border border-black p-0 text-center">
-                              {assigned.length === 0 ? (
-                                <div className="px-2 py-1 text-gray-500">—</div>
-                              ) : (
-                                assigned.map((m, idx) => (
-                                  <div
-                                    key={`${duty.id}-pv-${m.uid || idx}`}
-                                    className={cn(
-                                      "px-2 py-0.5",
-                                      idx > 0 && "border-t border-black/15",
-                                    )}
-                                  >
-                                    {m.memberNumber
-                                      ? `${m.displayName}(${m.memberNumber})`
-                                      : m.displayName}
-                                    {m.customTime?.trim()
-                                      ? `(${m.customTime.trim()})`
-                                      : ""}
-                                  </div>
-                                ))
-                              )}
-                            </td>
-                            {pdfIncludeRemarks && (
-                              <td className="border border-black px-2 py-1 text-center break-words text-[0.625rem] leading-snug">
-                                <div className="space-y-0.5">
-                                  {formatDutyRemarksForPdfLines(duty.remarks).map(
-                                    (line, idx) => (
-                                      <div key={`${duty.id}-rm-${idx}`}>{line}</div>
-                                    ),
-                                  )}
-                                </div>
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-m3-outline/10 bg-white flex flex-wrap items-center justify-end gap-2.5 shrink-0">
-              <button
-                type="button"
-                disabled={isGeneratingPdf}
-                onClick={() => setShowExportPdfModal(false)}
-                className="m3-button-secondary text-xs font-bold"
-              >
-                {t("cancel")}
-              </button>
-              <button
-                type="button"
-                disabled={isGeneratingPdf || pdfDutiesForExport.length === 0}
-                onClick={handlePrintRosterPdf}
-                className="m3-button-tonal text-xs font-bold px-4 inline-flex items-center gap-1.5 disabled:opacity-40"
-              >
-                <Printer size={15} />
-                <span>{t("duty_pdf_print_btn")}</span>
-              </button>
-              <button
-                type="button"
-                disabled={isGeneratingPdf || pdfDutiesForExport.length === 0}
-                onClick={handleDownloadRosterPdf}
-                className="m3-button-primary text-xs font-bold px-6 inline-flex items-center gap-1.5 disabled:opacity-40"
-              >
-                {isGeneratingPdf ? (
-                  <Loader2 size={15} className="animate-spin" />
-                ) : (
-                  <FileDown size={15} />
-                )}
-                <span>
-                  {isGeneratingPdf
-                    ? t("duty_pdf_generating")
-                    : t("duty_pdf_download_btn")}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <React.Suspense fallback={null}>
+          <DutyRosterPdfModal
+            pdfPeriodPreset={pdfPeriodPreset}
+            setPdfPeriodPreset={setPdfPeriodPreset}
+            pdfDateBounds={pdfDateBounds}
+            pdfCustomStart={pdfCustomStart}
+            setPdfCustomStart={setPdfCustomStart}
+            pdfCustomEnd={pdfCustomEnd}
+            setPdfCustomEnd={setPdfCustomEnd}
+            pdfSubtitle={pdfSubtitle}
+            setPdfSubtitle={setPdfSubtitle}
+            setPdfSubtitleEdited={setPdfSubtitleEdited}
+            pdfIncludeCancelled={pdfIncludeCancelled}
+            setPdfIncludeCancelled={setPdfIncludeCancelled}
+            pdfIncludeRemarks={pdfIncludeRemarks}
+            setPdfIncludeRemarks={setPdfIncludeRemarks}
+            pdfDutiesForExport={pdfDutiesForExport}
+            isGeneratingPdf={isGeneratingPdf}
+            onPrint={handlePrintRosterPdf}
+            onDownload={handleDownloadRosterPdf}
+            onClose={() => setShowExportPdfModal(false)}
+            t={t}
+          />
+        </React.Suspense>
       )}
     </div>
   );

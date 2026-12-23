@@ -60,6 +60,10 @@ interface DutyScheduleProps {
   currentUserMemberNo?: string;
   canManageDuties: boolean;
   onGoToManage: () => void;
+  onLoadPastDuties?: (loadMore?: boolean) => void;
+  hasLoadedPastDuties?: boolean;
+  hasMorePastDuties?: boolean;
+  isLoadingPastDuties?: boolean;
   onNotify: (payload: {
     type: "success" | "error" | "info";
     title?: string;
@@ -89,6 +93,10 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
   currentUserMemberNo,
   canManageDuties,
   onGoToManage,
+  onLoadPastDuties,
+  hasLoadedPastDuties,
+  hasMorePastDuties,
+  isLoadingPastDuties,
   onNotify,
   onAuditLog,
   t,
@@ -150,6 +158,9 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
     setFilter(tab);
     if (tab === "past") {
       setTimelineRange("all");
+      if (!hasLoadedPastDuties && onLoadPastDuties) {
+        onLoadPastDuties(false);
+      }
     }
   };
 
@@ -1211,6 +1222,23 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
               </div>
             </section>
           ))}
+          {filter === "past" && onLoadPastDuties && (hasMorePastDuties || isLoadingPastDuties) && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={isLoadingPastDuties}
+                onClick={() => onLoadPastDuties(true)}
+                className="m3-button-tonal inline-flex items-center gap-2 text-xs font-bold disabled:opacity-60"
+              >
+                {isLoadingPastDuties ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <RotateCcw size={14} />
+                )}
+                <span>{isLoadingPastDuties ? "載入中…" : "載入更早值勤紀錄"}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
       </div>
