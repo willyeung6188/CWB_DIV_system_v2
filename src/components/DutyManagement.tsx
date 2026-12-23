@@ -69,18 +69,18 @@ import {
 } from "../utils/dutyRosterPdf";
 import { sendPushViaBackendOrFunction } from "../lib/pushNotifications";
 
-const DutyImportModal = React.lazy(() => import("./duties/DutyImportModal"));
+const DutyImportModal = React.lazy(() => import("./DutyImportModal"));
 const DutyShortageExportModal = React.lazy(
-  () => import("./duties/DutyShortageExportModal"),
+  () => import("./DutyShortageExportModal"),
 );
 const DutyRosterPdfModal = React.lazy(
-  () => import("./duties/DutyRosterPdfModal"),
+  () => import("./DutyRosterPdfModal"),
 );
 const DutyRequestsPanel = React.lazy(
-  () => import("./duties/DutyRequestsPanel"),
+  () => import("./DutyRequestsPanel"),
 );
 const RejectDutyRequestModal = React.lazy(() =>
-  import("./duties/DutyRequestsPanel").then((m) => ({
+  import("./DutyRequestsPanel").then((m) => ({
     default: m.RejectDutyRequestModal,
   })),
 );

@@ -7,8 +7,8 @@ import {
   Shield,
   User as UserIcon,
 } from "lucide-react";
-import { RANKS } from "../../data/uniformCatalog";
-import { UserProfile } from "../../types";
+import { RANKS } from "../data/uniformCatalog";
+import { UserProfile } from "../types";
 
 interface DutyInfoFormProps {
   borrowContext: {

@@ -12,12 +12,12 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { Duty, DutyRequest } from "../../types";
+import { cn } from "../lib/utils";
+import { Duty, DutyRequest } from "../types";
 import {
   formatRequestAttendanceSummary,
   type MemberConflictResult,
-} from "../../utils/dutyConflictHelpers";
+} from "../utils/dutyConflictHelpers";
 
 export type RequestSubTab = "pending" | "processed";
 

@@ -22,10 +22,10 @@ import {
   Trash2,
   User as UserIcon,
 } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { RANKS } from "../../data/uniformCatalog";
-import type { BorrowRecord, Equipment, UserProfile } from "../../types";
-import { StatusBadge } from "../StatusBadge";
+import { cn } from "../lib/utils";
+import { RANKS } from "../data/uniformCatalog";
+import type { BorrowRecord, Equipment, UserProfile } from "../types";
+import { StatusBadge } from "./StatusBadge";
 import DutyInfoForm from "./DutyInfoForm";
 
 type Translator = (key: string, variables?: Record<string, string | number>) => string;

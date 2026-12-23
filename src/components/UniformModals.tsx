@@ -16,15 +16,15 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { cn } from "../../lib/utils";
+import { cn } from "../lib/utils";
 import {
   BERET_SIZES,
   CLOTHING_SIZES,
   INITIAL_UNIFORM_ITEMS,
   SHOE_SIZES,
-} from "../../data/uniformCatalog";
-import type { UniformCategory, UniformItem, UniformRecord } from "../../types";
-import SignedIntegerInput from "../SignedIntegerInput";
+} from "../data/uniformCatalog";
+import type { UniformCategory, UniformItem, UniformRecord } from "../types";
+import SignedIntegerInput from "./SignedIntegerInput";
 
 const SignatureCanvas = lazy(() => import("react-signature-canvas"));
 

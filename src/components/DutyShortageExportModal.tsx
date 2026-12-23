@@ -8,8 +8,8 @@ import {
   Share2,
   X,
 } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { Duty } from "../../types";
+import { cn } from "../lib/utils";
+import { Duty } from "../types";
 
 interface DutyShortageExportModalProps {
   exportPeriodLabel: string;

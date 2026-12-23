@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Loader2, Send, ShieldCheck } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { AuditLog } from "../../types";
+import { cn } from "../lib/utils";
+import { AuditLog } from "../types";
 
 type AuditActionFilter =
   | "all"

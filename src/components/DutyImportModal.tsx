@@ -1,11 +1,11 @@
 import * as React from "react";
 import { AlertTriangle, Loader2, MapPin, Upload, Users, X } from "lucide-react";
-import { cn } from "../../lib/utils";
+import { cn } from "../lib/utils";
 import {
   DutyImportParseResult,
   ParsedDutyImportRow,
   formatDutyRemarksForDisplay,
-} from "../../utils/dutyExcelParser";
+} from "../utils/dutyExcelParser";
 
 interface DutyImportModalProps {
   importFileName: string;

@@ -16,14 +16,14 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { cn } from "../../lib/utils";
+import { cn } from "../lib/utils";
 import {
   getCategoryByRank,
   getUniformRankGroup,
   RANKS,
-} from "../../data/uniformCatalog";
-import type { UniformItem, UserProfile } from "../../types";
-import SignedIntegerInput from "../SignedIntegerInput";
+} from "../data/uniformCatalog";
+import type { UniformItem, UserProfile } from "../types";
+import SignedIntegerInput from "./SignedIntegerInput";
 
 type UniformTransactionType =
   | "issue"

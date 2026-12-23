@@ -1,13 +1,13 @@
 import * as React from "react";
 import { parseISO } from "date-fns";
 import { FileDown, Loader2, Printer, RotateCcw, X } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { Duty } from "../../types";
+import { cn } from "../lib/utils";
+import { Duty } from "../types";
 import {
   RosterPeriodPreset,
   buildDefaultRosterSubtitle,
   formatDutyRemarksForPdfLines,
-} from "../../utils/dutyRosterPdf";
+} from "../utils/dutyRosterPdf";
 
 const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
 

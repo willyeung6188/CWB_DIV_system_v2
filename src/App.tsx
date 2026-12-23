@@ -156,30 +156,30 @@ const UserGuideModal = lazy(() => import("./components/UserGuideModal"));
 const DutySchedule = lazy(() => import("./components/DutySchedule"));
 const DutyManagement = lazy(() => import("./components/DutyManagement"));
 const EquipmentHistoryTab = lazy(
-  () => import("./components/tabs/EquipmentHistoryTab"),
+  () => import("./components/EquipmentHistoryTab"),
 );
-const AuditLogTab = lazy(() => import("./components/tabs/AuditLogTab"));
+const AuditLogTab = lazy(() => import("./components/AuditLogTab"));
 const UniformVoucherTab = lazy(
-  () => import("./components/tabs/UniformVoucherTab"),
+  () => import("./components/UniformVoucherTab"),
 );
-const ProfileModal = lazy(() => import("./components/modals/ProfileModal"));
+const ProfileModal = lazy(() => import("./components/ProfileModal"));
 const AddUniformModal = lazy(() =>
-  import("./components/modals/UniformModals").then((m) => ({
+  import("./components/UniformModals").then((m) => ({
     default: m.AddUniformModal,
   })),
 );
 const EditUniformModal = lazy(() =>
-  import("./components/modals/UniformModals").then((m) => ({
+  import("./components/UniformModals").then((m) => ({
     default: m.EditUniformModal,
   })),
 );
 const UniformReversalVoucherModal = lazy(() =>
-  import("./components/modals/UniformModals").then((m) => ({
+  import("./components/UniformModals").then((m) => ({
     default: m.UniformReversalVoucherModal,
   })),
 );
 const UniformSignatureModal = lazy(() =>
-  import("./components/modals/UniformModals").then((m) => ({
+  import("./components/UniformModals").then((m) => ({
     default: m.UniformSignatureModal,
   })),
 );
@@ -190,19 +190,19 @@ import {
   EquipmentQrScanTab,
   EquipmentExtendTab,
   EquipmentExchangeTab,
-} from "./components/tabs/EquipmentTabs";
-const AddEquipmentModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.AddEquipmentModal })));
-const EditEquipmentModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.EditEquipmentModal })));
-const AddUserModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.AddUserModal })));
-const EditUserModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.EditUserModal })));
-const BulkPasswordModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.BulkPasswordModal })));
-const QrCodeModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.QrCodeModal })));
-const DeleteEquipmentModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.DeleteEquipmentModal })));
-const ImportConfirmModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.ImportConfirmModal })));
-const DeleteRecordModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.DeleteRecordModal })));
-const ToggleUserStatusModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.ToggleUserStatusModal })));
-const AmendPasswordModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.AmendPasswordModal })));
-const FirstTimePasswordModal = lazy(() => import("./components/modals/EquipmentAndUserModals").then((m) => ({ default: m.FirstTimePasswordModal })));
+} from "./components/EquipmentTabs";
+const AddEquipmentModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.AddEquipmentModal })));
+const EditEquipmentModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.EditEquipmentModal })));
+const AddUserModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.AddUserModal })));
+const EditUserModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.EditUserModal })));
+const BulkPasswordModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.BulkPasswordModal })));
+const QrCodeModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.QrCodeModal })));
+const DeleteEquipmentModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.DeleteEquipmentModal })));
+const ImportConfirmModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.ImportConfirmModal })));
+const DeleteRecordModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.DeleteRecordModal })));
+const ToggleUserStatusModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.ToggleUserStatusModal })));
+const AmendPasswordModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.AmendPasswordModal })));
+const FirstTimePasswordModal = lazy(() => import("./components/EquipmentAndUserModals").then((m) => ({ default: m.FirstTimePasswordModal })));
 import LoginTodoModal from "./components/LoginTodoModal";
 import PushNotificationToggle from "./components/PushNotificationToggle";
 import SignedIntegerInput from "./components/SignedIntegerInput";

@@ -17,14 +17,14 @@ import {
   UserX,
   X,
 } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { RANKS } from "../../data/uniformCatalog";
+import { cn } from "../lib/utils";
+import { RANKS } from "../data/uniformCatalog";
 import type {
   BorrowRecord,
   Equipment,
   UserProfile,
   UserRole,
-} from "../../types";
+} from "../types";
 
 type Translator = (key: string, variables?: Record<string, string | number>) => string;
 

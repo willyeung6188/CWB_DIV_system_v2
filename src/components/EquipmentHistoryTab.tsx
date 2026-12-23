@@ -1,7 +1,7 @@
 import * as React from "react";
 import { History, Loader2, RotateCcw } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { BorrowRecord } from "../../types";
+import { cn } from "../lib/utils";
+import { BorrowRecord } from "../types";
 
 interface EquipmentHistoryTabProps {
   records: BorrowRecord[];
