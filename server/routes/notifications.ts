@@ -10,6 +10,7 @@ import {
   verifyFirebaseToken,
 } from "../middleware/auth.ts";
 import {
+  formatIssueReportMessage,
   formatTelegramEventMessage,
   sendDailyBorrowedSummary,
   sendTelegramMessage,
@@ -258,6 +259,11 @@ export const registerNotificationRoutes = (
         return;
       }
 
+      if (eventType === "uniform" && req.user?.role !== "admin") {
+        res.status(403).json({ error: "Admin access required for uniform notifications." });
+        return;
+      }
+
       const actor = {
         displayName: req.user?.displayName || "Member",
         rank: req.user?.rank || "",
@@ -298,16 +304,18 @@ export const registerNotificationRoutes = (
         .filter(Boolean)
         .join(" ");
 
-      const message = [
-        "🛠 <b>系統問題回報 / 意見反饋</b>",
-        `回報人：${reporter}`,
-        `類別：${escapeHtml(category)}`,
-        issueId ? `單號：<code>${escapeHtml(issueId)}</code>` : "",
-        `主題：<b>${escapeHtml(title)}</b>`,
-        `\n詳情：\n${escapeHtml(description)}`,
-      ]
-        .filter(Boolean)
-        .join("\n");
+      const hkTime = new Date().toLocaleString("zh-HK", {
+        timeZone: "Asia/Hong_Kong",
+        hour12: false,
+      });
+      const message = formatIssueReportMessage({
+        reporter,
+        category,
+        issueId,
+        title,
+        description,
+        hkTime,
+      });
 
       const result = await sendTelegramMessage(message);
       res.json({ success: true, sent: result.sent, configured: result.configured });
@@ -647,12 +655,21 @@ export const registerNotificationRoutes = (
   );
 
   // Secured cron endpoint for daily borrowed equipment summary
+  const handleCronDailySummary = async (
+    _req: express.Request,
+    res: express.Response,
+  ) => {
+    const result = await sendDailyBorrowedSummary(true);
+    res.json(result);
+  };
   app.post(
     "/api/cron/daily-summary",
     requireCronSecret,
-    async (_req: express.Request, res: express.Response) => {
-      const result = await sendDailyBorrowedSummary(true);
-      res.json(result);
-    },
+    handleCronDailySummary,
+  );
+  app.post(
+    "/api/cron/daily-borrowed-summary",
+    requireCronSecret,
+    handleCronDailySummary,
   );
 };

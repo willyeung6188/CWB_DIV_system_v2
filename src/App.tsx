@@ -228,6 +228,23 @@ function handleFirestoreError(
   throw new Error(`[Firestore ${operationType.toUpperCase()} Error] ${safeMessage}`);
 }
 
+const formatTgMember = (
+  rank?: string,
+  name?: string,
+  memberNumber?: string,
+): string => {
+  const cleanRank = (rank || "").trim().toUpperCase();
+  const cleanName = (name || "").trim();
+  const cleanNumber = (memberNumber || "").trim();
+  return [
+    cleanRank ? `[${cleanRank}]` : "",
+    cleanName,
+    cleanNumber ? `(${cleanNumber})` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+};
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -2821,8 +2838,17 @@ function AppContent() {
 
       // Send Telegram Notification via authenticated backend API
       void sendTelegramEvent("borrow", {
-        applicant: `${borrowerName} - ${cleanBorrowRank} ${cleanBorrowMemberNo}`,
-        equipmentName: item.name,
+        memberName: formatTgMember(
+          cleanBorrowRank,
+          borrowerName,
+          cleanBorrowMemberNo,
+        ),
+        items: [
+          {
+            name: item.name,
+            equipmentCode: item.equipmentCode || item.id,
+          },
+        ],
         dutyDate: capturedDutyDate || "N/A",
         dutyMatter: capturedDutyMatter || "N/A",
       });
@@ -2947,13 +2973,6 @@ function AppContent() {
         `${t("returner")}: ${returnContext.rank.toUpperCase()} ${returnContext.memberNumber}`,
       );
 
-      // Send Telegram Notification via authenticated backend API
-      void sendTelegramEvent("return", {
-        returner: `${item.currentBorrowerName || t("unknown")} - ${(item.currentBorrowerRank || "").toUpperCase()} ${item.currentBorrowerMemberNumber || ""}`.trim(),
-        equipmentName: item.name,
-        returnDate: formatDateTime(new Date()),
-      });
-
       const cleanReturnRank = returnerUser.rank;
       const cleanReturnMemberNo = returnerUser.memberNumber;
       const capturedReturnDate =
@@ -2962,6 +2981,29 @@ function AppContent() {
         returnerUser.displayName ||
         item.currentBorrowerName ||
         `${cleanReturnRank} ${cleanReturnMemberNo}`;
+      const previousHolderLabel = formatTgMember(
+        item.currentBorrowerRank,
+        item.currentBorrowerName,
+        item.currentBorrowerMemberNumber,
+      );
+
+      // Send Telegram Notification via authenticated backend API
+      void sendTelegramEvent("return", {
+        memberName: formatTgMember(
+          cleanReturnRank,
+          returnerName,
+          cleanReturnMemberNo,
+        ),
+        previousHolder: previousHolderLabel || undefined,
+        items: [
+          {
+            name: item.name,
+            equipmentCode: item.equipmentCode || item.id,
+          },
+        ],
+        returnDate: formatDateTime(new Date()),
+        resultingStatus: needsMaintenance ? "maintenance" : "available",
+      });
 
       if (scannedItem?.id === item.id) {
         setScannedItem(null);
@@ -3093,10 +3135,19 @@ function AppContent() {
 
       // Send Telegram Notification for extension via authenticated backend API
       void sendTelegramEvent("extend", {
-        applicant: `${extensionName} - ${cleanExtendRank} ${cleanExtendMemberNo}`,
-        equipmentName: record.equipmentName,
-        newDutyDate: capturedNewDutyDate || "N/A",
-        newDutyMatter: capturedNewDutyMatter || "N/A",
+        memberName: formatTgMember(
+          cleanExtendRank,
+          extensionName,
+          cleanExtendMemberNo,
+        ),
+        items: [
+          {
+            name: record.equipmentName,
+            equipmentCode: extendedEquip?.equipmentCode || record.equipmentId,
+          },
+        ],
+        dutyDate: capturedNewDutyDate || "N/A",
+        dutyMatter: capturedNewDutyMatter || "N/A",
       });
 
       setExtendContext({
@@ -3318,9 +3369,22 @@ function AppContent() {
 
       // Send Telegram Notification for exchange via authenticated backend API
       void sendTelegramEvent("exchange", {
-        originalBorrower: `${cleanOrigRank} ${cleanOrigMemberNo}`.trim(),
-        newReceiver: `${receiverName} - ${cleanReceiverRank} ${cleanReceiverMemberNumber}`.trim(),
-        items: exchangedItemsPayload.map((it) => it.name),
+        previousHolder: formatTgMember(
+          cleanOrigRank,
+          originalBorrowerUser?.displayName ||
+            firstExchangedEquip?.currentBorrowerName ||
+            "",
+          cleanOrigMemberNo,
+        ),
+        memberName: formatTgMember(
+          cleanReceiverRank,
+          receiverName,
+          cleanReceiverMemberNumber,
+        ),
+        items: exchangedItemsPayload.map((it) => ({
+          name: it.name,
+          equipmentCode: it.equipmentCode,
+        })),
         dutyDate: resolvedExchangeDutyDate || "N/A",
         dutyMatter: resolvedExchangeDutyMatter || "N/A",
       });
@@ -4804,8 +4868,8 @@ function AppContent() {
       });
 
       void sendTelegramEvent("uniform", {
-        title: `${t("uniform_notification_title")} (${transactionLabel})`,
-        memberInfo: `${name} (${rank} ${memberNo})`,
+        transactionLabel,
+        memberName: formatTgMember(rank, name, memberNo),
         items: uniformTelegramItems,
         remarks: generalRemarks?.trim() || "",
       });
