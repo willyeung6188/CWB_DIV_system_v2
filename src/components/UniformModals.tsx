@@ -75,7 +75,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                 name: e.target.value,
               })
             }
-            className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
             placeholder={t("uniform_remarks_placeholder")}
           />
         </div>
@@ -155,7 +155,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                       .filter((s) => s !== ""),
                   })
                 }
-                className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+                className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
                 placeholder="S, M, L, XL"
               />
             </div>
@@ -173,7 +173,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                 category: e.target.value as UniformCategory,
               })
             }
-            className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
+            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
           >
             <option value="Member">MEMBER ({t("member")})</option>
             <option value="Officer">OFFICER ({t("officer")})</option>
@@ -201,7 +201,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                   stock: parseInt(e.target.value) || 0,
                 })
               }
-              className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
             />
           </div>
           <div>
@@ -218,14 +218,14 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                   unit: e.target.value,
                 })
               }
-              className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
               placeholder="pc / pair / pcs"
             />
           </div>
         </div>
         <button
           type="submit"
-          className="w-full bg-[#141414] text-white p-4 font-black uppercase tracking-widest hover:bg-[#333]"
+          className="w-full bg-m3-primary text-m3-on-primary p-4 font-black uppercase tracking-widest hover:opacity-90"
         >
           {t("confirm_create")}
         </button>
@@ -252,7 +252,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
   t,
 }) => (
   <div className="fixed inset-0 bg-[#141414]/80 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-    <div className="bg-white border-4 border-[#141414] p-8 max-w-md w-full shadow-[16px_16px_0px_0px_rgba(20,20,20,1)]">
+    <div className="bg-white border-4 border-m3-outline/40 p-8 max-w-md w-full shadow-[16px_16px_0px_0px_rgba(20,20,20,1)]">
       <div className="flex justify-between items-center mb-8">
         <h2 className="text-lg md:text-2xl font-black uppercase tracking-tight">
           {t("edit_uniform_title")}
@@ -276,7 +276,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 name: e.target.value,
               })
             }
-            className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
           />
         </div>
         <div>
@@ -291,7 +291,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 category: e.target.value as UniformCategory,
               })
             }
-            className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
+            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
           >
             <option value="Member">Member ({t("member")})</option>
             <option value="Officer">Officer ({t("officer")})</option>
@@ -319,7 +319,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                   stock: parseInt(e.target.value) || 0,
                 })
               }
-              className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
             />
           </div>
           <div>
@@ -336,7 +336,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                   unit: e.target.value,
                 })
               }
-              className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
             />
           </div>
         </div>
@@ -419,7 +419,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                       .filter((s) => s !== ""),
                   })
                 }
-                className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+                className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
                 placeholder="S, M, L, XL"
               />
             </div>
@@ -439,7 +439,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 remarks: e.target.value,
               })
             }
-            className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
             placeholder={t("uniform_remarks_placeholder")}
           />
         </div>
@@ -457,7 +457,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 exchangeWarning: e.target.value,
               })
             }
-            className="w-full border-2 border-[#141414] p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
             placeholder={t("exchange_warning_placeholder")}
           />
         </div>
@@ -465,7 +465,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
         <div className="flex gap-4">
           <button
             type="submit"
-            className="flex-1 bg-[#141414] text-white p-4 font-black uppercase tracking-widest hover:bg-[#333]"
+            className="flex-1 bg-m3-primary text-m3-on-primary p-4 font-black uppercase tracking-widest hover:opacity-90"
           >
             {t("update")}
           </button>
@@ -491,7 +491,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 onNotifyError(t("default_definition_not_found"));
               }
             }}
-            className="flex-1 border-2 border-[#141414] p-4 font-black uppercase tracking-widest hover:bg-gray-50 transition-all flex items-center justify-center gap-2"
+            className="flex-1 border-2 border-m3-outline/40 p-4 font-black uppercase tracking-widest hover:bg-gray-50 transition-all flex items-center justify-center gap-2"
           >
             <RefreshCw size={14} />
             {t("restore_default")}
@@ -886,31 +886,35 @@ export const UniformSignatureModal: React.FC<UniformSignatureModalProps> = ({
               {t("pic_signature_label")}
             </label>
             <div className="border-2 border-dashed border-m3-outline/20 rounded-3xl p-4 bg-m3-surface-container flex flex-col items-center">
-              {picSignatureData ? (
-                <img
-                  src={picSignatureData}
-                  className="max-h-[150px] object-contain"
-                  alt="PIC Signature"
-                />
-              ) : (
-                <Suspense
-                  fallback={
-                    <div className="h-[150px] flex items-center justify-center text-xs opacity-60">
-                      Loading signature pad...
+                  {picSignatureData ? (
+                    <div className="keep-light bg-white rounded-2xl border border-m3-outline/20 w-full flex items-center justify-center overflow-hidden">
+                      <img
+                        src={picSignatureData}
+                        className="max-h-[150px] object-contain"
+                        alt="PIC Signature"
+                      />
                     </div>
-                  }
-                >
-                  <SignatureCanvas
-                    ref={picSigPad}
-                    penColor="#141414"
-                    canvasProps={{
-                      width: 350,
-                      height: 150,
-                      className: "sigCanvas w-full cursor-crosshair touch-none",
-                    }}
-                  />
-                </Suspense>
-              )}
+                  ) : (
+                    <Suspense
+                      fallback={
+                        <div className="h-[150px] flex items-center justify-center text-xs opacity-60">
+                          Loading signature pad...
+                        </div>
+                      }
+                    >
+                      <div className="keep-light bg-white rounded-2xl border border-m3-outline/20 w-full flex items-center justify-center overflow-hidden">
+                        <SignatureCanvas
+                          ref={picSigPad}
+                          penColor="#141414"
+                          canvasProps={{
+                            width: 350,
+                            height: 150,
+                            className: "sigCanvas w-full cursor-crosshair touch-none",
+                          }}
+                        />
+                      </div>
+                    </Suspense>
+                  )}
               <div className="flex gap-2 mt-4">
                 {!picSignatureData ? (
                   <>
@@ -951,31 +955,35 @@ export const UniformSignatureModal: React.FC<UniformSignatureModalProps> = ({
               {t("member_signature_label")}
             </label>
             <div className="border-2 border-dashed border-m3-outline/20 rounded-3xl p-4 bg-m3-surface-container flex flex-col items-center">
-              {memberSignatureData ? (
-                <img
-                  src={memberSignatureData}
-                  className="max-h-[150px] object-contain"
-                  alt="Member Signature"
-                />
-              ) : (
-                <Suspense
-                  fallback={
-                    <div className="h-[150px] flex items-center justify-center text-xs opacity-60">
-                      Loading signature pad...
+                  {memberSignatureData ? (
+                    <div className="keep-light bg-white rounded-2xl border border-m3-outline/20 w-full flex items-center justify-center overflow-hidden">
+                      <img
+                        src={memberSignatureData}
+                        className="max-h-[150px] object-contain"
+                        alt="Member Signature"
+                      />
                     </div>
-                  }
-                >
-                  <SignatureCanvas
-                    ref={memberSigPad}
-                    penColor="#141414"
-                    canvasProps={{
-                      width: 350,
-                      height: 150,
-                      className: "sigCanvas w-full cursor-crosshair touch-none",
-                    }}
-                  />
-                </Suspense>
-              )}
+                  ) : (
+                    <Suspense
+                      fallback={
+                        <div className="h-[150px] flex items-center justify-center text-xs opacity-60">
+                          Loading signature pad...
+                        </div>
+                      }
+                    >
+                      <div className="keep-light bg-white rounded-2xl border border-m3-outline/20 w-full flex items-center justify-center overflow-hidden">
+                        <SignatureCanvas
+                          ref={memberSigPad}
+                          penColor="#141414"
+                          canvasProps={{
+                            width: 350,
+                            height: 150,
+                            className: "sigCanvas w-full cursor-crosshair touch-none",
+                          }}
+                        />
+                      </div>
+                    </Suspense>
+                  )}
               <div className="flex gap-2 mt-4">
                 {!memberSignatureData ? (
                   <>
@@ -1053,7 +1061,7 @@ export const UniformSignatureModal: React.FC<UniformSignatureModalProps> = ({
                 value={recipientEmailInput}
                 onChange={(e) => setRecipientEmailInput(e.target.value)}
                 placeholder="隊員或長官電子郵件 (例如: member@example.com)"
-                className="min-w-[200px] flex-1 bg-transparent py-1 text-xs font-mono text-[#141414] outline-none"
+                className="min-w-[200px] flex-1 bg-transparent py-1 text-xs font-mono text-m3-on-surface outline-none"
               />
             </div>
             <p className="mt-1.5 text-[0.6875rem] font-mono text-m3-on-surface-variant/75 break-all">
@@ -1092,7 +1100,7 @@ export const UniformSignatureModal: React.FC<UniformSignatureModalProps> = ({
                   className={cn(
                     "px-3 py-1.5 rounded-lg text-[0.6875rem] font-bold transition-all",
                     voucherPreviewMode === "single"
-                      ? "bg-m3-primary text-white shadow-xs"
+                      ? "bg-m3-primary text-m3-on-primary shadow-xs"
                       : "text-m3-on-surface-variant hover:bg-m3-surface-container",
                   )}
                 >
@@ -1104,7 +1112,7 @@ export const UniformSignatureModal: React.FC<UniformSignatureModalProps> = ({
                   className={cn(
                     "px-3 py-1.5 rounded-lg text-[0.6875rem] font-bold transition-all",
                     voucherPreviewMode === "history"
-                      ? "bg-m3-primary text-white shadow-xs"
+                      ? "bg-m3-primary text-m3-on-primary shadow-xs"
                       : "text-m3-on-surface-variant hover:bg-m3-surface-container",
                   )}
                 >
@@ -1115,12 +1123,12 @@ export const UniformSignatureModal: React.FC<UniformSignatureModalProps> = ({
           </div>
 
           {showVoucherPreview && (
-            <div className="px-4 pb-5 pt-1 border-t border-m3-outline/10 bg-[#eef2ec]">
+            <div className="px-4 pb-5 pt-1 border-t border-m3-outline/10 bg-m3-surface-container-high">
               <iframe
                 title="Voucher Layout Preview"
                 sandbox=""
                 srcDoc={voucherPreviewHtml}
-                className="w-full h-[460px] rounded-2xl border border-m3-outline/20 bg-white shadow-sm"
+                className="keep-light w-full h-[460px] rounded-2xl border border-m3-outline/20 bg-white shadow-sm"
               />
             </div>
           )}

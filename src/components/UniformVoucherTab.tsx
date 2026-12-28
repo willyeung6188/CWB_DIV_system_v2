@@ -1103,13 +1103,13 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                         generalRemarks: "",
                       });
                     }}
-                    className="w-full sm:w-auto m3-button-tonal px-6 py-3.5 rounded-2xl font-bold uppercase tracking-wider text-sm text-[#141414] whitespace-nowrap text-center"
+                    className="w-full sm:w-auto m3-button-tonal px-6 py-3.5 rounded-2xl font-bold uppercase tracking-wider text-sm whitespace-nowrap text-center"
                   >
                     重置 Reset
                   </button>
                   <button
                     onClick={onSubmitVoucher}
-                    className="w-full sm:w-auto m3-button-primary px-8 py-3.5 rounded-2xl font-bold uppercase tracking-wider text-sm text-white shadow-lg transform hover:-translate-y-0.5 transition-all active:translate-y-0 whitespace-nowrap text-center"
+                    className="w-full sm:w-auto m3-button-primary px-8 py-3.5 rounded-2xl font-bold uppercase tracking-wider text-sm shadow-lg transform hover:-translate-y-0.5 transition-all active:translate-y-0 whitespace-nowrap text-center"
                   >
                     提交此申請單 Submit Requisition
                   </button>
@@ -1136,7 +1136,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                   setShowMemberSelectModal(false);
                   setUserSearchTerm("");
                 }}
-                className="w-12 h-12 rounded-2xl bg-m3-surface-container-highest hover:bg-m3-error hover:text-white flex items-center justify-center hover:rotate-90 transition-all duration-300 shadow-sm"
+                className="w-12 h-12 rounded-2xl bg-m3-surface-container-highest hover:bg-m3-error hover:text-m3-on-error flex items-center justify-center hover:rotate-90 transition-all duration-300 shadow-sm"
               >
                 <X size={24} />
               </button>

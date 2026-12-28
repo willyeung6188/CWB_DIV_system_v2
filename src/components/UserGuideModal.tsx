@@ -765,7 +765,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
         )}
       >
         {/* Header */}
-        <div className="bg-[#1b6d34] text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
+        <div className="bg-[#1b6d34] dark:bg-[#154e26] text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
               <BookOpen size={17} />
@@ -800,7 +800,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                   onClick={() => onToggleLang("zh")}
                   className={cn(
                     "px-2.5 py-1 rounded-full text-xs font-bold transition-all",
-                    isZh ? "bg-white text-[#1b6d34]" : "text-white/80 hover:text-white",
+                    isZh ? "keep-light bg-white text-[#1b6d34]" : "text-white/80 hover:text-white",
                   )}
                 >
                   中
@@ -810,7 +810,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                   onClick={() => onToggleLang("en")}
                   className={cn(
                     "px-2.5 py-1 rounded-full text-xs font-bold transition-all",
-                    !isZh ? "bg-white text-[#1b6d34]" : "text-white/80 hover:text-white",
+                    !isZh ? "keep-light bg-white text-[#1b6d34]" : "text-white/80 hover:text-white",
                   )}
                 >
                   EN
@@ -909,10 +909,10 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
               {current.icon}
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="font-extrabold text-[1.0625rem] sm:text-lg text-[#141414] leading-snug">
+              <h3 className="font-extrabold text-[1.0625rem] sm:text-lg text-m3-on-surface leading-snug">
                 {isZh ? current.titleZh : current.titleEn}
               </h3>
-              <p className="text-[0.9375rem] text-[#2c332b] font-medium leading-[1.65] mt-1.5">
+              <p className="text-[0.9375rem] text-m3-on-surface-variant font-medium leading-[1.65] mt-1.5">
                 {isZh ? current.descZh : current.descEn}
               </p>
             </div>

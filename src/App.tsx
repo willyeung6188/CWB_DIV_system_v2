@@ -136,6 +136,9 @@ import {
   CalendarDays,
   CalendarCog,
   Bell,
+  Sun,
+  Moon,
+  Monitor,
 } from "lucide-react";
 import {
   format,
@@ -292,6 +295,79 @@ function AppContent() {
   ];
   const currentFontSizePct =
     fontSizeOptions.find((opt) => opt.id === fontSize)?.pct || "100%";
+
+  type ThemePreference = "light" | "dark" | "system";
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
+    try {
+      const saved = localStorage.getItem("cwb_theme_v1");
+      if (saved === "light" || saved === "dark" || saved === "system") {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access error
+    }
+    return "light";
+  });
+
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mql = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = (e: MediaQueryListEvent) => {
+      setSystemPrefersDark(e.matches);
+    };
+    setSystemPrefersDark(mql.matches);
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", handleChange);
+      return () => mql.removeEventListener("change", handleChange);
+    }
+    mql.addListener(handleChange);
+    return () => mql.removeListener(handleChange);
+  }, []);
+
+  const resolvedTheme: "light" | "dark" =
+    themePreference === "system"
+      ? systemPrefersDark
+        ? "dark"
+        : "light"
+      : themePreference;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", resolvedTheme === "dark");
+    root.dataset.theme = resolvedTheme;
+    root.style.colorScheme = resolvedTheme;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        "content",
+        resolvedTheme === "dark" ? "#101411" : "#1b6d34",
+      );
+    }
+    try {
+      localStorage.setItem("cwb_theme_v1", themePreference);
+    } catch {
+      // Ignore storage access error
+    }
+  }, [themePreference, resolvedTheme]);
+
+  const toggleThemeQuick = () => {
+    setThemePreference(resolvedTheme === "dark" ? "light" : "dark");
+  };
+
+  const themeOptions: {
+    id: ThemePreference;
+    labelKey: string;
+    icon: React.ComponentType<{ size?: number; className?: string }>;
+  }[] = [
+    { id: "light", labelKey: "theme_light", icon: Sun },
+    { id: "dark", labelKey: "theme_dark", icon: Moon },
+    { id: "system", labelKey: "theme_system", icon: Monitor },
+  ];
 
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -5360,10 +5436,10 @@ function AppContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#E4E3E0] flex items-center justify-center font-mono">
+      <div className="min-h-screen bg-m3-surface flex items-center justify-center font-mono">
         <div className="animate-pulse flex flex-col items-center">
-          <div className="w-12 h-12 border-4 border-[#141414] border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className="text-[#141414] uppercase tracking-widest text-xs">
+          <div className="w-12 h-12 border-4 border-m3-primary border-t-transparent rounded-full animate-spin mb-4"></div>
+          <p className="text-m3-on-surface uppercase tracking-widest text-xs">
             {t("loading_system")}
           </p>
         </div>
@@ -5404,7 +5480,24 @@ function AppContent() {
 
   if (resetPasswordCode) {
     return (
-      <div className="min-h-screen bg-m3-surface flex flex-col items-center justify-center p-6 font-sans">
+      <div className="relative min-h-screen bg-m3-surface flex flex-col items-center justify-center p-6 font-sans">
+        <button
+          type="button"
+          onClick={toggleThemeQuick}
+          aria-label={
+            resolvedTheme === "dark"
+              ? t("theme_toggle_to_light")
+              : t("theme_toggle_to_dark")
+          }
+          title={
+            resolvedTheme === "dark"
+              ? t("theme_toggle_to_light")
+              : t("theme_toggle_to_dark")
+          }
+          className="fixed top-4 right-4 z-20 p-2.5 rounded-full bg-m3-surface-container border border-m3-outline/15 text-m3-on-surface shadow-sm hover:bg-m3-surface-variant/50 transition-all"
+        >
+          {resolvedTheme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
         <div className="max-w-md w-full m3-modal shadow-2xl border border-m3-outline/10">
           <div className="flex items-center gap-4 mb-8">
             <div className="bg-m3-primary text-m3-on-primary p-3 rounded-2xl shadow-sm">
@@ -5464,7 +5557,24 @@ function AppContent() {
   if (!user) {
     if (isFirstTimeUse) {
       return (
-        <div className="min-h-screen bg-m3-surface flex flex-col items-center justify-center p-6 font-sans">
+        <div className="relative min-h-screen bg-m3-surface flex flex-col items-center justify-center p-6 font-sans">
+          <button
+            type="button"
+            onClick={toggleThemeQuick}
+            aria-label={
+              resolvedTheme === "dark"
+                ? t("theme_toggle_to_light")
+                : t("theme_toggle_to_dark")
+            }
+            title={
+              resolvedTheme === "dark"
+                ? t("theme_toggle_to_light")
+                : t("theme_toggle_to_dark")
+            }
+            className="fixed top-4 right-4 z-20 p-2.5 rounded-full bg-m3-surface-container border border-m3-outline/15 text-m3-on-surface shadow-sm hover:bg-m3-surface-variant/50 transition-all"
+          >
+            {resolvedTheme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
           <div className="max-w-md w-full m3-modal shadow-xl">
             <div className="flex items-center gap-4 mb-6">
               <div className="bg-m3-primary text-m3-on-primary p-3 rounded-2xl shadow-sm">
@@ -5555,7 +5665,24 @@ function AppContent() {
     }
 
     return (
-      <div className="min-h-screen bg-m3-surface flex flex-col items-center justify-center p-6 font-sans">
+      <div className="relative min-h-screen bg-m3-surface flex flex-col items-center justify-center p-6 font-sans">
+        <button
+          type="button"
+          onClick={toggleThemeQuick}
+          aria-label={
+            resolvedTheme === "dark"
+              ? t("theme_toggle_to_light")
+              : t("theme_toggle_to_dark")
+          }
+          title={
+            resolvedTheme === "dark"
+              ? t("theme_toggle_to_light")
+              : t("theme_toggle_to_dark")
+          }
+          className="fixed top-4 right-4 z-20 p-2.5 rounded-full bg-m3-surface-container border border-m3-outline/15 text-m3-on-surface shadow-sm hover:bg-m3-surface-variant/50 transition-all"
+        >
+          {resolvedTheme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
         <div className="max-w-md w-full m3-modal shadow-xl border border-m3-outline/5">
           <div className="flex items-center gap-4 mb-8">
             <div className="bg-m3-primary text-m3-on-primary p-3 rounded-2xl shadow-sm">
@@ -5960,6 +6087,42 @@ function AppContent() {
                 </p>
               </div>
             </div>
+            {/* Appearance Selector (Mobile & Desktop) */}
+            <div className="mb-3 rounded-2xl bg-white dark:bg-m3-surface-container-high border border-m3-outline/10 p-3 space-y-2 shadow-xs">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[0.6875rem] font-bold text-m3-on-surface-variant">
+                  {t("theme_label")}
+                </span>
+                <span className="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
+                  {t(
+                    themeOptions.find((opt) => opt.id === themePreference)
+                      ?.labelKey || "theme_light",
+                  )}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1 bg-m3-surface-container p-1 rounded-xl">
+                {themeOptions.map((opt) => {
+                  const Icon = opt.icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setThemePreference(opt.id)}
+                      aria-label={`${t("theme_label")}: ${t(opt.labelKey)}`}
+                      className={cn(
+                        "py-1.5 px-1 rounded-lg text-[0.6875rem] font-bold transition-all flex items-center justify-center gap-1",
+                        themePreference === opt.id
+                          ? "bg-m3-primary text-m3-on-primary shadow-sm"
+                          : "text-m3-on-surface-variant hover:text-m3-on-surface",
+                      )}
+                    >
+                      <Icon size={12} />
+                      <span>{t(opt.labelKey)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             {/* Font Size Selector (Mobile & Desktop) */}
             <div className="mb-3 rounded-2xl bg-white border border-m3-outline/10 p-3 space-y-2 shadow-xs">
               <div className="flex items-center justify-between px-0.5">
@@ -6057,6 +6220,28 @@ function AppContent() {
                 </button>
               ))}
             </div>
+            {/* Theme Quick Toggle */}
+            <button
+              type="button"
+              onClick={toggleThemeQuick}
+              title={
+                resolvedTheme === "dark"
+                  ? t("theme_toggle_to_light")
+                  : t("theme_toggle_to_dark")
+              }
+              aria-label={
+                resolvedTheme === "dark"
+                  ? t("theme_toggle_to_light")
+                  : t("theme_toggle_to_dark")
+              }
+              className="p-2 rounded-full bg-m3-surface-variant/20 hover:bg-m3-surface-variant/50 border border-m3-outline/10 text-m3-on-surface transition-all shrink-0"
+            >
+              {resolvedTheme === "dark" ? (
+                <Sun size={16} className="text-amber-400" />
+              ) : (
+                <Moon size={16} className="text-m3-on-surface-variant" />
+              )}
+            </button>
             {/* Language Toggle */}
             <div className="flex bg-m3-surface-variant/20 rounded-full p-0.5 sm:p-1 border border-m3-outline/5 transition-all shadow-inner">
               <button
@@ -6094,7 +6279,7 @@ function AppContent() {
                 {t("todo_open_btn")}
               </span>
               {todoTotalCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-m3-error text-white text-[0.625rem] font-black flex items-center justify-center">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-m3-error text-m3-on-error text-[0.625rem] font-black flex items-center justify-center">
                   {todoTotalCount}
                 </span>
               )}

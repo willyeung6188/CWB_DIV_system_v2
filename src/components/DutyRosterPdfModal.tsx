@@ -118,7 +118,7 @@ const DutyRosterPdfModal: React.FC<DutyRosterPdfModalProps> = ({
                   className={cn(
                     "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all",
                     pdfPeriodPreset === opt.id
-                      ? "bg-m3-primary text-white shadow-xs"
+                      ? "bg-m3-primary text-m3-on-primary shadow-xs"
                       : "text-m3-on-surface-variant hover:text-m3-on-surface",
                   )}
                 >
@@ -226,7 +226,7 @@ const DutyRosterPdfModal: React.FC<DutyRosterPdfModalProps> = ({
         </div>
 
         {/* Live Excel-Style Preview Table */}
-        <div className="flex-1 overflow-auto bg-white p-4 sm:p-5">
+        <div className="flex-1 overflow-auto bg-m3-surface-container-low p-4 sm:p-5">
           {pdfDutiesForExport.length === 0 ? (
             <div className="py-16 text-center space-y-2">
               <FileDown size={42} className="mx-auto text-m3-on-surface-variant/25" />
@@ -235,7 +235,7 @@ const DutyRosterPdfModal: React.FC<DutyRosterPdfModalProps> = ({
               </p>
             </div>
           ) : (
-            <div className="space-y-2 min-w-[760px]">
+            <div className="keep-light bg-white p-4 rounded-xl shadow-sm space-y-2 min-w-[760px]">
               <div className="text-black leading-snug">
                 <p className="text-sm font-bold">
                   香港聖約翰救傷隊 - HE 2聯隊銅鑼灣支隊

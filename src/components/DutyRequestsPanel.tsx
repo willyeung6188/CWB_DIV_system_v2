@@ -64,7 +64,7 @@ export const DutyRequestsPanel: React.FC<DutyRequestsPanelProps> = ({
               className={cn(
                 "px-4 py-1.5 rounded-full text-xs font-bold border transition-all inline-flex items-center gap-1.5",
                 requestSubTab === sub
-                  ? "bg-m3-primary text-white border-m3-primary shadow-xs"
+                  ? "bg-m3-primary text-m3-on-primary border-m3-primary shadow-xs"
                   : "bg-white text-m3-on-surface-variant border-m3-outline/15 hover:bg-m3-surface-container",
               )}
             >
@@ -77,7 +77,7 @@ export const DutyRequestsPanel: React.FC<DutyRequestsPanelProps> = ({
                 className={cn(
                   "px-1.5 py-0.5 rounded-full text-[0.625rem] font-black leading-none",
                   requestSubTab === sub
-                    ? "bg-white/25 text-white"
+                    ? "bg-m3-on-primary/20 text-m3-on-primary"
                     : "bg-m3-surface-container text-m3-on-surface-variant",
                 )}
               >

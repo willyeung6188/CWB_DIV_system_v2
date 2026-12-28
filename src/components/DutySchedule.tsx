@@ -703,7 +703,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                   className={cn(
                     "px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all",
                     timelineRange === item.id
-                      ? "bg-m3-primary text-white border-m3-primary shadow-xs"
+                      ? "bg-m3-primary text-m3-on-primary border-m3-primary shadow-xs"
                       : "bg-m3-surface-container/60 text-m3-on-surface-variant border-m3-outline/15 hover:bg-m3-surface-container hover:text-m3-on-surface",
                   )}
                 >
@@ -918,7 +918,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                   className={cn(
                                     "px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold",
                                     relLabel === t("todo_today")
-                                      ? "bg-m3-primary text-white"
+                                      ? "bg-m3-primary text-m3-on-primary"
                                       : "bg-white/90 text-m3-primary border border-m3-primary/15",
                                   )}
                                 >
@@ -961,7 +961,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                     </span>
                                   )}
                                   {mine && (
-                                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-m3-primary text-white">
+                                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-m3-primary text-m3-on-primary">
                                       {t("duty_my_badge")}
                                     </span>
                                   )}
@@ -1075,7 +1075,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                         className={cn(
                                           "px-3 py-1 rounded-full text-xs font-bold border",
                                           isSelf
-                                            ? "bg-m3-primary text-white border-m3-primary shadow-xs"
+                                            ? "bg-m3-primary text-m3-on-primary border-m3-primary shadow-xs"
                                             : "bg-m3-surface border-m3-outline/15 text-m3-on-surface",
                                         )}
                                       >
@@ -1194,7 +1194,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => openRequestModal(duty)}
-                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-m3-primary-container text-m3-on-primary-container hover:bg-m3-primary hover:text-white transition-all shadow-xs"
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-m3-primary-container text-m3-on-primary-container hover:bg-m3-primary hover:text-m3-on-primary transition-all shadow-xs"
                                   >
                                     <Hand size={14} />
                                     <span>{t("duty_req_btn")}</span>
@@ -1291,7 +1291,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
                       className={cn(
                         "px-3 py-2 rounded-xl text-xs font-bold border transition-all text-center",
                         requestAttendanceType === opt.id
-                          ? "bg-m3-primary text-white border-m3-primary shadow-xs"
+                          ? "bg-m3-primary text-m3-on-primary border-m3-primary shadow-xs"
                           : "bg-white text-m3-on-surface-variant border-m3-outline/20 hover:bg-m3-surface-container",
                       )}
                     >

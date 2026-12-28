@@ -185,7 +185,7 @@ const DutyShortageExportModal: React.FC<DutyShortageExportModalProps> = ({
                 "px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-40",
                 copiedShortageText
                   ? "bg-emerald-600 text-white"
-                  : "bg-m3-primary text-white hover:opacity-95",
+                  : "bg-m3-primary text-m3-on-primary hover:opacity-95",
               )}
             >
               {copiedShortageText ? (

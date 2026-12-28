@@ -131,7 +131,7 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
               className={cn(
                 "px-1.5 py-0.5 rounded-full text-[0.625rem] font-bold tabular-nums",
                 auditActionFilter === opt.id
-                  ? "bg-white/20 text-white"
+                  ? "bg-m3-on-primary/15 text-m3-on-primary"
                   : "bg-gray-100 text-gray-500",
               )}
             >
@@ -149,7 +149,7 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
               className="bg-gray-50 border border-gray-100 rounded-[24px] p-5 shadow-sm"
             >
               <div className="flex justify-between items-start mb-3">
-                <div className="font-bold text-sm text-[#141414]">
+                <div className="font-bold text-sm text-m3-on-surface">
                   {log.userName}
                 </div>
                 <span
@@ -219,7 +219,7 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
                     {formatDateTime(log.timestamp)}
                   </td>
                   <td className="px-6 py-4">
-                    <div className="font-bold text-sm text-[#141414]">
+                    <div className="font-bold text-sm text-m3-on-surface">
                       {log.userName}
                     </div>
                     <div className="text-[0.625rem] text-gray-400 font-mono">
@@ -237,7 +237,7 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
                     </span>
                   </td>
                   <td className="px-6 py-4">
-                    <div className="font-bold text-sm text-[#141414]">
+                    <div className="font-bold text-sm text-m3-on-surface">
                       {log.targetName}
                     </div>
                     <div className="text-[0.625rem] text-gray-400 font-mono">

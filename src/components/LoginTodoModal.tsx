@@ -167,7 +167,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
     <div className="fixed inset-0 bg-[#191c18]/45 backdrop-blur-[2px] z-[130] flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div className="bg-m3-surface border border-m3-outline/15 rounded-[28px] shadow-2xl max-w-xl w-full max-h-[86vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="bg-m3-primary text-white px-6 py-5 flex items-center justify-between gap-4 shrink-0">
+        <div className="bg-[#1b6d34] dark:bg-[#154e26] text-white px-6 py-5 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
               <Bell size={22} />
@@ -455,7 +455,7 @@ const LoginTodoModal: React.FC<LoginTodoModalProps> = ({
                                 className={cn(
                                   "px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold",
                                   rel === t("todo_today")
-                                    ? "bg-m3-primary text-white"
+                                    ? "bg-m3-primary text-m3-on-primary"
                                     : "bg-m3-primary-container/70 text-m3-on-primary-container",
                                 )}
                               >

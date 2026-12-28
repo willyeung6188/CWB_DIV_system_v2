@@ -797,7 +797,7 @@ export const QrCodeModal: React.FC<{
             key={index}
             className="bg-white border border-m3-outline/20 rounded-[28px] p-8 flex flex-col items-center gap-4 shadow-sm qr-to-print"
           >
-            <div className="bg-white p-4 rounded-2xl shadow-inner border border-m3-outline/5">
+            <div className="keep-light bg-white p-4 rounded-2xl shadow-inner border border-m3-outline/5">
               <QRCodeSVG value={qr.code} size={150} level="H" />
             </div>
             <div className="text-center">

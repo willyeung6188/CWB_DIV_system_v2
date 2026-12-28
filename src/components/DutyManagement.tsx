@@ -2167,7 +2167,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
                               className={cn(
                                 "w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors",
                                 selected
-                                  ? "bg-m3-primary border-m3-primary text-white"
+                                  ? "bg-m3-primary border-m3-primary text-m3-on-primary"
                                   : "border-m3-outline/40 bg-white",
                               )}
                             >

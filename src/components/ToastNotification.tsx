@@ -97,7 +97,7 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
         key={toast.id}
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        className="pointer-events-auto relative overflow-hidden w-full max-w-xl bg-white/95 backdrop-blur-xl rounded-[24px] shadow-[0_20px_56px_rgba(25,28,24,0.18)] border border-m3-outline/15 px-6 py-5 flex items-start gap-4 cwb-toast-enter"
+        className="pointer-events-auto relative overflow-hidden w-full max-w-xl bg-white/95 dark:bg-m3-surface-container-high/95 backdrop-blur-xl rounded-[24px] shadow-[0_20px_56px_rgba(25,28,24,0.18)] dark:shadow-[0_20px_56px_rgba(0,0,0,0.5)] border border-m3-outline/15 px-6 py-5 flex items-start gap-4 cwb-toast-enter"
       >
         <div
           className={cn(

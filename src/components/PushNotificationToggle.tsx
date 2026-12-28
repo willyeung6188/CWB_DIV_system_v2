@@ -220,7 +220,7 @@ const PushNotificationToggle: React.FC<PushNotificationToggleProps> = ({
           "px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all shrink-0",
           isEnabled
             ? "bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100"
-            : "bg-m3-primary text-white hover:opacity-95 shadow-xs",
+            : "bg-m3-primary text-m3-on-primary hover:opacity-95 shadow-xs",
         )}
       >
         {isBusy ? (

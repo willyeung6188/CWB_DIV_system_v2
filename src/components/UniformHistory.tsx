@@ -526,7 +526,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
             </span>
             <History size={16} className="text-purple-500" />
           </div>
-          <div className="text-2xl md:text-3xl font-black text-[#141414] tabular-nums">
+          <div className="text-2xl md:text-3xl font-black text-m3-on-surface tabular-nums">
             {kpiStats.activeRecordsCount}
           </div>
         </button>
@@ -548,7 +548,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
             <Users size={16} className="text-blue-500" />
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl md:text-3xl font-black text-[#141414] tabular-nums">
+            <span className="text-2xl md:text-3xl font-black text-m3-on-surface tabular-nums">
               {kpiStats.membersWithHoldingsCount}
             </span>
             <span className="text-xs font-bold text-gray-400">
@@ -624,8 +624,8 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-black transition-all",
             subTab === "history"
-              ? "bg-white text-[#141414] shadow-sm"
-              : "text-gray-500 hover:text-[#141414]",
+              ? "bg-white text-m3-on-surface shadow-sm"
+              : "text-gray-500 hover:text-m3-on-surface",
           )}
         >
           <History size={16} />
@@ -640,8 +640,8 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-black transition-all",
             subTab === "holdings"
-              ? "bg-white text-[#141414] shadow-sm"
-              : "text-gray-500 hover:text-[#141414]",
+              ? "bg-white text-m3-on-surface shadow-sm"
+              : "text-gray-500 hover:text-m3-on-surface",
           )}
         >
           <Users size={16} />
@@ -656,8 +656,8 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           className={cn(
             "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs md:text-sm font-black transition-all",
             subTab === "tracking"
-              ? "bg-white text-[#141414] shadow-sm"
-              : "text-gray-500 hover:text-[#141414]",
+              ? "bg-white text-m3-on-surface shadow-sm"
+              : "text-gray-500 hover:text-m3-on-surface",
           )}
         >
           <ClipboardList size={16} />
@@ -710,7 +710,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                   type="button"
                   onClick={handleExportUniformHistoryPDF}
                   disabled={filteredRecords.length === 0}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-[#141414] text-white rounded-2xl text-xs md:text-sm font-bold shadow-sm hover:bg-[#333] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex items-center gap-2 px-4 py-2.5 bg-m3-primary text-m3-on-primary rounded-2xl text-xs md:text-sm font-bold shadow-sm hover:opacity-90 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <FileDown size={16} />
                   <span>{t("export_pdf_all")}</span>
@@ -728,7 +728,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                   className={cn(
                     "px-3 py-1.5 rounded-xl text-xs font-black transition-all border",
                     typeFilter === opt
-                      ? "bg-[#141414] text-white border-[#141414]"
+                      ? "bg-m3-primary text-m3-on-primary border-m3-primary"
                       : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100",
                   )}
                 >
@@ -748,7 +748,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                     type="date"
                     value={dateFrom}
                     onChange={(e) => setDateFrom(e.target.value)}
-                    className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#141414] outline-none focus:border-purple-500"
+                    className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-m3-on-surface outline-none focus:border-purple-500"
                   />
                 </div>
                 <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500">
@@ -757,7 +757,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                     type="date"
                     value={dateTo}
                     onChange={(e) => setDateTo(e.target.value)}
-                    className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#141414] outline-none focus:border-purple-500"
+                    className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-m3-on-surface outline-none focus:border-purple-500"
                   />
                 </div>
 
@@ -801,8 +801,8 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                     className={cn(
                       "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all",
                       viewMode === "cards"
-                        ? "bg-white text-[#141414] shadow-xs"
-                        : "text-gray-500 hover:text-[#141414]",
+                        ? "bg-white text-m3-on-surface shadow-xs"
+                        : "text-gray-500 hover:text-m3-on-surface",
                     )}
                     title={t("uh_view_cards")}
                   >
@@ -815,8 +815,8 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                     className={cn(
                       "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all",
                       viewMode === "table"
-                        ? "bg-white text-[#141414] shadow-xs"
-                        : "text-gray-500 hover:text-[#141414]",
+                        ? "bg-white text-m3-on-surface shadow-xs"
+                        : "text-gray-500 hover:text-m3-on-surface",
                     )}
                     title={t("uh_view_table")}
                   >
@@ -848,7 +848,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
               <button
                 type="button"
                 onClick={resetHistoryFilters}
-                className="mt-4 px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-black text-[#141414] transition-all"
+                className="mt-4 px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-black text-m3-on-surface transition-all"
               >
                 {t("uh_filter_reset")}
               </button>
@@ -930,7 +930,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                             {formatDateTime(record.timestamp)}
                           </span>
                         </div>
-                        <h4 className="text-xl md:text-2xl font-black text-[#141414] mb-1">
+                        <h4 className="text-xl md:text-2xl font-black text-m3-on-surface mb-1">
                           {record.userName}
                         </h4>
                         <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-gray-400">
@@ -1067,7 +1067,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                   "px-2 py-0.5 rounded text-xs font-black",
                                   isRet
                                     ? "bg-red-50 text-red-600 border border-red-100"
-                                    : "bg-gray-100 text-[#141414]",
+                                    : "bg-gray-100 text-m3-on-surface",
                                 )}
                               >
                                 x{Math.abs(item.quantity || 0)}
@@ -1173,7 +1173,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                         </div>
                       </td>
                       <td className="px-4 py-3.5 align-top">
-                        <div className="font-black text-[#141414]">
+                        <div className="font-black text-m3-on-surface">
                           {record.userName}
                         </div>
                         <div className="text-[0.6875rem] font-bold text-gray-400">
@@ -1206,7 +1206,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                 <span className="font-bold text-gray-700">
                                   {item.itemName}
                                 </span>
-                                <span className="font-black text-[#141414]">
+                                <span className="font-black text-m3-on-surface">
                                   x{Math.abs(item.quantity || 0)}
                                 </span>
                                 {item.size && (
@@ -1323,7 +1323,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                           : (Number(e.target.value) as 20 | 50),
                       )
                     }
-                    className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1 text-xs font-black text-[#141414] outline-none"
+                    className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1 text-xs font-black text-m3-on-surface outline-none"
                   >
                     <option value="20">20</option>
                     <option value="50">50</option>
@@ -1337,7 +1337,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                       type="button"
                       disabled={safeCurrentPage <= 1}
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs font-black text-[#141414] hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs font-black text-m3-on-surface hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <ChevronLeft size={14} />
                       <span>{t("uh_prev_page")}</span>
@@ -1351,7 +1351,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                       onClick={() =>
                         setCurrentPage((p) => Math.min(totalPages, p + 1))
                       }
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs font-black text-[#141414] hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs font-black text-m3-on-surface hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <span>{t("uh_next_page")}</span>
                       <ChevronRight size={14} />
@@ -1372,7 +1372,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           <div className="bg-white rounded-[28px] border border-gray-100 p-5 md:p-6 shadow-sm space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-black text-[#141414]">
+                <h2 className="text-lg font-black text-m3-on-surface">
                   {t("uh_member_holdings_title")}
                 </h2>
                 <p className="text-xs font-bold text-gray-400 mt-0.5">
@@ -1409,7 +1409,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                 onChange={(e) =>
                   setHoldingsSort(e.target.value as HoldingsSort)
                 }
-                className="bg-gray-50 border-2 border-gray-100 rounded-2xl px-4 py-2.5 text-sm font-bold text-[#141414] outline-none focus:border-blue-500"
+                className="bg-gray-50 border-2 border-gray-100 rounded-2xl px-4 py-2.5 text-sm font-bold text-m3-on-surface outline-none focus:border-blue-500"
               >
                 <option value="latest">{t("uh_sort_latest")}</option>
                 <option value="memberNo">{t("uh_sort_member_no")}</option>
@@ -1440,7 +1440,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                     <div className="p-5 md:p-6 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                       <div>
                         <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
-                          <h3 className="text-xl font-black text-[#141414]">
+                          <h3 className="text-xl font-black text-m3-on-surface">
                             {summary.userName}
                           </h3>
                           {summary.userRank && (
@@ -1519,7 +1519,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleExpandMember(summary.memberKey)}
-                          className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 text-[#141414] rounded-xl text-xs font-black transition-all"
+                          className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 text-m3-on-surface rounded-xl text-xs font-black transition-all"
                         >
                           {isExpanded ? (
                             <>
@@ -1562,7 +1562,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                 >
                                   <td className="py-2.5 pr-3">
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <span className="font-bold text-[#141414]">
+                                      <span className="font-bold text-m3-on-surface">
                                         {h.itemName}
                                       </span>
                                       {h.nonReturnable && (
@@ -1575,7 +1575,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                                   <td className="py-2.5 px-3 text-center font-mono font-bold text-gray-600">
                                     {h.displaySize}
                                   </td>
-                                  <td className="py-2.5 px-3 text-center font-black text-[#141414]">
+                                  <td className="py-2.5 px-3 text-center font-black text-m3-on-surface">
                                     {h.netQty}
                                   </td>
                                   <td className="py-2.5 px-3 text-center">
@@ -1727,7 +1727,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           <div className="bg-white rounded-[28px] border border-gray-100 shadow-sm overflow-hidden">
             <div className="p-5 md:p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-black text-[#141414]">
+                <h2 className="text-lg font-black text-m3-on-surface">
                   {t("uh_procurement_summary_title")}
                 </h2>
                 <p className="text-xs font-bold text-gray-400 mt-0.5">
@@ -1768,7 +1768,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                   <tbody className="divide-y divide-gray-100 text-xs">
                     {procurementRows.map((row) => (
                       <tr key={row.key} className="hover:bg-gray-50/60">
-                        <td className="px-5 py-3.5 font-bold text-[#141414]">
+                        <td className="px-5 py-3.5 font-bold text-m3-on-surface">
                           {row.itemName}
                         </td>
                         <td className="px-4 py-3.5 text-center font-mono font-bold text-gray-600">
@@ -1808,7 +1808,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
           <div className="bg-white rounded-[28px] border border-gray-100 shadow-sm overflow-hidden">
             <div className="p-5 md:p-6 border-b border-gray-100 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h2 className="text-lg font-black text-[#141414]">
+                <h2 className="text-lg font-black text-m3-on-surface">
                   {t("uh_tracking_title")}
                 </h2>
                 <button
@@ -1832,7 +1832,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                       className={cn(
                         "px-3 py-1.5 rounded-xl text-xs font-black border transition-all",
                         trackingFilter === f
-                          ? "bg-[#141414] text-white border-[#141414]"
+                          ? "bg-m3-primary text-m3-on-primary border-m3-primary"
                           : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100",
                       )}
                     >
@@ -1885,14 +1885,14 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                     {filteredTrackingEntries.map((entry) => (
                       <tr key={entry.key} className="hover:bg-gray-50/60">
                         <td className="px-5 py-3.5">
-                          <div className="font-black text-[#141414]">
+                          <div className="font-black text-m3-on-surface">
                             {entry.member.userName}
                           </div>
                           <div className="text-[0.6875rem] font-bold text-gray-400">
                             {entry.member.userRank} · {entry.member.userMemberNo}
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 font-bold text-[#141414]">
+                        <td className="px-4 py-3.5 font-bold text-m3-on-surface">
                           {entry.holding.itemName}
                         </td>
                         <td className="px-4 py-3.5 text-center font-mono font-bold text-gray-600">
