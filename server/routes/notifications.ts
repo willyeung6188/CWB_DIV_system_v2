@@ -10,6 +10,10 @@ import {
   verifyFirebaseToken,
 } from "../middleware/auth.ts";
 import {
+  parseCcList,
+  sendResendEmailWithFallback,
+} from "../services/email.ts";
+import {
   formatIssueReportMessage,
   formatTelegramEventMessage,
   sendDailyBorrowedSummary,
@@ -21,7 +25,6 @@ import {
   extractCleanEmail,
   isValidDocId,
   isValidEmailAddress,
-  normalizeFromAddress,
   sanitizeMultiline,
   sanitizeSingleLine,
   stripOuterQuotes,
@@ -34,112 +37,10 @@ const EQUIPMENT_EMAIL_ACTIONS = new Set([
   "exchange",
 ]);
 
-const DEFAULT_RESEND_FROM =
-  '"CWB Div. - WILL.K.L.YEUNG" <cwbdiv_cpl_4821_@cwbambequip.app>';
-const DEFAULT_CC_EMAILS = ["yklam121159@gmail.com"];
-
 const INVALID_FCM_CODES = new Set([
   "messaging/registration-token-not-registered",
   "messaging/invalid-registration-token",
 ]);
-
-const parseCcList = (): string[] => {
-  const raw = stripOuterQuotes(process.env.RESEND_CC_EMAILS || "");
-  if (!raw) return DEFAULT_CC_EMAILS;
-  const parsed = raw
-    .split(/[,;\s]+/)
-    .map((entry) => extractCleanEmail(entry))
-    .filter((entry): entry is string => Boolean(entry));
-  return parsed.length > 0 ? Array.from(new Set(parsed)) : DEFAULT_CC_EMAILS;
-};
-
-const sendResendEmailWithFallback = async (params: {
-  apiKey: string;
-  to: string[];
-  cc: string[];
-  subject: string;
-  html: string;
-  text: string;
-}): Promise<{ ok: boolean; status?: number; error?: string; id?: string }> => {
-  const fromConfig = normalizeFromAddress(
-    process.env.RESEND_FROM_EMAIL || DEFAULT_RESEND_FROM,
-  );
-  const fromCandidates = Array.from(
-    new Set([
-      fromConfig.formatted,
-      fromConfig.dotFreeFormatted,
-      fromConfig.bareEmail,
-    ]),
-  );
-
-  const attemptSend = async (from: string, ccList: string[]) => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12_000);
-    const body: Record<string, unknown> = {
-      from,
-      to: params.to,
-      subject: params.subject,
-      html: params.html,
-      text: params.text,
-    };
-    if (ccList.length > 0) body.cc = ccList;
-
-    const resp = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${params.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    }).finally(() => clearTimeout(timeout));
-
-    const data = (await resp.json().catch(() => ({}))) as any;
-    return { ok: resp.ok, status: resp.status, data };
-  };
-
-  let lastError = "Resend delivery failed";
-  let lastStatus = 502;
-
-  for (const fromCandidate of fromCandidates) {
-    try {
-      const res = await attemptSend(fromCandidate, params.cc);
-      if (res.ok) {
-        return { ok: true, id: String(res.data?.id || "") };
-      }
-      lastStatus = res.status;
-      lastError = sanitizeSingleLine(
-        res.data?.message || res.data?.name || `HTTP ${res.status}`,
-        180,
-      );
-      if (res.status !== 422) {
-        break;
-      }
-    } catch (err: any) {
-      lastError = sanitizeSingleLine(err?.message || "Network error", 160);
-      break;
-    }
-  }
-
-  // Final fallback without CC if 422 validation error persists
-  if (lastStatus === 422 && params.cc.length > 0) {
-    try {
-      const retry = await attemptSend(fromConfig.bareEmail, []);
-      if (retry.ok) {
-        return { ok: true, id: String(retry.data?.id || "") };
-      }
-      lastStatus = retry.status;
-      lastError = sanitizeSingleLine(
-        retry.data?.message || retry.data?.name || `HTTP ${retry.status}`,
-        180,
-      );
-    } catch (err: any) {
-      lastError = sanitizeSingleLine(err?.message || "Network error", 160);
-    }
-  }
-
-  return { ok: false, status: lastStatus, error: lastError };
-};
 
 const dispatchPushToUsers = async (
   userIds: string[],
@@ -425,7 +326,7 @@ export const registerNotificationRoutes = (
       const itemHtmlRows = cleanItems
         .map(
           (it) =>
-            `<tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;">${escapeHtml(it.name)}</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;font-family:monospace;">${escapeHtml(it.code || "-")}</td></tr>`,
+            `<tr><td style="padding:10px 14px;border-bottom:1px solid #e5e7eb;">${escapeHtml(it.name)}</td><td style="padding:10px 14px;border-bottom:1px solid #e5e7eb;font-family:monospace;">${escapeHtml(it.code || "-")}</td></tr>`,
         )
         .join("");
 
@@ -443,22 +344,22 @@ export const registerNotificationRoutes = (
           </div>
           <div style="border:1px solid #e5e7eb;border-top:none;padding:24px;border-radius:0 0 12px 12px;">
             <p style="margin:0 0 16px;font-size:14px;">系統已成功記錄以下裝備操作：</p>
-            <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
-              <tr><td style="padding:6px 0;color:#6b7280;width:130px;">操作類型</td><td style="padding:6px 0;font-weight:bold;">${escapeHtml(label.zh)} (${escapeHtml(label.en)})</td></tr>
-              <tr><td style="padding:6px 0;color:#6b7280;">操作人員</td><td style="padding:6px 0;">${escapeHtml(actorDisplay)}</td></tr>
-              ${previousHolder ? `<tr><td style="padding:6px 0;color:#6b7280;">原持有人</td><td style="padding:6px 0;">${escapeHtml(previousHolder)}</td></tr>` : ""}
-              ${dutyDate ? `<tr><td style="padding:6px 0;color:#6b7280;">值勤日期</td><td style="padding:6px 0;">${escapeHtml(dutyDate)}</td></tr>` : ""}
-              ${dutyMatter ? `<tr><td style="padding:6px 0;color:#6b7280;">值勤事項</td><td style="padding:6px 0;">${escapeHtml(dutyMatter)}</td></tr>` : ""}
-              ${returnDate ? `<tr><td style="padding:6px 0;color:#6b7280;">預計歸還</td><td style="padding:6px 0;">${escapeHtml(returnDate)}</td></tr>` : ""}
-              ${resultingStatus ? `<tr><td style="padding:6px 0;color:#6b7280;">更新後狀態</td><td style="padding:6px 0;">${escapeHtml(resultingStatus)}</td></tr>` : ""}
-              <tr><td style="padding:6px 0;color:#6b7280;">記錄時間</td><td style="padding:6px 0;">${escapeHtml(hkNow)} (HKT)</td></tr>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+              <tr><td style="padding:10px 14px;color:#64748b;width:130px;border-bottom:1px solid #e2e8f0;">操作類型</td><td style="padding:10px 14px;font-weight:bold;border-bottom:1px solid #e2e8f0;">${escapeHtml(label.zh)} (${escapeHtml(label.en)})</td></tr>
+              <tr><td style="padding:10px 14px;color:#64748b;border-bottom:1px solid #e2e8f0;">操作人員</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(actorDisplay)}</td></tr>
+              ${previousHolder ? `<tr><td style="padding:10px 14px;color:#64748b;border-bottom:1px solid #e2e8f0;">原持有人</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(previousHolder)}</td></tr>` : ""}
+              ${dutyDate ? `<tr><td style="padding:10px 14px;color:#64748b;border-bottom:1px solid #e2e8f0;">值勤日期</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(dutyDate)}</td></tr>` : ""}
+              ${dutyMatter ? `<tr><td style="padding:10px 14px;color:#64748b;border-bottom:1px solid #e2e8f0;">值勤事項</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(dutyMatter)}</td></tr>` : ""}
+              ${returnDate ? `<tr><td style="padding:10px 14px;color:#64748b;border-bottom:1px solid #e2e8f0;">預計歸還</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(returnDate)}</td></tr>` : ""}
+              ${resultingStatus ? `<tr><td style="padding:10px 14px;color:#64748b;border-bottom:1px solid #e2e8f0;">更新後狀態</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;">${escapeHtml(resultingStatus)}</td></tr>` : ""}
+              <tr><td style="padding:10px 14px;color:#64748b;">記錄時間</td><td style="padding:10px 14px;">${escapeHtml(hkNow)} (HKT)</td></tr>
             </table>
             <h3 style="margin:0 0 8px;font-size:14px;">相關裝備清單</h3>
             <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #e5e7eb;">
               <thead>
                 <tr style="background:#f3f4f6;">
-                  <th style="padding:8px 12px;text-align:left;border-bottom:1px solid #e5e7eb;">裝備名稱</th>
-                  <th style="padding:8px 12px;text-align:left;border-bottom:1px solid #e5e7eb;">編號</th>
+                  <th style="padding:10px 14px;text-align:left;border-bottom:1px solid #e5e7eb;">裝備名稱</th>
+                  <th style="padding:10px 14px;text-align:left;border-bottom:1px solid #e5e7eb;">編號</th>
                 </tr>
               </thead>
               <tbody>${itemHtmlRows}</tbody>

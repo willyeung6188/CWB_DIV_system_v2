@@ -150,7 +150,7 @@ const DutyShortageExportModal: React.FC<DutyShortageExportModalProps> = ({
               rows={14}
               value={exportTextDraft}
               onChange={(e) => setExportTextDraft(e.target.value)}
-              className="w-full bg-m3-surface-container/50 border border-m3-outline/20 focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl p-4 text-xs sm:text-sm font-medium leading-relaxed text-m3-on-surface outline-none resize-y"
+              className="w-full bg-m3-surface-container/50 border border-m3-outline/20 focus:bg-white focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-4 py-3 text-xs sm:text-sm font-medium leading-relaxed text-m3-on-surface outline-none resize-y"
             />
           )}
         </div>

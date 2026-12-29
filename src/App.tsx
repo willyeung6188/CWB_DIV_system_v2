@@ -60,7 +60,8 @@ import {
   UserRole,
 } from "./types";
 import { cn } from "./lib/utils";
-import { escapeHtml } from "./lib/sanitize";
+import { escapeHtml, generateStrongRandomPassword } from "./lib/sanitize";
+import { sendAdminWelcomeEmail } from "./lib/welcomeEmail";
 import { sendTelegramEvent } from "./lib/telegram";
 import { StatusBadge } from "./components/StatusBadge";
 import { ErrorBoundary, LoadingFallback } from "./components/ErrorBoundary";
@@ -911,7 +912,9 @@ function AppContent() {
     role: "user" as UserRole,
     rank: "",
     memberNumber: "",
+    sendWelcomeEmail: true,
   });
+  const [isAddingUser, setIsAddingUser] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [isImportingUsers, setIsImportingUsers] = useState(false);
   const toastIdRef = useRef(0);
@@ -3811,44 +3814,89 @@ function AppContent() {
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (userProfile?.role !== "admin") return;
-    if (
-      !newUserProfile.email ||
-      !newUserProfile.displayName ||
-      !newUserProfile.password
-    ) {
+    if (userProfile?.role !== "admin" || isAddingUser) return;
+
+    const cleanEmail = newUserProfile.email.trim();
+    const cleanDisplayName = newUserProfile.displayName.trim();
+    const shouldSendWelcome = newUserProfile.sendWelcomeEmail !== false;
+    const rawPassword = newUserProfile.password.trim();
+
+    if (!cleanEmail || !cleanDisplayName) {
       setQuickActionResult({
         type: "error",
-        message: "請填寫所有必要欄位（包括密碼）",
+        message: t("fill_required_name_email"),
       });
       return;
     }
 
+    if (!shouldSendWelcome && !rawPassword) {
+      setQuickActionResult({
+        type: "error",
+        message: t("fill_all_required_fields"),
+      });
+      return;
+    }
+
+    const effectivePassword = rawPassword || generateStrongRandomPassword(24);
+    const cleanRank = newUserProfile.rank.toUpperCase();
+    const cleanMemberNumber = newUserProfile.memberNumber || "";
+
+    setIsAddingUser(true);
     try {
       // 1. Create the Auth user using secondary app
       const newUser = await adminCreateUser(
-        newUserProfile.email,
-        newUserProfile.password,
-        newUserProfile.displayName,
+        cleanEmail,
+        effectivePassword,
+        cleanDisplayName,
       );
 
       // 2. Create the Firestore document
       await setDoc(doc(db, "users", newUser.uid), {
         uid: newUser.uid,
-        displayName: newUserProfile.displayName,
-        email: newUserProfile.email,
+        displayName: cleanDisplayName,
+        email: cleanEmail,
         role: newUserProfile.role,
-        rank: newUserProfile.rank.toUpperCase(),
-        memberNumber: newUserProfile.memberNumber || "",
+        rank: cleanRank,
+        memberNumber: cleanMemberNumber,
         createdAt: serverTimestamp(),
         disabled: false,
       });
 
+      // 3. Send welcome email with username & password reset link (when enabled)
+      let emailAuditNote = "歡迎電郵: 未勾選";
+      let toastType: "success" | "info" = "success";
+      let toastMessage = t("user_created_success");
+
+      if (shouldSendWelcome) {
+        const mailResult = await sendAdminWelcomeEmail({
+          email: cleanEmail,
+          displayName: cleanDisplayName,
+          role: newUserProfile.role,
+          rank: cleanRank,
+          memberNumber: cleanMemberNumber,
+          fallbackToFirebaseReset: true,
+        });
+
+        if (mailResult.ok && mailResult.method === "resend_welcome") {
+          emailAuditNote = "歡迎電郵: 已發送 (Resend)";
+          toastMessage = t("user_created_welcome_sent", { email: cleanEmail });
+        } else if (mailResult.ok && mailResult.method === "firebase_reset_fallback") {
+          emailAuditNote = "歡迎電郵: 改以 Firebase 重設密碼電郵發送";
+          toastType = "info";
+          toastMessage = t("user_created_reset_fallback", { email: cleanEmail });
+        } else {
+          const errMsg = mailResult.error || "Unknown error";
+          emailAuditNote = `歡迎電郵: 發送失敗 (${errMsg})`;
+          toastType = "info";
+          toastMessage = t("user_created_email_failed", { error: errMsg });
+        }
+      }
+
       void logAuditAction(
         "新增隊員 Add User",
         newUser.uid,
-        newUserProfile.displayName,
-        `${newUserProfile.rank.toUpperCase()} ${newUserProfile.memberNumber || "-"} (${newUserProfile.role})`,
+        cleanDisplayName,
+        `${cleanRank} ${cleanMemberNumber || "-"} (${newUserProfile.role}) | ${emailAuditNote}`,
       );
 
       setShowAddUserModal(false);
@@ -3859,10 +3907,11 @@ function AppContent() {
         role: "user",
         rank: "",
         memberNumber: "",
+        sendWelcomeEmail: true,
       });
       setQuickActionResult({
-        type: "success",
-        message: t("user_created_success"),
+        type: toastType,
+        message: toastMessage,
       });
     } catch (error: any) {
       console.error("Error creating user:", error);
@@ -3872,6 +3921,8 @@ function AppContent() {
       if (error.code === "auth/weak-password")
         message = t("password_too_weak");
       setQuickActionResult({ type: "error", message });
+    } finally {
+      setIsAddingUser(false);
     }
   };
 
@@ -5526,7 +5577,7 @@ function AppContent() {
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3.5 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
+                className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
                 placeholder="••••••••"
               />
             </div>
@@ -5534,7 +5585,7 @@ function AppContent() {
             <button
               type="submit"
               disabled={isConfirmingReset}
-              className="w-full m3-button-primary shadow-lg py-4 flex items-center justify-center gap-3 active:scale-[0.98] transition-all"
+              className="w-full m3-button-primary shadow-lg px-6 py-3.5 flex items-center justify-center gap-3 active:scale-[0.98] transition-all"
             >
               <Check size={18} />
               {isConfirmingReset ? t("processing") : t("confirm_reset")}
@@ -5544,7 +5595,7 @@ function AppContent() {
           <button
             type="button"
             onClick={() => setResetPasswordCode(null)}
-            className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
+            className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 px-6 py-3.5 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
           >
             {t("back_to_login")}
           </button>
@@ -5602,7 +5653,7 @@ function AppContent() {
                   required
                   value={firstTimeRank}
                   onChange={(e) => setFirstTimeRank(e.target.value)}
-                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3.5 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none"
+                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none"
                 >
                   <option value="">{t("select_rank")}</option>
                   {RANKS.map((r) => (
@@ -5621,7 +5672,7 @@ function AppContent() {
                   required
                   value={firstTimeMemberNumber}
                   onChange={(e) => setFirstTimeMemberNumber(e.target.value)}
-                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3.5 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
+                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
                   placeholder=""
                 />
               </div>
@@ -5634,7 +5685,7 @@ function AppContent() {
                   required
                   value={firstTimeEmail}
                   onChange={(e) => setFirstTimeEmail(e.target.value)}
-                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3.5 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
+                  className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
                   placeholder="example@gmail.com"
                 />
               </div>
@@ -5642,7 +5693,7 @@ function AppContent() {
               <button
                 type="submit"
                 disabled={isVerifyingFirstTime}
-                className="w-full m3-button-primary shadow-lg hover:shadow-xl py-4 flex items-center justify-center gap-3 active:scale-[0.98]"
+                className="w-full m3-button-primary shadow-lg hover:shadow-xl px-6 py-3.5 flex items-center justify-center gap-3 active:scale-[0.98]"
               >
                 <CheckCircle2 size={20} />
                 {isVerifyingFirstTime
@@ -5654,7 +5705,7 @@ function AppContent() {
             <button
               type="button"
               onClick={() => setIsFirstTimeUse(false)}
-              className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
+              className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 px-6 py-3.5 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
             >
               {t("back_to_login")}
             </button>
@@ -5712,7 +5763,7 @@ function AppContent() {
                 required
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3.5 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
+                className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
                 placeholder="example@gmail.com"
               />
             </div>
@@ -5728,7 +5779,7 @@ function AppContent() {
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3.5 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
+                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all"
                   placeholder="••••••••"
                 />
               </div>
@@ -5743,7 +5794,7 @@ function AppContent() {
 
             <button
               type="submit"
-              className="w-full m3-button-primary shadow-lg hover:shadow-xl py-4 flex items-center justify-center gap-3 transition-all hover:-translate-y-0.5 active:scale-[0.98]"
+              className="w-full m3-button-primary shadow-lg hover:shadow-xl px-6 py-3.5 flex items-center justify-center gap-3 transition-all hover:-translate-y-0.5 active:scale-[0.98]"
             >
               <LogIn size={20} />
               <span
@@ -5756,6 +5807,7 @@ function AppContent() {
           </form>
 
           <div className="space-y-3">
+            {/* Hidden: First-time setup button replaced by admin welcome email flow
             <button
               type="button"
               onClick={() => {
@@ -5767,6 +5819,7 @@ function AppContent() {
               <UserPlus size={18} />
               {t("first_time_use")}
             </button>
+            */}
 
             <button
               type="button"
@@ -5774,7 +5827,7 @@ function AppContent() {
                 setIsResettingPassword(!isResettingPassword);
                 setAuthError(null);
               }}
-              className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
+              className="w-full bg-m3-secondary-container/75 hover:bg-m3-secondary-container text-m3-on-secondary-container border border-m3-outline/15 px-6 py-3.5 rounded-full flex items-center justify-center gap-2 transition-all font-bold uppercase tracking-wide text-sm shadow-sm active:scale-[0.98]"
             >
               {isResettingPassword
                 ? t("back_to_login")
@@ -6406,7 +6459,7 @@ function AppContent() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-8">
         {isLocked && (
           <div className="mb-6 px-5 py-4 rounded-2xl bg-m3-error-container text-m3-on-error-container border border-m3-error/25 shadow-sm font-bold flex items-center gap-3 animate-in slide-in-from-top-4 duration-300">
             <AlertCircle size={22} className="shrink-0" />
@@ -6721,7 +6774,8 @@ function AppContent() {
               newUserProfile={newUserProfile}
               setNewUserProfile={setNewUserProfile}
               onSubmit={handleAddUser}
-              onClose={() => setShowAddUserModal(false)}
+              onClose={() => !isAddingUser && setShowAddUserModal(false)}
+              isSubmitting={isAddingUser}
               t={t}
             />
           </Suspense>

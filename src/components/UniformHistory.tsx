@@ -681,7 +681,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
       {subTab === "history" && (
         <div className="space-y-5">
           {/* Search + Export + Filter Panel */}
-          <div className="bg-white rounded-[28px] border border-gray-100 p-5 md:p-6 shadow-sm space-y-4">
+          <div className="bg-white rounded-[28px] border border-gray-100 p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex flex-col md:flex-row gap-3">
               <div className="relative flex-grow">
                 <Search
@@ -693,7 +693,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                   placeholder={t("uh_search_extended_placeholder")}
                   value={uniformHistorySearch || ""}
                   onChange={(e) => setUniformHistorySearch(e.target.value)}
-                  className="w-full bg-gray-50 border-2 border-gray-100 focus:bg-white focus:border-purple-500 rounded-2xl pl-11 pr-4 py-2.5 text-sm font-bold transition-all outline-none"
+                  className="w-full bg-gray-50 border-2 border-gray-100 focus:bg-white focus:border-purple-500 rounded-2xl pl-11 pr-4 py-3 text-sm font-bold transition-all outline-none"
                 />
               </div>
               <div className="flex flex-wrap gap-2 shrink-0">
@@ -858,7 +858,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
               {paginatedRecords.map((record, rIdx) => (
                 <div
                   key={record.id || `uniform-rec-${rIdx}`}
-                  className="p-6 md:p-8 rounded-[32px] border border-gray-100 bg-white shadow-[0px_20px_50px_rgba(0,0,0,0.02)] hover:shadow-[0px_20px_50px_rgba(0,0,0,0.05)] transition-all group overflow-hidden relative"
+                  className="p-5 sm:p-6 rounded-[32px] border border-gray-100 bg-white shadow-[0px_20px_50px_rgba(0,0,0,0.02)] hover:shadow-[0px_20px_50px_rgba(0,0,0,0.05)] transition-all group overflow-hidden relative"
                 >
                   <div
                     className="absolute top-0 left-0 w-2 h-full transition-all group-hover:w-3"
@@ -1130,12 +1130,12 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
               <table className="w-full text-left border-collapse min-w-[820px]">
                 <thead>
                   <tr className="bg-gray-50 text-[0.625rem] font-black uppercase tracking-wider text-gray-500 border-b border-gray-100">
-                    <th className="px-4 py-3.5">{t("timestamp")}</th>
-                    <th className="px-4 py-3.5">{t("category")}</th>
-                    <th className="px-4 py-3.5">{t("member_info_label")}</th>
-                    <th className="px-4 py-3.5">{t("header_items")}</th>
-                    <th className="px-4 py-3.5">{t("remarks_label")}</th>
-                    <th className="px-4 py-3.5 text-right">{t("action_label")}</th>
+                    <th className="px-5 py-3.5">{t("timestamp")}</th>
+                    <th className="px-5 py-3.5">{t("category")}</th>
+                    <th className="px-5 py-3.5">{t("member_info_label")}</th>
+                    <th className="px-5 py-3.5">{t("header_items")}</th>
+                    <th className="px-5 py-3.5">{t("remarks_label")}</th>
+                    <th className="px-5 py-3.5 text-right">{t("action_label")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-xs">
@@ -1144,10 +1144,10 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                       key={record.id || `tbl-rec-${rIdx}`}
                       className="hover:bg-gray-50/70 transition-colors"
                     >
-                      <td className="px-4 py-3.5 font-mono font-bold text-gray-500 whitespace-nowrap align-top">
+                      <td className="px-5 py-3.5 font-mono font-bold text-gray-500 whitespace-nowrap align-top">
                         {formatDateTime(record.timestamp)}
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap align-top">
+                      <td className="px-5 py-3.5 whitespace-nowrap align-top">
                         <div className="flex flex-col gap-1">
                           <span
                             className={cn(
@@ -1172,7 +1172,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 align-top">
+                      <td className="px-5 py-3.5 align-top">
                         <div className="font-black text-m3-on-surface">
                           {record.userName}
                         </div>
@@ -1180,7 +1180,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                           {(record.userRank || "").toUpperCase()} · {record.userMemberNo}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 align-top">
+                      <td className="px-5 py-3.5 align-top">
                         <div className="space-y-1">
                           {(record.items || []).map((item, i) => {
                             const isRet =
@@ -1229,10 +1229,10 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                           })}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-gray-500 max-w-[180px] break-words align-top">
+                      <td className="px-5 py-3.5 text-gray-500 max-w-[180px] break-words align-top">
                         {record.remarks || "-"}
                       </td>
-                      <td className="px-4 py-3.5 align-top">
+                      <td className="px-5 py-3.5 align-top">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -1369,7 +1369,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
       {/* ================================================================= */}
       {subTab === "holdings" && (
         <div className="space-y-5">
-          <div className="bg-white rounded-[28px] border border-gray-100 p-5 md:p-6 shadow-sm space-y-4">
+          <div className="bg-white rounded-[28px] border border-gray-100 p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-black text-m3-on-surface">
@@ -1401,7 +1401,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                   placeholder={t("uh_search_extended_placeholder")}
                   value={holdingsSearch}
                   onChange={(e) => setHoldingsSearch(e.target.value)}
-                  className="w-full bg-gray-50 border-2 border-gray-100 focus:bg-white focus:border-blue-500 rounded-2xl pl-11 pr-4 py-2.5 text-sm font-bold outline-none transition-all"
+                  className="w-full bg-gray-50 border-2 border-gray-100 focus:bg-white focus:border-blue-500 rounded-2xl pl-11 pr-4 py-3 text-sm font-bold outline-none transition-all"
                 />
               </div>
               <select
@@ -1754,35 +1754,35 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                 <table className="w-full text-left border-collapse min-w-[600px]">
                   <thead>
                     <tr className="bg-amber-50/60 text-[0.625rem] font-black uppercase tracking-wider text-amber-900 border-b border-amber-100">
-                      <th className="px-5 py-3">{t("item_name")}</th>
-                      <th className="px-4 py-3 text-center">{t("size")}</th>
-                      <th className="px-4 py-3 text-center">
+                      <th className="px-5 py-3.5">{t("item_name")}</th>
+                      <th className="px-5 py-3.5 text-center">{t("size")}</th>
+                      <th className="px-5 py-3.5 text-center">
                         {t("uh_total_pending_order")}
                       </th>
-                      <th className="px-4 py-3 text-center">
+                      <th className="px-5 py-3.5 text-center">
                         {t("uh_affected_members")}
                       </th>
-                      <th className="px-5 py-3">{t("member_info_label")}</th>
+                      <th className="px-5 py-3.5">{t("member_info_label")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-xs">
                     {procurementRows.map((row) => (
                       <tr key={row.key} className="hover:bg-gray-50/60">
-                        <td className="px-5 py-3.5 font-bold text-m3-on-surface">
+                        <td className="px-5 py-3.5.5 font-bold text-m3-on-surface">
                           {row.itemName}
                         </td>
-                        <td className="px-4 py-3.5 text-center font-mono font-bold text-gray-600">
+                        <td className="px-5 py-3.5 text-center font-mono font-bold text-gray-600">
                           {row.displaySize}
                         </td>
-                        <td className="px-4 py-3.5 text-center">
+                        <td className="px-5 py-3.5 text-center">
                           <span className="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-black tabular-nums">
                             {row.totalPendingQty}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 text-center font-bold text-gray-600 tabular-nums">
+                        <td className="px-5 py-3.5 text-center font-bold text-gray-600 tabular-nums">
                           {row.memberCount}
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-5 py-3.5.5">
                           <div className="flex flex-wrap gap-1.5">
                             {row.members.map((m, idx) => (
                               <span
@@ -1869,22 +1869,22 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                 <table className="w-full text-left border-collapse min-w-[660px]">
                   <thead>
                     <tr className="bg-gray-50 text-[0.625rem] font-black uppercase tracking-wider text-gray-500 border-b border-gray-100">
-                      <th className="px-5 py-3">{t("member_info_label")}</th>
-                      <th className="px-4 py-3">{t("item_name")}</th>
-                      <th className="px-4 py-3 text-center">{t("size")}</th>
-                      <th className="px-4 py-3 text-center">
+                      <th className="px-5 py-3.5">{t("member_info_label")}</th>
+                      <th className="px-5 py-3.5">{t("item_name")}</th>
+                      <th className="px-5 py-3.5 text-center">{t("size")}</th>
+                      <th className="px-5 py-3.5 text-center">
                         {t("uh_member_pending_qty")}
                       </th>
-                      <th className="px-4 py-3 text-center">
+                      <th className="px-5 py-3.5 text-center">
                         {t("uh_member_loaned_qty")}
                       </th>
-                      <th className="px-5 py-3 text-right">{t("action_label")}</th>
+                      <th className="px-5 py-3.5 text-right">{t("action_label")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-xs">
                     {filteredTrackingEntries.map((entry) => (
                       <tr key={entry.key} className="hover:bg-gray-50/60">
-                        <td className="px-5 py-3.5">
+                        <td className="px-5 py-3.5.5">
                           <div className="font-black text-m3-on-surface">
                             {entry.member.userName}
                           </div>
@@ -1892,13 +1892,13 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                             {entry.member.userRank} · {entry.member.userMemberNo}
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 font-bold text-m3-on-surface">
+                        <td className="px-5 py-3.5 font-bold text-m3-on-surface">
                           {entry.holding.itemName}
                         </td>
-                        <td className="px-4 py-3.5 text-center font-mono font-bold text-gray-600">
+                        <td className="px-5 py-3.5 text-center font-mono font-bold text-gray-600">
                           {entry.holding.displaySize}
                         </td>
-                        <td className="px-4 py-3.5 text-center">
+                        <td className="px-5 py-3.5 text-center">
                           {entry.holding.pendingQty > 0 ? (
                             <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-black tabular-nums">
                               {entry.holding.pendingQty}
@@ -1907,7 +1907,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                             <span className="text-gray-300">-</span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-center">
+                        <td className="px-5 py-3.5 text-center">
                           {entry.holding.loanedQty > 0 ? (
                             <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-black tabular-nums">
                               {entry.holding.loanedQty}
@@ -1916,7 +1916,7 @@ const UniformHistory: React.FC<UniformHistoryProps> = ({
                             <span className="text-gray-300">-</span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-right">
+                        <td className="px-5 py-3.5.5 text-right">
                           {handlePrefillRestockFromHistory && (
                             <button
                               type="button"

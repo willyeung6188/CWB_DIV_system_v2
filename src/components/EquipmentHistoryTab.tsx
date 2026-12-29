@@ -99,12 +99,12 @@ const EquipmentHistoryTab: React.FC<EquipmentHistoryTabProps> = ({
         <table className="w-full text-left border-collapse relative z-10">
           <thead>
             <tr className="bg-m3-surface-container-highest/50 text-m3-on-surface-variant font-bold text-xs uppercase tracking-[0.15em]">
-              <th className="px-6 py-5">{t("item_header")}</th>
-              <th className="px-6 py-5">{t("borrower_header")}</th>
-              <th className="px-6 py-5">{t("rank_header")}</th>
-              <th className="px-6 py-5">{t("duty_header")}</th>
-              <th className="px-6 py-5">{t("date_header")}</th>
-              <th className="px-6 py-5 text-right w-32">{t("status_header")}</th>
+              <th className="px-5 py-3.5">{t("item_header")}</th>
+              <th className="px-5 py-3.5">{t("borrower_header")}</th>
+              <th className="px-5 py-3.5">{t("rank_header")}</th>
+              <th className="px-5 py-3.5">{t("duty_header")}</th>
+              <th className="px-5 py-3.5">{t("date_header")}</th>
+              <th className="px-5 py-3.5 text-right w-32">{t("status_header")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-m3-outline/10 text-m3-on-surface">
@@ -113,26 +113,26 @@ const EquipmentHistoryTab: React.FC<EquipmentHistoryTabProps> = ({
                 key={record.id}
                 className="hover:bg-m3-surface-variant/5 transition-colors group"
               >
-                <td className="px-6 py-4">
+                <td className="px-5 py-3.5">
                   <div className="font-bold text-m3-on-surface">
                     {record.equipmentName}
                   </div>
                 </td>
-                <td className="px-6 py-4 font-medium">
+                <td className="px-5 py-3.5 font-medium">
                   {record.borrowerName} ({record.memberNumber})
                 </td>
-                <td className="px-6 py-4">
+                <td className="px-5 py-3.5">
                   <span className="bg-m3-secondary-container text-m3-on-secondary-container px-2 py-1 rounded-md text-[0.625rem] font-bold uppercase tracking-wider">
                     {record.rank}
                   </span>
                 </td>
-                <td className="px-6 py-4 text-sm">
+                <td className="px-5 py-3.5 text-sm">
                   {record.dutyMatter || "-"}
                 </td>
-                <td className="px-6 py-4 text-sm">
+                <td className="px-5 py-3.5 text-sm">
                   {formatDateTime(record.borrowDate)}
                 </td>
-                <td className="px-6 py-4 text-right">
+                <td className="px-5 py-3.5 text-right">
                   <span
                     className={cn(
                       "px-3 py-1 rounded-full text-[0.625rem] font-bold uppercase tracking-wider",

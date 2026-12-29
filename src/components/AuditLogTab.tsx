@@ -192,19 +192,19 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
           <table className="w-full text-left">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100">
-                <th className="px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-400">
+                <th className="px-5 py-3.5 text-xs font-black uppercase tracking-widest text-gray-400">
                   {t("timestamp")}
                 </th>
-                <th className="px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-400">
+                <th className="px-5 py-3.5 text-xs font-black uppercase tracking-widest text-gray-400">
                   {t("operator_label")}
                 </th>
-                <th className="px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-400">
+                <th className="px-5 py-3.5 text-xs font-black uppercase tracking-widest text-gray-400">
                   {t("action_label")}
                 </th>
-                <th className="px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-400">
+                <th className="px-5 py-3.5 text-xs font-black uppercase tracking-widest text-gray-400">
                   {t("target_label")}
                 </th>
-                <th className="px-6 py-4 text-xs font-black uppercase tracking-widest text-gray-400">
+                <th className="px-5 py-3.5 text-xs font-black uppercase tracking-widest text-gray-400">
                   {t("details_label")}
                 </th>
               </tr>
@@ -215,10 +215,10 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
                   key={log.id}
                   className="hover:bg-gray-50/50 transition-colors"
                 >
-                  <td className="px-6 py-4 font-mono text-xs text-gray-500 whitespace-nowrap">
+                  <td className="px-5 py-3.5 font-mono text-xs text-gray-500 whitespace-nowrap">
                     {formatDateTime(log.timestamp)}
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-5 py-3.5">
                     <div className="font-bold text-sm text-m3-on-surface">
                       {log.userName}
                     </div>
@@ -226,7 +226,7 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
                       {log.userId.substring(0, 8)}...
                     </div>
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-5 py-3.5">
                     <span
                       className={cn(
                         "px-3 py-1 rounded-full text-[0.625rem] font-black uppercase tracking-wider whitespace-nowrap",
@@ -236,7 +236,7 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
                       {log.action}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-5 py-3.5">
                     <div className="font-bold text-sm text-m3-on-surface">
                       {log.targetName}
                     </div>
@@ -244,7 +244,7 @@ const AuditLogTab: React.FC<AuditLogTabProps> = ({
                       {log.targetId}
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-sm text-gray-500 max-w-sm break-words">
+                  <td className="px-5 py-3.5 text-sm text-gray-500 max-w-sm break-words">
                     {log.details || "-"}
                   </td>
                 </tr>

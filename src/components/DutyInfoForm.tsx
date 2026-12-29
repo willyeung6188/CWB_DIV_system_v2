@@ -55,7 +55,7 @@ export default function DutyInfoForm({
   };
 
   return (
-    <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 overflow-hidden relative">
+    <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 overflow-hidden relative">
       <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
       <div className="flex items-center justify-between mb-8 relative z-10">
         <div className="flex items-center gap-4">
@@ -74,7 +74,7 @@ export default function DutyInfoForm({
         <div className="flex gap-3">
           <button
             onClick={resetForm}
-            className="m3-button-tonal py-2.5 px-5 text-xs font-bold flex items-center gap-2 group"
+            className="m3-button-tonal px-5 py-2.5 text-xs font-bold flex items-center gap-2 group"
           >
             <RotateCcw
               size={14}
@@ -85,7 +85,7 @@ export default function DutyInfoForm({
           <button
             data-tour-id="tour-borrow-fill-myself"
             onClick={fillMyself}
-            className="m3-button-primary py-2.5 px-5 text-xs font-bold flex items-center gap-2"
+            className="m3-button-primary px-5 py-2.5 text-xs font-bold flex items-center gap-2"
           >
             <UserIcon size={14} />
             {t("fill_myself")}
@@ -103,7 +103,7 @@ export default function DutyInfoForm({
             onChange={(e) =>
               setBorrowContext({ ...borrowContext, rank: e.target.value })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
           >
             <option value="">{t("select_rank")}</option>
             {RANKS.map((r) => (
@@ -128,7 +128,7 @@ export default function DutyInfoForm({
                 memberNumber: e.target.value,
               })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
         <div className="space-y-2">
@@ -141,7 +141,7 @@ export default function DutyInfoForm({
             onChange={(e) =>
               setBorrowContext({ ...borrowContext, dutyDate: e.target.value })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
         <div data-tour-id="tour-duty-matter-field" className="space-y-2">
@@ -155,7 +155,7 @@ export default function DutyInfoForm({
               setBorrowContext({ ...borrowContext, dutyMatter: e.target.value })
             }
             placeholder={t("duty_matter_placeholder")}
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
       </div>

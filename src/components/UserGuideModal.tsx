@@ -955,7 +955,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setStepIdx((prev) => Math.max(0, prev - 1))}
-                  className="m3-button-tonal py-2.5 px-4 text-sm font-bold flex items-center gap-1"
+                  className="m3-button-tonal px-5 py-2.5 text-sm font-bold flex items-center gap-1"
                 >
                   <ChevronLeft size={16} />
                   <span>{isZh ? "上一步" : "Back"}</span>
@@ -968,7 +968,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                   onClick={() =>
                     setStepIdx((prev) => Math.min(TOUR_STEPS.length - 1, prev + 1))
                   }
-                  className="m3-button-primary py-2.5 px-5 text-sm font-bold flex items-center gap-1 shadow-md"
+                  className="m3-button-primary px-5 py-2.5 text-sm font-bold flex items-center gap-1 shadow-md"
                 >
                   <span>{isZh ? "下一步" : "Next"}</span>
                   <ChevronRight size={16} />
@@ -977,7 +977,7 @@ const UserGuideModal: React.FC<UserGuideModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onClose()}
-                  className="m3-button-primary py-2.5 px-5 text-sm font-bold flex items-center gap-1 shadow-md"
+                  className="m3-button-primary px-5 py-2.5 text-sm font-bold flex items-center gap-1 shadow-md"
                 >
                   <CheckCircle2 size={16} />
                   <span>{isZh ? "完成導覽" : "Finish"}</span>

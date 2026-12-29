@@ -1461,7 +1461,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
       )}
 
       {/* Filters + Search */}
-      <div className="bg-white rounded-[28px] border border-m3-outline/10 p-4 md:p-5 shadow-sm flex flex-col md:flex-row gap-3 md:items-center justify-between">
+      <div className="bg-white rounded-[28px] border border-m3-outline/10 p-5 sm:p-6 shadow-sm flex flex-col md:flex-row gap-3 md:items-center justify-between">
         <div className="flex flex-wrap gap-1.5 bg-m3-surface-container p-1 rounded-2xl w-fit">
           {(
             ["upcoming", "understaffed", "requests", "past"] as ManageFilter[]
@@ -1505,7 +1505,7 @@ const DutyManagement: React.FC<DutyManagementProps> = ({
             placeholder={t("duty_search_placeholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-m3-surface-container border border-m3-outline/15 focus:bg-white focus:border-m3-primary rounded-2xl pl-10 pr-10 py-2.5 text-sm font-semibold outline-none transition-all"
+            className="w-full bg-m3-surface-container border border-m3-outline/15 focus:bg-white focus:border-m3-primary rounded-2xl pl-10 pr-10 py-3 text-sm font-semibold outline-none transition-all"
           />
           {search && (
             <button

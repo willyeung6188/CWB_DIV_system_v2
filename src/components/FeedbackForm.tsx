@@ -147,7 +147,7 @@ export default function FeedbackForm({
         </div>
       </div>
 
-      <div id="feedback-card" className="bg-m3-surface-container rounded-[28px] p-6 md:p-8 border border-m3-outline/10 shadow-sm">
+      <div id="feedback-card" className="bg-m3-surface-container rounded-[28px] p-5 sm:p-6 border border-m3-outline/10 shadow-sm">
         {success && (
           <div
             id="feedback-success-banner"
@@ -255,7 +255,7 @@ export default function FeedbackForm({
               id="feedback-title-input"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
+              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
               placeholder={t("feedback_title_placeholder") || "請輸入簡短主題..."}
               disabled={isSubmitting}
               required
@@ -272,7 +272,7 @@ export default function FeedbackForm({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={5}
-              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm resize-none"
+              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm resize-none"
               placeholder={t("feedback_desc_placeholder") || "請詳細描述您遇到的問題、操作步驟或改善建議..."}
               disabled={isSubmitting}
               required

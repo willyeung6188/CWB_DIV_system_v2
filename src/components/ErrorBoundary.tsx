@@ -34,7 +34,7 @@ export class ErrorBoundary extends Component<
       }
       return (
         <div className="min-h-screen bg-m3-surface flex items-center justify-center p-6 font-sans">
-          <div className="max-w-md w-full bg-m3-surface-container rounded-[32px] p-8 shadow-2xl border border-m3-outline/10 text-center">
+          <div className="max-w-md w-full bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-2xl border border-m3-outline/10 text-center">
             <div className="flex flex-col items-center gap-4 mb-6">
               <div className="w-16 h-16 bg-m3-error-container text-m3-on-error-container rounded-full flex items-center justify-center shadow-inner">
                 <AlertCircle size={32} />
@@ -48,7 +48,7 @@ export class ErrorBoundary extends Component<
             </p>
             <button
               onClick={() => window.location.reload()}
-              className="m3-button-primary w-full py-4 text-sm font-bold uppercase tracking-widest shadow-lg"
+              className="m3-button-primary w-full px-6 py-3.5 text-sm font-bold uppercase tracking-widest shadow-lg"
             >
               重新整理 Reload
             </button>

@@ -111,7 +111,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
           {uniformItems.length === 0 && (
             <button
               onClick={onSeedInventory}
-              className="m3-button-primary bg-amber-500 hover:bg-amber-600 border-none px-6 py-3 flex items-center gap-2"
+              className="m3-button-primary bg-amber-500 hover:bg-amber-600 border-none px-5 py-2.5 flex items-center gap-2"
             >
               <List size={18} />
               <span>{t("init_items")}</span>
@@ -119,14 +119,14 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
           )}
           <button
             onClick={() => setShowMemberSelectModal(true)}
-            className="m3-button-tonal px-6 py-3 flex items-center gap-2"
+            className="m3-button-tonal px-5 py-2.5 flex items-center gap-2"
           >
             <Users size={18} />
             <span>{t("members_list")}</span>
           </button>
           <button
             onClick={onOpenUniformHistory}
-            className="m3-button-tonal px-6 py-3 flex items-center gap-2"
+            className="m3-button-tonal px-5 py-2.5 flex items-center gap-2"
           >
             <History size={18} />
             <span>{t("history")}</span>
@@ -135,7 +135,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
       </div>
 
       {/* Member Basic info section */}
-      <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
+      <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
         <div className="flex items-center justify-between mb-8 relative z-10">
           <div className="flex items-center gap-4">
@@ -220,7 +220,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
             <select
               value={uniformVoucherState.rank || ""}
               onChange={(e) => onRankChange(e.target.value)}
-              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-6 py-4 font-bold transition-all outline-none shadow-sm appearance-none"
+              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-4 py-3 font-bold transition-all outline-none shadow-sm appearance-none"
             >
               <option value="">{t("select_rank")}</option>
               {RANKS.map((r) => (
@@ -246,7 +246,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                   name: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-6 py-4 font-bold transition-all outline-none shadow-sm"
+              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-4 py-3 font-bold transition-all outline-none shadow-sm"
             />
           </div>
 
@@ -265,7 +265,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                   memberNo: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-6 py-4 font-bold transition-all outline-none shadow-sm"
+              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-4 py-3 font-bold transition-all outline-none shadow-sm"
             />
           </div>
 
@@ -282,7 +282,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                   division: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-6 py-4 font-bold transition-all outline-none shadow-sm appearance-none"
+              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-4 py-3 font-bold transition-all outline-none shadow-sm appearance-none"
             >
               <option value="Causeway Bay Division">
                 Causeway Bay Division
@@ -299,7 +299,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
             <select
               value={uniformVoucherState.gender || "Male"}
               onChange={(e) => onGenderChange(e.target.value)}
-              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-6 py-4 font-bold transition-all outline-none shadow-sm appearance-none"
+              className="w-full bg-m3-surface border border-m3-outline/20 focus:border-m3-primary focus:ring-1 focus:ring-m3-primary rounded-2xl px-4 py-3 font-bold transition-all outline-none shadow-sm appearance-none"
             >
               <option value="Male">{t("male")}</option>
               <option value="Female">{t("female")}</option>
@@ -465,7 +465,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                         [tableSearchKey]: e.target.value,
                       }))
                     }
-                    className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-m3-primary transition-all shadow-sm"
+                    className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-m3-primary transition-all shadow-sm"
                   />
                 </div>
               )}
@@ -1103,7 +1103,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                         generalRemarks: "",
                       });
                     }}
-                    className="w-full sm:w-auto m3-button-tonal px-6 py-3.5 rounded-2xl font-bold uppercase tracking-wider text-sm whitespace-nowrap text-center"
+                    className="w-full sm:w-auto m3-button-tonal px-6 py-3.5.5 rounded-2xl font-bold uppercase tracking-wider text-sm whitespace-nowrap text-center"
                   >
                     重置 Reset
                   </button>
@@ -1153,7 +1153,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                   placeholder="搜尋姓名、編號或階級 Search..."
                   value={userSearchTerm || ""}
                   onChange={(e) => setUserSearchTerm(e.target.value)}
-                  className="w-full m3-input-field pl-12 pr-6 py-4"
+                  className="w-full m3-input-field pl-12 pr-6 py-3"
                   autoFocus
                 />
               </div>
@@ -1199,7 +1199,7 @@ const UniformVoucherTab: React.FC<UniformVoucherTabProps> = ({
                       setShowMemberSelectModal(false);
                       setUserSearchTerm("");
                     }}
-                    className="w-full flex items-center justify-between p-6 rounded-3xl border border-m3-outline/10 bg-m3-surface hover:bg-m3-primary hover:text-m3-on-primary transition-all hover:scale-[1.01] text-left group shadow-sm active:scale-95"
+                    className="w-full flex items-center justify-between p-5 sm:p-6 rounded-3xl border border-m3-outline/10 bg-m3-surface hover:bg-m3-primary hover:text-m3-on-primary transition-all hover:scale-[1.01] text-left group shadow-sm active:scale-95"
                   >
                     <div className="flex items-center gap-5">
                       <div className="w-14 h-14 bg-m3-surface-container-highest rounded-2xl flex items-center justify-center font-bold text-m3-on-surface-variant group-hover:bg-m3-on-primary group-hover:text-m3-primary transition-all shadow-inner text-xl">

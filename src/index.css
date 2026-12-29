@@ -183,23 +183,23 @@
 
 @layer components {
   .m3-card {
-    @apply bg-m3-surface-container rounded-3xl p-6 transition-all duration-200;
+    @apply bg-m3-surface-container rounded-3xl p-5 sm:p-6 transition-all duration-200;
   }
-  
+
   .m3-card-elevated {
-    @apply bg-white dark:bg-m3-surface-container-high dark:border dark:border-m3-outline/15 rounded-3xl p-6 transition-all duration-200 shadow-md hover:shadow-lg;
+    @apply bg-white dark:bg-m3-surface-container-high dark:border dark:border-m3-outline/15 rounded-3xl p-5 sm:p-6 transition-all duration-200 shadow-md hover:shadow-lg;
   }
 
   .m3-button-primary {
-    @apply bg-m3-primary text-m3-on-primary px-6 py-2.5 rounded-full font-medium transition-all hover:shadow-md active:scale-95 disabled:opacity-50;
+    @apply bg-m3-primary text-m3-on-primary px-5 py-2.5 rounded-full font-medium transition-all hover:shadow-md active:scale-95 disabled:opacity-50;
   }
 
   .m3-button-secondary {
-    @apply bg-m3-secondary-container text-m3-on-secondary-container px-6 py-2.5 rounded-full font-medium transition-all hover:shadow-sm active:scale-95;
+    @apply bg-m3-secondary-container text-m3-on-secondary-container px-5 py-2.5 rounded-full font-medium transition-all hover:shadow-sm active:scale-95;
   }
 
   .m3-button-tonal {
-    @apply bg-m3-primary-container text-m3-on-primary-container px-6 py-2.5 rounded-full font-medium transition-all hover:shadow-sm active:scale-95;
+    @apply bg-m3-primary-container text-m3-on-primary-container px-5 py-2.5 rounded-full font-medium transition-all hover:shadow-sm active:scale-95;
   }
 
   .m3-input {
@@ -207,7 +207,7 @@
   }
 
   .m3-modal {
-    @apply bg-m3-surface-container rounded-[28px] p-6 shadow-2xl;
+    @apply bg-m3-surface-container rounded-[28px] p-5 sm:p-6 shadow-2xl;
   }
 }
 

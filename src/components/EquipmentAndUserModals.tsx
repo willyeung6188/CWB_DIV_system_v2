@@ -8,7 +8,9 @@ import {
   Edit,
   FileText,
   Key,
+  Loader2,
   Lock,
+  Mail,
   Package,
   Plus,
   QrCode,
@@ -70,7 +72,7 @@ export const AddEquipmentModal: React.FC<{
                   equipmentCode: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm"
+              className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm"
               placeholder={t("equipment_code_placeholder")}
             />
           </div>
@@ -87,7 +89,7 @@ export const AddEquipmentModal: React.FC<{
                   purchaseDate: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm text-sm"
+              className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm text-sm"
             />
           </div>
         </div>
@@ -102,7 +104,7 @@ export const AddEquipmentModal: React.FC<{
             onChange={(e) =>
               setNewEquipment({ ...newEquipment, name: e.target.value })
             }
-            className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm"
+            className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm"
             placeholder={t("equipment_name_placeholder")}
           />
         </div>
@@ -120,15 +122,15 @@ export const AddEquipmentModal: React.FC<{
                 category: e.target.value,
               })
             }
-            className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm"
+            className="w-full bg-m3-surface-container transition-all border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm"
             placeholder={t("category_placeholder")}
           />
         </div>
 
-        <div className="pt-4 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-6 px-6 pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
+        <div className="pt-4 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-5 px-5 pb-5 sm:-mx-6 sm:px-6 sm:pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
           <button
             type="submit"
-            className="w-full m3-button-primary py-4 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl transition-all"
+            className="w-full m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl transition-all"
           >
             {t("confirm_create_equipment")}
           </button>
@@ -200,7 +202,7 @@ export const EditEquipmentModal: React.FC<{
                   equipmentCode: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
+              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
             />
           </div>
           <div className="space-y-2">
@@ -216,7 +218,7 @@ export const EditEquipmentModal: React.FC<{
                   purchaseDate: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
+              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
             />
           </div>
         </div>
@@ -235,7 +237,7 @@ export const EditEquipmentModal: React.FC<{
                   name: e.target.value,
                 })
               }
-              className="flex-[2] bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
+              className="flex-[2] bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
               placeholder={t("name")}
             />
             <input
@@ -247,12 +249,12 @@ export const EditEquipmentModal: React.FC<{
                   expiryDate: e.target.value,
                 })
               }
-              className="flex-[1.5] bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
+              className="flex-[1.5] bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
             />
             <button
               type="button"
               onClick={onAddAccessory}
-              className="m3-button-tonal bg-m3-primary/10 text-m3-primary px-4 py-3 rounded-2xl border-none shadow-sm"
+              className="m3-button-tonal bg-m3-primary/10 text-m3-primary px-5 py-2.5 rounded-2xl border-none shadow-sm"
             >
               {t("add")}
             </button>
@@ -293,7 +295,7 @@ export const EditEquipmentModal: React.FC<{
                 name: e.target.value,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
           />
         </div>
 
@@ -311,7 +313,7 @@ export const EditEquipmentModal: React.FC<{
                 category: e.target.value,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
           />
         </div>
 
@@ -327,7 +329,7 @@ export const EditEquipmentModal: React.FC<{
                 status: e.target.value as any,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
           >
             <option value="available">{t("available")}</option>
             <option value="borrowed">{t("borrowed")}</option>
@@ -341,7 +343,7 @@ export const EditEquipmentModal: React.FC<{
         <div className="pt-4">
           <button
             type="submit"
-            className="w-full m3-button-primary py-4 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl transition-all"
+            className="w-full m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl transition-all"
           >
             {t("confirm_update_equipment")}
           </button>
@@ -356,13 +358,18 @@ export const AddUserModal: React.FC<{
   setNewUserProfile: React.Dispatch<React.SetStateAction<any>>;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
+  isSubmitting?: boolean;
   t: Translator;
-}> = ({ newUserProfile, setNewUserProfile, onSubmit, onClose, t }) => (
+}> = ({ newUserProfile, setNewUserProfile, onSubmit, onClose, isSubmitting = false, t }) => {
+  const sendWelcomeEmail = newUserProfile.sendWelcomeEmail !== false;
+  return (
   <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-end md:items-center justify-center md:p-4 animate-in fade-in duration-300">
-    <div className="m3-modal w-full md:max-w-md shadow-2xl border border-m3-outline/10 relative overflow-visible rounded-t-[32px] rounded-b-none md:rounded-[28px] animate-in slide-in-from-bottom-full md:slide-in-from-bottom-0 duration-300">
+    <div className="m3-modal w-full md:max-w-md shadow-2xl border border-m3-outline/10 relative overflow-y-auto max-h-[92vh] rounded-t-[32px] rounded-b-none md:rounded-[28px] animate-in slide-in-from-bottom-full md:slide-in-from-bottom-0 duration-300">
       <button
+        type="button"
         onClick={onClose}
-        className="absolute top-6 right-6 p-2 hover:bg-m3-surface-variant/20 rounded-full transition-colors text-m3-on-surface-variant"
+        disabled={isSubmitting}
+        className="absolute top-6 right-6 p-2 hover:bg-m3-surface-variant/20 rounded-full transition-colors text-m3-on-surface-variant disabled:opacity-40"
       >
         <Plus className="rotate-45" size={24} />
       </button>
@@ -396,7 +403,7 @@ export const AddUserModal: React.FC<{
                 displayName: e.target.value,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
             placeholder={t("display_name")}
           />
         </div>
@@ -416,7 +423,7 @@ export const AddUserModal: React.FC<{
                   memberNumber: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
+              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
             />
           </div>
           <div className="space-y-2">
@@ -431,7 +438,7 @@ export const AddUserModal: React.FC<{
                   rank: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none text-sm"
+              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none text-sm"
             >
               <option value="">{t("select_rank")}</option>
               {RANKS.map((r) => (
@@ -456,17 +463,18 @@ export const AddUserModal: React.FC<{
                 email: e.target.value,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
             placeholder="example@gmail.com"
           />
         </div>
         <div className="space-y-2">
           <label className="block text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider ml-1">
-            初始密碼 Password
+            初始密碼 Password {sendWelcomeEmail ? "(選填 / Optional)" : ""}
           </label>
           <input
             type="password"
-            required
+            required={!sendWelcomeEmail}
+            minLength={sendWelcomeEmail ? undefined : 6}
             value={newUserProfile.password || ""}
             onChange={(e) =>
               setNewUserProfile({
@@ -474,8 +482,12 @@ export const AddUserModal: React.FC<{
                 password: e.target.value,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
-            placeholder="••••••••"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
+            placeholder={
+              sendWelcomeEmail
+                ? t("initial_password_optional_placeholder")
+                : "••••••••"
+            }
           />
         </div>
         <div className="space-y-2">
@@ -490,25 +502,58 @@ export const AddUserModal: React.FC<{
                 role: e.target.value as UserRole,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
           >
             <option value="user">User (一般使用者)</option>
             <option value="duty_admin">Duty Admin (值勤管理員)</option>
             <option value="admin">Admin (管理員)</option>
           </select>
         </div>
-        <div className="pt-4 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-6 px-6 pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
+
+        <label className="flex items-start gap-3 p-4 rounded-2xl bg-m3-primary/5 border border-m3-primary/15 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={sendWelcomeEmail}
+            onChange={(e) =>
+              setNewUserProfile({
+                ...newUserProfile,
+                sendWelcomeEmail: e.target.checked,
+              })
+            }
+            className="mt-0.5 w-4 h-4 accent-m3-primary rounded cursor-pointer shrink-0"
+          />
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-m3-on-surface">
+              <Mail size={14} className="text-m3-primary shrink-0" />
+              <span>{t("send_welcome_email_label")}</span>
+            </div>
+            <p className="text-[0.6875rem] leading-relaxed text-m3-on-surface-variant">
+              {t("send_welcome_email_hint")}
+            </p>
+          </div>
+        </label>
+
+        <div className="pt-2 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-5 px-5 pb-5 sm:-mx-6 sm:px-6 sm:pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
           <button
             type="submit"
-            className="w-full m3-button-primary py-4 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl transition-all"
+            disabled={isSubmitting}
+            className="w-full m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl transition-all disabled:opacity-60 flex items-center justify-center gap-2"
           >
-            {t("confirm_create_account")}
+            {isSubmitting ? (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                <span>{t("creating_account")}</span>
+              </>
+            ) : (
+              t("confirm_create_account")
+            )}
           </button>
         </div>
       </form>
     </div>
   </div>
-);
+  );
+};
 
 export const EditUserModal: React.FC<{
   editingUser: UserProfile;
@@ -555,7 +600,7 @@ export const EditUserModal: React.FC<{
                 displayName: e.target.value,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all"
           />
         </div>
         <div className="grid grid-cols-2 gap-4">
@@ -574,7 +619,7 @@ export const EditUserModal: React.FC<{
                   memberNumber: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
+              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all text-sm"
             />
           </div>
           <div className="space-y-2">
@@ -589,7 +634,7 @@ export const EditUserModal: React.FC<{
                   rank: e.target.value as any,
                 })
               }
-              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none text-sm"
+              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none text-sm"
             >
               <option value="">{t("select_rank")}</option>
               {RANKS.map((r) => (
@@ -608,7 +653,7 @@ export const EditUserModal: React.FC<{
             type="email"
             disabled
             value={editingUser.email || ""}
-            className="w-full bg-m3-surface-container/50 border border-m3-outline/10 rounded-2xl p-4 text-m3-on-surface-variant font-bold opacity-60 cursor-not-allowed"
+            className="w-full bg-m3-surface-container/50 border border-m3-outline/10 rounded-2xl px-4 py-3 text-m3-on-surface-variant font-bold opacity-60 cursor-not-allowed"
           />
         </div>
         <div className="space-y-2">
@@ -623,17 +668,17 @@ export const EditUserModal: React.FC<{
                 role: e.target.value as UserRole,
               })
             }
-            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
+            className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all appearance-none"
           >
             <option value="user">{t("standard_user")}</option>
             <option value="duty_admin">{t("duty_admin")}</option>
             <option value="admin">{t("admin")}</option>
           </select>
         </div>
-        <div className="pt-4 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-6 px-6 pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
+        <div className="pt-4 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-5 px-5 pb-5 sm:-mx-6 sm:px-6 sm:pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
           <button
             type="submit"
-            className="w-full m3-button-primary py-4 font-bold uppercase tracking-widest text-sm shadow-lg border-none hover:shadow-xl transition-all"
+            className="w-full m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-sm shadow-lg border-none hover:shadow-xl transition-all"
           >
             {t("save_changes")}
           </button>
@@ -746,14 +791,14 @@ export const BulkPasswordModal: React.FC<{
       <div className="flex gap-4 mt-8 shrink-0">
         <button
           onClick={onClose}
-          className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest text-sm active:scale-95 transition-all outline-none border-none"
+          className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest text-sm active:scale-95 transition-all outline-none border-none"
         >
           {t("cancel")}
         </button>
         <button
           onClick={onConfirm}
           disabled={isLocked || selectedBulkUserIds.length === 0}
-          className="flex-1 m3-button-primary py-4 font-bold uppercase tracking-widest text-sm disabled:opacity-50 active:scale-95 transition-all shadow-lg border-none"
+          className="flex-1 m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-sm disabled:opacity-50 active:scale-95 transition-all shadow-lg border-none"
         >
           {t("confirm_bulk_send")} ({selectedBulkUserIds.length})
         </button>
@@ -815,13 +860,13 @@ export const QrCodeModal: React.FC<{
       <div className="flex gap-4">
         <button
           onClick={onPrint}
-          className="flex-1 m3-button-primary py-4 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl active:scale-95 transition-all outline-none border-none"
+          className="flex-1 m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-sm shadow-lg hover:shadow-xl active:scale-95 transition-all outline-none border-none"
         >
           {t("print_qr")}
         </button>
         <button
           onClick={onClose}
-          className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest text-sm active:scale-95 transition-all outline-none border-none"
+          className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest text-sm active:scale-95 transition-all outline-none border-none"
         >
           {t("close")}
         </button>
@@ -876,7 +921,7 @@ export const DeleteEquipmentModal: React.FC<{
         </button>
         <button
           onClick={onClose}
-          className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest border-none"
+          className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest border-none"
         >
           {t("cancel")}
         </button>
@@ -938,13 +983,13 @@ export const ImportConfirmModal: React.FC<{
       <div className="flex flex-col gap-3">
         <button
           onClick={onImportAll}
-          className="w-full m3-button-primary bg-m3-primary text-m3-on-primary py-4 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
+          className="w-full m3-button-primary bg-m3-primary text-m3-on-primary px-6 py-3.5 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
         >
           {t("import_all")}
         </button>
         <button
           onClick={onImportNewOnly}
-          className="w-full m3-button-tonal py-4 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
+          className="w-full m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
         >
           {t("import_new_only")}
         </button>
@@ -1011,7 +1056,7 @@ export const DeleteRecordModal: React.FC<{
         </button>
         <button
           onClick={onClose}
-          className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest border-none text-xs"
+          className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest border-none text-xs"
         >
           {t("cancel")}
         </button>
@@ -1095,7 +1140,7 @@ export const ToggleUserStatusModal: React.FC<{
         </button>
         <button
           onClick={onClose}
-          className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest border-none text-xs"
+          className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest border-none text-xs"
         >
           {t("cancel")}
         </button>
@@ -1148,7 +1193,7 @@ export const AmendPasswordModal: React.FC<{
           <button
             onClick={onConfirm}
             disabled={isAmendingPassword}
-            className="flex-1 m3-button-primary py-4 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
+            className="flex-1 m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
           >
             {isAmendingPassword
               ? `${t("processing")}...`
@@ -1157,7 +1202,7 @@ export const AmendPasswordModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
+            className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
           >
             {t("cancel")}
           </button>
@@ -1218,7 +1263,7 @@ export const FirstTimePasswordModal: React.FC<{
               required
               value={firstTimePassword}
               onChange={(e) => setFirstTimePassword(e.target.value)}
-              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
+              className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
               placeholder="••••••••"
               autoFocus
             />
@@ -1232,7 +1277,7 @@ export const FirstTimePasswordModal: React.FC<{
           <button
             type="submit"
             disabled={isRegisteringFirstTime}
-            className="flex-1 m3-button-primary py-4 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
+            className="flex-1 m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
           >
             {isRegisteringFirstTime
               ? `${t("processing")}...`
@@ -1241,7 +1286,7 @@ export const FirstTimePasswordModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
+            className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
           >
             {t("cancel")}
           </button>

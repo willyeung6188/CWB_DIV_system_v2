@@ -17,10 +17,11 @@ import {
   updateDoc,
   onSnapshot,
 } from "firebase/firestore";
-import { db, auth, adminCreateUser, resetPassword } from "../firebase";
+import { db, auth, adminCreateUser } from "../firebase";
 import { UserProfile, Equipment, UserRole, PushTokenRecord } from "../types";
 import { cn } from "../lib/utils";
 import { sanitizeSpreadsheetCell, generateStrongRandomPassword } from "../lib/sanitize";
+import { sendAdminWelcomeEmail } from "../lib/welcomeEmail";
 import {
   sendPushViaBackendOrFunction,
   showLocalPreviewNotification,
@@ -483,7 +484,14 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
             try {
               const idToken = await auth.currentUser?.getIdToken();
+              const normalizedRole =
+                role === "admin"
+                  ? "admin"
+                  : role === "duty_admin"
+                    ? "duty_admin"
+                    : "user";
               let createdViaServer = false;
+              let welcomeSentByServer = false;
 
               if (idToken) {
                 const resp = await fetch("/api/admin/users/create", {
@@ -495,18 +503,17 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   body: JSON.stringify({
                     email,
                     displayName,
-                    role:
-                      role === "admin"
-                        ? "admin"
-                        : role === "duty_admin"
-                          ? "duty_admin"
-                          : "user",
+                    role: normalizedRole,
                     rank: rank.toUpperCase(),
                     memberNumber,
+                    sendWelcomeEmail: true,
+                    appUrl: window.location.origin,
                   }),
                 });
                 if (resp.ok) {
                   createdViaServer = true;
+                  const respData = await resp.json().catch(() => ({} as any));
+                  welcomeSentByServer = respData?.welcomeEmail?.sent === true;
                 }
               }
 
@@ -518,12 +525,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   uid: newUser.uid,
                   displayName,
                   email,
-                  role:
-                    role === "admin"
-                      ? "admin"
-                      : role === "duty_admin"
-                        ? "duty_admin"
-                        : "user",
+                  role: normalizedRole,
                   rank: rank.toUpperCase(),
                   memberNumber,
                   createdAt: serverTimestamp(),
@@ -531,11 +533,19 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                 });
               }
 
-              // Prompt newly created user to set their own password securely via email link
-              try {
-                await resetPassword(email);
-              } catch (resetErr) {
-                console.warn(`Password setup email skipped for ${email}:`, resetErr);
+              if (!welcomeSentByServer) {
+                // Send branded welcome email with username & password reset link (falls back to Firebase reset email)
+                const mailRes = await sendAdminWelcomeEmail({
+                  email,
+                  displayName,
+                  role: normalizedRole,
+                  rank: rank.toUpperCase(),
+                  memberNumber,
+                  fallbackToFirebaseReset: true,
+                });
+                if (!mailRes.ok) {
+                  console.warn(`Welcome/reset email skipped for ${email}:`, mailRes.error || "Unknown error");
+                }
               }
               successCount++;
             } catch (err) {
@@ -609,7 +619,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
           <button
             onClick={logout}
-            className="m3-button-tonal bg-red-50 text-red-700 hover:bg-red-100 px-5 py-3 flex items-center gap-2.5 shadow-sm border-none text-sm"
+            className="m3-button-tonal bg-red-50 text-red-700 hover:bg-red-100 px-5 py-2.5 flex items-center gap-2.5 shadow-sm border-none text-sm"
           >
             <LogOut size={17} />
             <span>{t("logout_system")}</span>
@@ -648,21 +658,21 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setShowAddUserModal(true)}
-              className="m3-button-primary py-2 px-3 text-sm shadow-sm flex items-center gap-1.5"
+              className="m3-button-primary px-3.5 py-2 text-sm shadow-sm flex items-center gap-1.5"
             >
               <Plus size={14} />
               {t("add_user")}
             </button>
             <button
               onClick={handleExportUsersCSV}
-              className="m3-button-tonal py-2 px-3 text-sm shadow-sm flex items-center gap-1.5 border-none"
+              className="m3-button-tonal px-3.5 py-2 text-sm shadow-sm flex items-center gap-1.5 border-none"
             >
               <FileSpreadsheet size={14} />
               {t("export_users")}
             </button>
             <button
               onClick={() => openPushTestModal()}
-              className="m3-button-tonal bg-sky-50 text-sky-700 hover:bg-sky-100 py-2 px-3 text-sm shadow-sm border-none flex items-center gap-1.5"
+              className="m3-button-tonal bg-sky-50 text-sky-700 hover:bg-sky-100 px-3.5 py-2 text-sm shadow-sm border-none flex items-center gap-1.5"
             >
               <BellRing size={14} />
               {t("admin_push_test_btn")}
@@ -672,7 +682,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                 setSelectedBulkUserIds(users.map((u) => u.uid));
                 setShowBulkPasswordModal(true);
               }}
-              className="m3-button-tonal bg-orange-50 text-orange-700 hover:bg-orange-100 py-2 px-3 text-sm shadow-sm border-none flex items-center gap-1.5"
+              className="m3-button-tonal bg-orange-50 text-orange-700 hover:bg-orange-100 px-3.5 py-2 text-sm shadow-sm border-none flex items-center gap-1.5"
             >
               <Key size={14} />
               {t("bulk_password")}
@@ -818,12 +828,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-m3-surface-container-highest/30 text-[0.625rem] font-bold uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/10">
-                <th className="px-6 py-5">{t("display_name")}</th>
-                <th className="px-6 py-5">{t("member_no")}</th>
-                <th className="px-6 py-5">{t("rank")}</th>
-                <th className="px-6 py-5">{t("email")}</th>
-                <th className="px-6 py-5">{t("role")}</th>
-                <th className="px-6 py-5 text-right">{t("actions")}</th>
+                <th className="px-5 py-3.5">{t("display_name")}</th>
+                <th className="px-5 py-3.5">{t("member_no")}</th>
+                <th className="px-5 py-3.5">{t("rank")}</th>
+                <th className="px-5 py-3.5">{t("email")}</th>
+                <th className="px-5 py-3.5">{t("role")}</th>
+                <th className="px-5 py-3.5 text-right">{t("actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-m3-outline/5">
@@ -832,19 +842,19 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   key={u.uid}
                   className="hover:bg-m3-primary/5 transition-colors group"
                 >
-                  <td className="px-6 py-5 font-bold text-xs md:text-sm text-m3-on-surface">
+                  <td className="px-5 py-3.5 font-bold text-xs md:text-sm text-m3-on-surface">
                     {u.displayName}
                   </td>
-                  <td className="px-6 py-5 text-[0.625rem] md:text-xs font-mono font-bold text-m3-on-surface-variant">
+                  <td className="px-5 py-3.5 text-[0.625rem] md:text-xs font-mono font-bold text-m3-on-surface-variant">
                     {u.memberNumber || "-"}
                   </td>
-                  <td className="px-6 py-5 text-[0.625rem] md:text-xs font-bold text-m3-on-surface-variant">
+                  <td className="px-5 py-3.5 text-[0.625rem] md:text-xs font-bold text-m3-on-surface-variant">
                     {u.rank || "-"}
                   </td>
-                  <td className="px-6 py-5 text-[0.625rem] md:text-xs font-mono opacity-70 text-m3-on-surface-variant">
+                  <td className="px-5 py-3.5 text-[0.625rem] md:text-xs font-mono opacity-70 text-m3-on-surface-variant">
                     {u.email}
                   </td>
-                  <td className="px-6 py-5">
+                  <td className="px-5 py-3.5">
                     <div className="flex flex-col gap-1">
                       <span
                         className={cn(
@@ -877,7 +887,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                       )}
                     </div>
                   </td>
-                  <td className="px-6 py-5 text-right">
+                  <td className="px-5 py-3.5 text-right">
                     <div className="relative inline-block text-left">
                       <button
                         onClick={() =>
@@ -1014,21 +1024,21 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             <button
               onClick={handleMigrateEquipmentIDs}
               disabled={isLocked}
-              className="m3-button-tonal bg-orange-50 text-orange-700 border-none py-2 px-3 text-sm shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+              className="m3-button-tonal bg-orange-50 text-orange-700 border-none px-3.5 py-2 text-sm shadow-sm flex items-center gap-1.5 disabled:opacity-50"
             >
               <RefreshCw size={14} />
               {t("migrate_ids")}
             </button>
             <button
               onClick={handleBatchQrCodes}
-              className="m3-button-tonal py-2 px-3 text-sm shadow-sm flex items-center gap-1.5 border-none"
+              className="m3-button-tonal px-3.5 py-2 text-sm shadow-sm flex items-center gap-1.5 border-none"
             >
               <QrCode size={14} />
               {t("batch_qr")}
             </button>
             <button
               onClick={handleExportCSV}
-              className="m3-button-tonal py-2 px-3 text-sm shadow-sm flex items-center gap-1.5 border-none"
+              className="m3-button-tonal px-3.5 py-2 text-sm shadow-sm flex items-center gap-1.5 border-none"
             >
               <FileDown size={14} />
               {t("export_csv")}
@@ -1046,7 +1056,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   document.getElementById("csv-import-input")?.click()
                 }
                 disabled={isImporting}
-                className="m3-button-tonal py-2 px-3 text-sm shadow-sm flex items-center gap-1.5 border-none"
+                className="m3-button-tonal px-3.5 py-2 text-sm shadow-sm flex items-center gap-1.5 border-none"
               >
                 <Upload size={14} />
                 {isImporting ? t("importing") : t("import_csv")}
@@ -1054,7 +1064,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
             <button
               onClick={() => setShowAddModal(true)}
-              className="m3-button-primary py-2 px-3 text-sm shadow-sm flex items-center gap-1.5 border-none"
+              className="m3-button-primary px-3.5 py-2 text-sm shadow-sm flex items-center gap-1.5 border-none"
             >
               <Plus size={14} />
               {t("add_equipment")}
@@ -1146,11 +1156,11 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-m3-surface-container-highest/30 text-[0.625rem] font-bold uppercase tracking-wider text-m3-on-surface-variant border-b border-m3-outline/10">
-                <th className="px-6 py-5">{t("equipment_code")}</th>
-                <th className="px-6 py-5">{t("name")}</th>
-                <th className="px-6 py-5">{t("category")}</th>
-                <th className="px-6 py-5">{t("status")}</th>
-                <th className="px-6 py-5 text-right">{t("actions")}</th>
+                <th className="px-5 py-3.5">{t("equipment_code")}</th>
+                <th className="px-5 py-3.5">{t("name")}</th>
+                <th className="px-5 py-3.5">{t("category")}</th>
+                <th className="px-5 py-3.5">{t("status")}</th>
+                <th className="px-5 py-3.5 text-right">{t("actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-m3-outline/5">
@@ -1159,19 +1169,19 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   key={item.id}
                   className="hover:bg-m3-primary/5 transition-colors group"
                 >
-                  <td className="px-6 py-5 font-mono text-[0.625rem] md:text-xs font-bold text-m3-on-surface-variant">
+                  <td className="px-5 py-3.5 font-mono text-[0.625rem] md:text-xs font-bold text-m3-on-surface-variant">
                     {item.equipmentCode}
                   </td>
-                  <td className="px-6 py-5 font-bold text-xs md:text-sm text-m3-on-surface">
+                  <td className="px-5 py-3.5 font-bold text-xs md:text-sm text-m3-on-surface">
                     {item.name}
                   </td>
-                  <td className="px-6 py-5 text-[0.625rem] md:text-xs text-m3-on-surface-variant opacity-70 uppercase tracking-wider font-bold">
+                  <td className="px-5 py-3.5 text-[0.625rem] md:text-xs text-m3-on-surface-variant opacity-70 uppercase tracking-wider font-bold">
                     {item.category}
                   </td>
-                  <td className="px-6 py-5">
+                  <td className="px-5 py-3.5">
                     <StatusBadge status={item.status} t={t} />
                   </td>
-                  <td className="px-6 py-5 text-right">
+                  <td className="px-5 py-3.5 text-right">
                     <div className="relative inline-block text-left">
                       <button
                         onClick={() =>
@@ -1355,7 +1365,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   maxLength={150}
                   value={pushTestTitle}
                   onChange={(e) => setPushTestTitle(e.target.value)}
-                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-2.5 text-sm font-bold outline-none"
+                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
                 />
               </div>
 
@@ -1370,7 +1380,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                   maxLength={500}
                   value={pushTestBody}
                   onChange={(e) => setPushTestBody(e.target.value)}
-                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-2.5 text-sm font-medium outline-none resize-none"
+                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-medium outline-none resize-none"
                 />
               </div>
 
@@ -1386,7 +1396,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                       e.target.value as "duties" | "return" | "duty-manage",
                     )
                   }
-                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-2.5 text-sm font-bold outline-none"
+                  className="w-full bg-white border border-m3-outline/20 focus:border-m3-primary rounded-2xl px-4 py-3 text-sm font-bold outline-none"
                 >
                   <option value="duties">{t("nav_duties")} (/?tab=duties)</option>
                   <option value="return">{t("nav_return")} (/?tab=return)</option>

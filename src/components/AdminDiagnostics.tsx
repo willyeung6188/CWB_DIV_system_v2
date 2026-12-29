@@ -449,7 +449,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header Bar */}
-      <div className="bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-2xl bg-m3-primary/15 text-m3-primary flex items-center justify-center">
             <Bug size={24} />
@@ -470,14 +470,14 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               refreshBrowserAndSession();
             }}
             disabled={loadingDiag}
-            className="m3-button-primary py-2.5 px-4 text-xs flex items-center gap-2"
+            className="m3-button-primary px-5 py-2.5 text-xs flex items-center gap-2"
           >
             <RefreshCw size={14} className={cn(loadingDiag && "animate-spin")} />
             {t("debug_run_check")}
           </button>
           <button
             onClick={handleExportReport}
-            className="m3-button-tonal py-2.5 px-4 text-xs flex items-center gap-2"
+            className="m3-button-tonal px-5 py-2.5 text-xs flex items-center gap-2"
           >
             <Download size={14} />
             {t("debug_export_json")}
@@ -494,7 +494,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
 
       {/* Server & Integrations Health */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10 space-y-4">
+        <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Server size={20} className="text-m3-primary" />
@@ -632,7 +632,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
         {/* Auth Session + PWA Cache + Dry Run */}
         <div className="space-y-6">
           {/* Auth & Local Data Card */}
-          <div className="bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10 space-y-3">
+          <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 space-y-3">
             <div className="flex items-center gap-2.5">
               <KeyRound size={20} className="text-m3-primary" />
               <h3 className="font-bold text-base text-m3-on-surface">
@@ -666,7 +666,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
           </div>
 
           {/* PWA Service Worker & Cache */}
-          <div className="bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10 space-y-3">
+          <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <HardDrive size={20} className="text-m3-primary" />
@@ -701,7 +701,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               <button
                 onClick={handleCheckSwUpdate}
                 disabled={cacheBusy || !cacheInfo.swSupported}
-                className="m3-button-tonal py-2 px-3 text-xs flex items-center gap-1.5"
+                className="m3-button-tonal px-3.5 py-2 text-xs flex items-center gap-1.5"
               >
                 <ShieldCheck size={14} />
                 {t("debug_check_sw")}
@@ -709,7 +709,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               <button
                 onClick={handleClearCachesAndReload}
                 disabled={cacheBusy}
-                className="m3-button-tonal bg-red-50 text-red-700 hover:bg-red-100 py-2 px-3 text-xs flex items-center gap-1.5 border-none"
+                className="m3-button-tonal bg-red-50 text-red-700 hover:bg-red-100 px-3.5 py-2 text-xs flex items-center gap-1.5 border-none"
               >
                 <Trash2 size={14} />
                 {t("debug_clear_cache")}
@@ -718,7 +718,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
           </div>
 
           {/* Voucher & PDF Dry-Run */}
-          <div className="bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10 space-y-3">
+          <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 space-y-3">
             <div className="flex items-center gap-2.5">
               <FileText size={20} className="text-m3-primary" />
               <h3 className="font-bold text-base text-m3-on-surface">
@@ -732,7 +732,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               <button
                 onClick={() => handlePdfDryRun("single")}
                 disabled={pdfDryRunBusy}
-                className="m3-button-tonal py-2 px-3 text-xs flex items-center gap-1.5"
+                className="m3-button-tonal px-3.5 py-2 text-xs flex items-center gap-1.5"
               >
                 <Activity size={14} />
                 {t("debug_test_single_pdf")}
@@ -740,7 +740,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
               <button
                 onClick={() => handlePdfDryRun("history")}
                 disabled={pdfDryRunBusy}
-                className="m3-button-tonal py-2 px-3 text-xs flex items-center gap-1.5"
+                className="m3-button-tonal px-3.5 py-2 text-xs flex items-center gap-1.5"
               >
                 <Database size={14} />
                 {t("debug_test_history_pdf")}
@@ -756,7 +756,7 @@ const AdminDiagnostics: React.FC<AdminDiagnosticsProps> = ({
       </div>
 
       {/* Diagnostic Event Buffers */}
-      <div className="bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10 space-y-4">
+      <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Terminal size={20} className="text-m3-primary" />

@@ -75,7 +75,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                 name: e.target.value,
               })
             }
-            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
             placeholder={t("uniform_remarks_placeholder")}
           />
         </div>
@@ -155,7 +155,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                       .filter((s) => s !== ""),
                   })
                 }
-                className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+                className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
                 placeholder="S, M, L, XL"
               />
             </div>
@@ -173,7 +173,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                 category: e.target.value as UniformCategory,
               })
             }
-            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
+            className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
           >
             <option value="Member">MEMBER ({t("member")})</option>
             <option value="Officer">OFFICER ({t("officer")})</option>
@@ -201,7 +201,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                   stock: parseInt(e.target.value) || 0,
                 })
               }
-              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
             />
           </div>
           <div>
@@ -218,7 +218,7 @@ export const AddUniformModal: React.FC<AddUniformModalProps> = ({
                   unit: e.target.value,
                 })
               }
-              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
               placeholder="pc / pair / pcs"
             />
           </div>
@@ -276,7 +276,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 name: e.target.value,
               })
             }
-            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
           />
         </div>
         <div>
@@ -291,7 +291,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 category: e.target.value as UniformCategory,
               })
             }
-            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
+            className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold bg-white"
           >
             <option value="Member">Member ({t("member")})</option>
             <option value="Officer">Officer ({t("officer")})</option>
@@ -319,7 +319,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                   stock: parseInt(e.target.value) || 0,
                 })
               }
-              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
             />
           </div>
           <div>
@@ -336,7 +336,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                   unit: e.target.value,
                 })
               }
-              className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+              className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
             />
           </div>
         </div>
@@ -419,7 +419,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                       .filter((s) => s !== ""),
                   })
                 }
-                className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+                className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
                 placeholder="S, M, L, XL"
               />
             </div>
@@ -439,7 +439,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 remarks: e.target.value,
               })
             }
-            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
             placeholder={t("uniform_remarks_placeholder")}
           />
         </div>
@@ -457,7 +457,7 @@ export const EditUniformModal: React.FC<EditUniformModalProps> = ({
                 exchangeWarning: e.target.value,
               })
             }
-            className="w-full border-2 border-m3-outline/40 p-3 focus:outline-none focus:bg-gray-50 font-bold"
+            className="w-full border-2 border-m3-outline/40 px-4 py-3 focus:outline-none focus:bg-gray-50 font-bold"
             placeholder={t("exchange_warning_placeholder")}
           />
         </div>
@@ -554,7 +554,7 @@ export const UniformReversalVoucherModal: React.FC<
 
       <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
         <div className="space-y-8">
-          <div className="bg-gray-50 rounded-[32px] p-8 border border-gray-100">
+          <div className="bg-gray-50 rounded-[32px] p-5 sm:p-6 border border-gray-100">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
                 <label className="block text-[0.625rem] font-black text-gray-400 uppercase tracking-widest mb-2">
@@ -741,7 +741,7 @@ export const UniformReversalVoucherModal: React.FC<
                   generalRemarks: e.target.value,
                 })
               }
-              className="w-full bg-gray-50 border border-gray-100 rounded-[24px] p-6 font-bold focus:bg-white focus:border-amber-500 transition-all outline-none"
+              className="w-full bg-gray-50 border border-gray-100 rounded-[24px] px-4 py-3 font-bold focus:bg-white focus:border-amber-500 transition-all outline-none"
               rows={3}
             />
           </div>

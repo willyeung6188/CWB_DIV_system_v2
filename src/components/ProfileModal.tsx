@@ -55,7 +55,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                   required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
+                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
                   placeholder="••••••••"
                 />
                 <div className="absolute right-4 top-1/2 -translate-y-1/2 text-m3-on-surface-variant/30 group-focus-within:text-m3-primary transition-colors">
@@ -76,7 +76,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                   required
                   value={profileNewPassword}
                   onChange={(e) => setProfileNewPassword(e.target.value)}
-                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
+                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
                   placeholder="••••••••"
                 />
                 <div className="absolute right-4 top-1/2 -translate-y-1/2 text-m3-on-surface-variant/30 group-focus-within:text-m3-primary transition-colors">
@@ -95,7 +95,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                   required
                   value={profileConfirmPassword}
                   onChange={(e) => setProfileConfirmPassword(e.target.value)}
-                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl p-4 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
+                  className="w-full bg-m3-surface-container border border-m3-outline/20 rounded-2xl px-4 py-3 focus:outline-none focus:border-m3-primary font-bold shadow-sm transition-all focus:ring-1 focus:ring-m3-primary/30"
                   placeholder="••••••••"
                 />
                 <div className="absolute right-4 top-1/2 -translate-y-1/2 text-m3-on-surface-variant/30 group-focus-within:text-m3-primary transition-colors">
@@ -105,18 +105,18 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
           </div>
 
-          <div className="flex gap-4 pt-4 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-6 px-6 pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
+          <div className="flex gap-4 pt-4 sticky bottom-0 bg-m3-surface-container md:bg-transparent -mx-5 px-5 pb-5 sm:-mx-6 sm:px-6 sm:pb-6 md:pb-0 md:mx-0 md:px-0 md:relative">
             <button
               type="submit"
               disabled={isUpdatingProfile}
-              className="flex-1 m3-button-primary py-4 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
+              className="flex-1 m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-xs shadow-lg active:scale-95 transition-all border-none"
             >
               {isUpdatingProfile ? t("processing") : `${t("update")} Update`}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 m3-button-tonal py-4 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
+              className="flex-1 m3-button-tonal px-6 py-3.5 font-bold uppercase tracking-widest text-xs active:scale-95 transition-all border-none"
             >
               {t("cancel")}
             </button>

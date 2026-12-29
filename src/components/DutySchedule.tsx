@@ -613,7 +613,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
           </p>
         </button>
 
-        <div className="text-left p-4 md:p-5 rounded-3xl border border-m3-outline/10 bg-white shadow-sm">
+        <div className="text-left p-5 sm:p-6 rounded-3xl border border-m3-outline/10 bg-white shadow-sm">
           <p className="text-[0.6875rem] font-bold text-m3-on-surface-variant uppercase tracking-wider">
             {t("duty_stat_next7")}
           </p>
@@ -624,7 +624,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
       </div>
 
       {/* Filters + Search + Timeline Range */}
-      <div data-tour-id="tour-duty-filters" className="bg-white rounded-[28px] border border-m3-outline/10 p-4 md:p-5 shadow-sm space-y-3.5">
+      <div data-tour-id="tour-duty-filters" className="bg-white rounded-[28px] border border-m3-outline/10 p-5 sm:p-6 shadow-sm space-y-3.5">
         <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between">
           <div className="flex flex-wrap gap-1.5 bg-m3-surface-container p-1 rounded-2xl w-fit">
             {(["upcoming", "mine", "past"] as ScheduleFilter[]).map((tab) => (
@@ -658,7 +658,7 @@ const DutySchedule: React.FC<DutyScheduleProps> = ({
               placeholder={t("duty_search_placeholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-m3-surface-container border border-m3-outline/15 focus:bg-white focus:border-m3-primary rounded-2xl pl-10 pr-10 py-2.5 text-sm font-semibold outline-none transition-all"
+              className="w-full bg-m3-surface-container border border-m3-outline/15 focus:bg-white focus:border-m3-primary rounded-2xl pl-10 pr-10 py-3 text-sm font-semibold outline-none transition-all"
             />
             {search && (
               <button

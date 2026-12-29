@@ -13,6 +13,11 @@ import {
   requireAdmin,
   verifyFirebaseToken,
 } from "../middleware/auth.ts";
+import {
+  buildWelcomeEmailContent,
+  sanitizeAppOriginUrl,
+  sendResendEmailWithFallback,
+} from "../services/email.ts";
 import { isGoogleSheetsConfigured } from "../services/sheets.ts";
 import {
   isTelegramConfigured,
@@ -25,6 +30,7 @@ import {
 } from "../utils/diagnostics.ts";
 import {
   extractCleanEmail,
+  isValidEmailAddress,
   isValidGasWebhookUrl,
   isValidUidOrEmailParam,
   sanitizeSingleLine,
@@ -34,6 +40,97 @@ import {
 const getGasWebhookUrl = (): string => {
   const url = stripOuterQuotes(process.env.GAS_WEBHOOK_URL || "");
   return isValidGasWebhookUrl(url) ? url : "";
+};
+
+const generatePasswordResetLinkSafe = async (
+  email: string,
+  continueUrl: string,
+): Promise<string> => {
+  const adminAuth = getAdminAuth();
+  if (continueUrl) {
+    try {
+      return await adminAuth.generatePasswordResetLink(email, {
+        url: continueUrl,
+      });
+    } catch (err: any) {
+      const code = String(err?.code || "");
+      if (
+        code !== "auth/unauthorized-continue-uri" &&
+        code !== "auth/invalid-continue-uri"
+      ) {
+        throw err;
+      }
+    }
+  }
+  return await adminAuth.generatePasswordResetLink(email);
+};
+
+const sendWelcomeEmailForUser = async (params: {
+  email: string;
+  displayName: string;
+  role?: string;
+  rank?: string;
+  memberNumber?: string;
+  appUrl?: string;
+}): Promise<{
+  sent: boolean;
+  configured: boolean;
+  recipient?: string;
+  id?: string;
+  status?: number;
+  error?: string;
+}> => {
+  const apiKey = stripOuterQuotes(process.env.RESEND_API_KEY || "");
+  if (!apiKey) {
+    return { sent: false, configured: false };
+  }
+
+  const resetLink = await generatePasswordResetLinkSafe(
+    params.email,
+    params.appUrl || "",
+  );
+
+  const { subject, html, text } = buildWelcomeEmailContent({
+    displayName: params.displayName,
+    email: params.email,
+    resetLink,
+    role: params.role,
+    rank: params.rank,
+    memberNumber: params.memberNumber,
+    appUrl: params.appUrl,
+  });
+
+  // Never CC anyone on welcome emails containing a personal password reset link.
+  const sendResult = await sendResendEmailWithFallback({
+    apiKey,
+    to: [params.email],
+    cc: [],
+    subject,
+    html,
+    text,
+  });
+
+  if (!sendResult.ok) {
+    recordServerDiagnosticEvent({
+      level: "error",
+      category: "resend",
+      status: sendResult.status,
+      message: `Resend welcome email failed: ${sendResult.error}`,
+    });
+    return {
+      sent: false,
+      configured: true,
+      status: sendResult.status || 502,
+      error: sendResult.error || "Welcome email delivery failed.",
+    };
+  }
+
+  return {
+    sent: true,
+    configured: true,
+    recipient: params.email,
+    id: sendResult.id,
+  };
 };
 
 export const registerAdminAndGasRoutes = (
@@ -54,9 +151,21 @@ export const registerAdminAndGasRoutes = (
         rawRole === "admin" || rawRole === "duty_admin" ? rawRole : "user";
       const rank = sanitizeSingleLine(req.body?.rank, 20).toUpperCase();
       const memberNumber = sanitizeSingleLine(req.body?.memberNumber, 40);
+      const customPassword =
+        typeof req.body?.password === "string" ? req.body.password : "";
+      const shouldSendWelcome = req.body?.sendWelcomeEmail === true;
+      const appUrl =
+        sanitizeAppOriginUrl(req.body?.appUrl) ||
+        sanitizeAppOriginUrl(req.headers.origin) ||
+        sanitizeAppOriginUrl(process.env.APP_URL);
 
       if (!email || !displayName) {
         res.status(400).json({ error: "Valid email and displayName are required." });
+        return;
+      }
+
+      if (customPassword && customPassword.length < 6) {
+        res.status(400).json({ error: "Password must be at least 6 characters." });
         return;
       }
 
@@ -70,10 +179,11 @@ export const registerAdminAndGasRoutes = (
           uid = existing.uid;
         } catch (lookupErr: any) {
           if (lookupErr?.code !== "auth/user-not-found") throw lookupErr;
-          const randomPassword = `${crypto.randomBytes(18).toString("base64url")}A1!`;
+          const initialPassword =
+            customPassword || `${crypto.randomBytes(18).toString("base64url")}A1!`;
           const created = await auth.createUser({
             email,
-            password: randomPassword,
+            password: initialPassword,
             displayName,
             disabled: false,
           });
@@ -97,10 +207,135 @@ export const registerAdminAndGasRoutes = (
             { merge: true },
           );
 
-        res.json({ success: true, uid, email, displayName, role });
+        let welcomeEmail:
+          | { sent: boolean; configured: boolean; error?: string; id?: string }
+          | undefined;
+        if (shouldSendWelcome) {
+          try {
+            const result = await sendWelcomeEmailForUser({
+              email,
+              displayName,
+              role,
+              rank,
+              memberNumber,
+              appUrl,
+            });
+            welcomeEmail = {
+              sent: result.sent,
+              configured: result.configured,
+              ...(result.error ? { error: result.error } : {}),
+              ...(result.id ? { id: result.id } : {}),
+            };
+          } catch (mailErr: any) {
+            welcomeEmail = {
+              sent: false,
+              configured: Boolean(stripOuterQuotes(process.env.RESEND_API_KEY || "")),
+              error: sanitizeSingleLine(mailErr?.message || "Welcome email failed", 180),
+            };
+          }
+        }
+
+        res.json({
+          success: true,
+          uid,
+          email,
+          displayName,
+          role,
+          ...(welcomeEmail ? { welcomeEmail } : {}),
+        });
       } catch (err: any) {
         console.error("[admin/users/create] error:", err?.message || err);
         res.status(500).json({ error: err?.message || "Failed to create user." });
+      }
+    },
+  );
+
+  // Admin: send a welcome email with username and password reset link to an existing user
+  app.post(
+    "/api/admin/users/welcome-email",
+    verifyFirebaseToken,
+    requireAdmin,
+    sensitiveActionLimiter,
+    async (req: AuthenticatedRequest, res: express.Response) => {
+      const email = extractCleanEmail(req.body?.email || "");
+      if (!email || !isValidEmailAddress(email)) {
+        res.status(400).json({ sent: false, error: "Valid recipient email is required." });
+        return;
+      }
+
+      const apiKey = stripOuterQuotes(process.env.RESEND_API_KEY || "");
+      if (!apiKey) {
+        res.json({ sent: false, configured: false });
+        return;
+      }
+
+      try {
+        const adminAuth = getAdminAuth();
+        let authUser;
+        try {
+          authUser = await adminAuth.getUserByEmail(email);
+        } catch (lookupErr: any) {
+          if (lookupErr?.code === "auth/user-not-found") {
+            res.status(404).json({
+              sent: false,
+              configured: true,
+              error: "User not found in Firebase Auth.",
+            });
+            return;
+          }
+          throw lookupErr;
+        }
+
+        const displayName =
+          sanitizeSingleLine(req.body?.displayName, 100) ||
+          sanitizeSingleLine(authUser.displayName, 100) ||
+          email;
+        const rawRole = sanitizeSingleLine(req.body?.role || "user", 20);
+        const role =
+          rawRole === "admin" || rawRole === "duty_admin" ? rawRole : "user";
+        const rank = sanitizeSingleLine(req.body?.rank, 20).toUpperCase();
+        const memberNumber = sanitizeSingleLine(req.body?.memberNumber, 40);
+        const appUrl =
+          sanitizeAppOriginUrl(req.body?.appUrl) ||
+          sanitizeAppOriginUrl(req.headers.origin) ||
+          sanitizeAppOriginUrl(process.env.APP_URL);
+
+        const result = await sendWelcomeEmailForUser({
+          email,
+          displayName,
+          role,
+          rank,
+          memberNumber,
+          appUrl,
+        });
+
+        if (!result.sent) {
+          res.status(result.status || 502).json({
+            sent: false,
+            configured: result.configured,
+            error: result.error || "Failed to send welcome email.",
+          });
+          return;
+        }
+
+        res.json({
+          sent: true,
+          configured: true,
+          recipient: result.recipient,
+          id: result.id,
+        });
+      } catch (err: any) {
+        console.error("[admin/users/welcome-email] error:", err?.message || err);
+        recordServerDiagnosticEvent({
+          level: "error",
+          category: "resend",
+          message: `Welcome email error: ${err?.message || "unknown"}`,
+        });
+        res.status(500).json({
+          sent: false,
+          configured: true,
+          error: sanitizeSingleLine(err?.message || "Failed to send welcome email.", 180),
+        });
       }
     },
   );

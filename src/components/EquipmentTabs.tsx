@@ -67,7 +67,7 @@ export const EquipmentInventoryTab: React.FC<EquipmentInventoryTabProps> = ({
 }) => (
   <div className="space-y-8">
     {/* Controls */}
-    <div className="flex flex-col lg:flex-row gap-6 justify-between items-start lg:items-center bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10">
+    <div className="flex flex-col lg:flex-row gap-6 justify-between items-start lg:items-center bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10">
       <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto">
         <div className="relative group flex-grow sm:flex-grow-0">
           <Search
@@ -336,7 +336,7 @@ export const EquipmentBorrowTab: React.FC<EquipmentBorrowTabProps> = ({
     {selectedItemForAction && selectedItemForAction.status === "available" && (
       <div
         id="selected-item-area"
-        className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 animate-in zoom-in-95 duration-300 mb-6 relative overflow-hidden"
+        className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 animate-in zoom-in-95 duration-300 mb-6 relative overflow-hidden"
       >
         <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
         <div className="flex items-center justify-between mb-8 relative z-10">
@@ -406,7 +406,7 @@ export const EquipmentBorrowTab: React.FC<EquipmentBorrowTabProps> = ({
               if (success) setSelectedItemForAction(null);
             }}
             disabled={isLocked}
-            className="m3-button-primary px-6 md:px-10 py-4 font-bold text-base md:text-lg flex items-center gap-2 md:gap-3 disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg w-full md:w-auto justify-center"
+            className="m3-button-primary px-6 py-3.5 font-bold text-base md:text-lg flex items-center gap-2 md:gap-3 disabled:opacity-30 disabled:cursor-not-allowed group shadow-lg w-full md:w-auto justify-center"
           >
             {t("confirm_borrow")}
             <ArrowRight className="group-hover:translate-x-1 transition-transform" />
@@ -445,7 +445,7 @@ export const EquipmentBorrowTab: React.FC<EquipmentBorrowTabProps> = ({
                 </div>
                 <button
                   onClick={() => setSelectedItemForAction(item)}
-                  className="m3-button-primary py-2 px-4 text-sm font-bold uppercase tracking-widest shadow-sm shrink-0"
+                  className="m3-button-primary px-3.5 py-2 text-sm font-bold uppercase tracking-widest shadow-sm shrink-0"
                 >
                   {t("select")}
                 </button>
@@ -493,7 +493,7 @@ export const EquipmentReturnTab: React.FC<EquipmentReturnTabProps> = ({
   <div className="space-y-8">
     <div
       data-tour-id="tour-return-identity-card"
-      className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden"
+      className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 relative overflow-hidden"
     >
       <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
       <div className="flex items-center justify-between mb-8 relative z-10">
@@ -519,7 +519,7 @@ export const EquipmentReturnTab: React.FC<EquipmentReturnTabProps> = ({
                 returnDate: new Date().toISOString().split("T")[0],
               });
             }}
-            className="m3-button-tonal py-2.5 px-5 text-xs font-bold flex items-center gap-2 group"
+            className="m3-button-tonal px-5 py-2.5 text-xs font-bold flex items-center gap-2 group"
           >
             <RotateCcw
               size={14}
@@ -537,7 +537,7 @@ export const EquipmentReturnTab: React.FC<EquipmentReturnTabProps> = ({
                 });
               }
             }}
-            className="m3-button-primary py-2.5 px-5 text-xs font-bold flex items-center gap-2"
+            className="m3-button-primary px-5 py-2.5 text-xs font-bold flex items-center gap-2"
           >
             <UserIcon size={14} />
             {t("self_return")}
@@ -555,7 +555,7 @@ export const EquipmentReturnTab: React.FC<EquipmentReturnTabProps> = ({
             onChange={(e) =>
               setReturnContext({ ...returnContext, rank: e.target.value })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
           >
             <option value="">{t("select_rank")}</option>
             {RANKS.map((r) => (
@@ -578,7 +578,7 @@ export const EquipmentReturnTab: React.FC<EquipmentReturnTabProps> = ({
                 memberNumber: e.target.value,
               })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
         <div data-tour-id="tour-return-date-field" className="space-y-2">
@@ -594,7 +594,7 @@ export const EquipmentReturnTab: React.FC<EquipmentReturnTabProps> = ({
                 returnDate: e.target.value,
               })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
       </div>
@@ -603,7 +603,7 @@ export const EquipmentReturnTab: React.FC<EquipmentReturnTabProps> = ({
     {selectedItemForAction && selectedItemForAction.status === "borrowed" && (
       <div
         id="selected-item-area"
-        className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 animate-in zoom-in-95 duration-300 mb-6 relative overflow-hidden"
+        className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 animate-in zoom-in-95 duration-300 mb-6 relative overflow-hidden"
       >
         <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 rounded-full -mr-16 -mt-16 blur-2xl" />
         <div className="flex items-center justify-between mb-8 relative z-10">
@@ -823,7 +823,7 @@ export const EquipmentQrScanTab: React.FC<EquipmentQrScanTabProps> = ({
       t={t}
     />
 
-    <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
+    <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 relative overflow-hidden">
       <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
       <div className="flex items-center gap-4 mb-8 relative z-10">
         <div className="w-12 h-12 bg-m3-primary text-m3-on-primary flex items-center justify-center rounded-2xl shadow-md">
@@ -855,7 +855,7 @@ export const EquipmentQrScanTab: React.FC<EquipmentQrScanTabProps> = ({
 
         <div data-tour-id="tour-qr-result-panel" className="space-y-6">
           {scannedItem ? (
-            <div className="bg-m3-surface-container-low rounded-[32px] p-8 space-y-6 animate-in zoom-in-95 duration-500 relative overflow-hidden flex flex-col h-full shadow-sm border border-m3-outline/10">
+            <div className="bg-m3-surface-container-low rounded-[32px] p-5 sm:p-6 space-y-6 animate-in zoom-in-95 duration-500 relative overflow-hidden flex flex-col h-full shadow-sm border border-m3-outline/10">
               <div className="absolute top-0 right-0 w-24 h-24 bg-m3-primary/5 rounded-full -mr-12 -mt-12 blur-xl" />
               <div className="flex justify-between items-start relative z-10">
                 <div className="space-y-1">
@@ -924,7 +924,7 @@ export const EquipmentQrScanTab: React.FC<EquipmentQrScanTabProps> = ({
                 {scannedItem.status === "available" ? (
                   <button
                     onClick={() => onBorrow(scannedItem)}
-                    className="m3-button-primary w-full py-4 font-bold uppercase tracking-widest shadow-lg flex items-center justify-center gap-3 group"
+                    className="m3-button-primary w-full px-6 py-3.5 font-bold uppercase tracking-widest shadow-lg flex items-center justify-center gap-3 group"
                   >
                     {t("select_to_borrow")}
                     <ArrowRight className="group-hover:translate-x-1 transition-transform" />
@@ -964,7 +964,7 @@ export const EquipmentQrScanTab: React.FC<EquipmentQrScanTabProps> = ({
                       userProfile?.role === "admin") && (
                       <button
                         onClick={() => onGoToReturn(scannedItem)}
-                        className="m3-button-tonal w-full py-4 font-bold uppercase tracking-widest shadow-md flex items-center justify-center gap-3 group border-none"
+                        className="m3-button-tonal w-full px-6 py-3.5 font-bold uppercase tracking-widest shadow-md flex items-center justify-center gap-3 group border-none"
                       >
                         {t("return_voucher_label")}
                         <ArrowLeftRight className="group-hover:rotate-180 transition-transform duration-500" />
@@ -975,7 +975,7 @@ export const EquipmentQrScanTab: React.FC<EquipmentQrScanTabProps> = ({
               </div>
             </div>
           ) : (
-            <div className="h-full flex flex-col items-center justify-center border-2 border-dashed border-m3-outline/20 rounded-[32px] p-12 text-center bg-m3-surface/30">
+            <div className="h-full flex flex-col items-center justify-center border-2 border-dashed border-m3-outline/20 rounded-[32px] p-5 sm:p-6 text-center bg-m3-surface/30">
               <div className="w-20 h-20 bg-m3-surface-container-high rounded-full flex items-center justify-center mb-6 shadow-inner">
                 <QrCode
                   size={40}
@@ -1028,7 +1028,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
     {/* Identity Verification */}
     <div
       data-tour-id="tour-extend-identity-card"
-      className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden"
+      className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 relative overflow-hidden"
     >
       <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
       <div className="flex items-center justify-between mb-8 relative z-10">
@@ -1055,7 +1055,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
                 newDutyMatter: "",
               });
             }}
-            className="m3-button-tonal py-2.5 px-5 text-xs font-bold flex items-center gap-2 group"
+            className="m3-button-tonal px-5 py-2.5 text-xs font-bold flex items-center gap-2 group"
           >
             <RotateCcw
               size={14}
@@ -1073,7 +1073,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
                 });
               }
             }}
-            className="m3-button-primary py-2.5 px-5 text-xs font-bold flex items-center gap-2"
+            className="m3-button-primary px-5 py-2.5 text-xs font-bold flex items-center gap-2"
           >
             <UserIcon size={14} />
             {t("fill_myself")}
@@ -1091,7 +1091,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
             onChange={(e) =>
               setExtendContext({ ...extendContext, rank: e.target.value })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
           >
             <option value="">{t("select_rank")}</option>
             {RANKS.map((r) => (
@@ -1114,7 +1114,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
                 memberNumber: e.target.value,
               })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
       </div>
@@ -1123,7 +1123,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
     {/* Extension Details */}
     <div
       data-tour-id="tour-extend-details-card"
-      className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden"
+      className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 relative overflow-hidden"
     >
       <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 rounded-full -mr-16 -mt-16 blur-2xl" />
       <div className="flex items-center gap-4 mb-8 relative z-10">
@@ -1154,7 +1154,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
                 newDutyDate: e.target.value,
               })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
         <div className="space-y-2">
@@ -1171,7 +1171,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
               })
             }
             placeholder={t("extend_duty_placeholder")}
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
       </div>
@@ -1206,7 +1206,7 @@ export const EquipmentExtendTab: React.FC<EquipmentExtendTabProps> = ({
           .map((record) => (
             <div
               key={record.id}
-              className="bg-m3-surface-container-low rounded-[32px] p-6 group transition-all flex flex-col justify-between shadow-sm hover:shadow-md border border-m3-outline/5 relative overflow-hidden"
+              className="bg-m3-surface-container-low rounded-[32px] p-5 sm:p-6 group transition-all flex flex-col justify-between shadow-sm hover:shadow-md border border-m3-outline/5 relative overflow-hidden"
             >
               <div className="absolute top-0 right-0 w-16 h-16 bg-m3-primary/5 rounded-full -mr-8 -mt-8 blur-xl opacity-0 group-hover:opacity-100 transition-opacity" />
               <div className="relative z-10">
@@ -1306,7 +1306,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
     {/* Step 1: Original Borrower */}
     <div
       data-tour-id="tour-exchange-card"
-      className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden"
+      className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 relative overflow-hidden"
     >
       <div className="absolute top-0 right-0 w-32 h-32 bg-m3-primary/5 rounded-full -mr-16 -mt-16 blur-2xl" />
       <div className="flex items-center justify-between mb-8 relative z-10">
@@ -1332,7 +1332,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                 originalMemberNumber: "",
               });
             }}
-            className="m3-button-tonal py-2.5 px-5 text-xs font-bold flex items-center gap-2 group"
+            className="m3-button-tonal px-5 py-2.5 text-xs font-bold flex items-center gap-2 group"
           >
             <RotateCcw
               size={14}
@@ -1350,7 +1350,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                 });
               }
             }}
-            className="m3-button-primary py-2.5 px-5 text-xs font-bold flex items-center gap-2"
+            className="m3-button-primary px-5 py-2.5 text-xs font-bold flex items-center gap-2"
           >
             <UserIcon size={14} />
             {t("fill_myself_borrower")}
@@ -1374,7 +1374,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                 originalRank: e.target.value,
               })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
           >
             <option value="">{t("select_rank")}</option>
             {RANKS.map((r) => (
@@ -1397,12 +1397,12 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                 originalMemberNumber: e.target.value,
               })
             }
-            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+            className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
           />
         </div>
         <button
           onClick={onSearchExchangeItems}
-          className="m3-button-primary py-4 px-6 font-bold uppercase tracking-widest text-xs flex items-center justify-center gap-2"
+          className="m3-button-primary px-6 py-3.5 font-bold uppercase tracking-widest text-xs flex items-center justify-center gap-2"
         >
           <Search size={16} />
           {t("load_items")}
@@ -1487,7 +1487,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
 
     {/* Step 2: Receiver */}
     {exchangeOriginalBorrowerItems.length > 0 && (
-      <div className="bg-m3-surface-container rounded-[32px] p-8 shadow-sm border border-m3-outline/10 relative overflow-hidden">
+      <div className="bg-m3-surface-container rounded-[32px] p-5 sm:p-6 shadow-sm border border-m3-outline/10 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 rounded-full -mr-16 -mt-16 blur-2xl" />
         <div className="flex items-center justify-between mb-8 relative z-10">
           <div className="flex items-center gap-4">
@@ -1512,7 +1512,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                   receiverMemberNumber: "",
                 });
               }}
-              className="m3-button-tonal py-2.5 px-5 text-xs font-bold flex items-center gap-2 group"
+              className="m3-button-tonal px-5 py-2.5 text-xs font-bold flex items-center gap-2 group"
             >
               <RotateCcw
                 size={14}
@@ -1530,7 +1530,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                   });
                 }
               }}
-              className="m3-button-primary py-2.5 px-5 text-xs font-bold flex items-center gap-2"
+              className="m3-button-primary px-5 py-2.5 text-xs font-bold flex items-center gap-2"
             >
               <UserIcon size={14} />
               {t("fill_myself_receiver")}
@@ -1551,7 +1551,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                   receiverRank: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
+              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all appearance-none shadow-sm"
             >
               <option value="">{t("select_rank")}</option>
               {RANKS.map((r) => (
@@ -1574,7 +1574,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                   receiverMemberNumber: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
             />
           </div>
           <div className="space-y-2">
@@ -1590,7 +1590,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                   dutyDate: e.target.value,
                 })
               }
-              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
             />
           </div>
           <div className="space-y-2">
@@ -1607,7 +1607,7 @@ export const EquipmentExchangeTab: React.FC<EquipmentExchangeTabProps> = ({
                 })
               }
               placeholder={t("duty_placeholder")}
-              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-4 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
+              className="w-full bg-m3-surface border border-m3-outline/20 rounded-2xl px-4 py-3 font-bold focus:border-m3-primary focus:ring-1 focus:ring-m3-primary outline-none transition-all shadow-sm"
             />
           </div>
         </div>
