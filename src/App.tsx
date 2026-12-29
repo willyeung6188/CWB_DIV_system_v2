@@ -684,6 +684,15 @@ function AppContent() {
   };
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [expandedSidebarSection, setExpandedSidebarSection] = useState<
+    "theme" | "fontSize" | null
+  >(null);
+
+  useEffect(() => {
+    if (!isSidebarOpen) {
+      setExpandedSidebarSection(null);
+    }
+  }, [isSidebarOpen]);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterCategory, setFilterCategory] = useState("All");
   const [filterStatus, setFilterStatus] = useState<EquipmentStatus | "All">(
@@ -5857,12 +5866,12 @@ function AppContent() {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed top-0 left-0 h-full w-72 bg-m3-surface-container border-r border-m3-outline/10 z-50 pt-safe pb-safe transition-transform duration-300 ease-in-out transform",
+          "fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-m3-surface-container border-r border-m3-outline/10 z-50 pt-safe pb-safe pl-safe transition-transform duration-300 ease-in-out transform",
           isSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
         )}
       >
         <div className="h-full flex flex-col">
-          <div className="p-6 border-b border-m3-outline/10 flex items-center justify-between shrink-0">
+          <div className="px-5 py-4 border-b border-m3-outline/10 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
               <div className="bg-m3-primary p-2 rounded-xl text-m3-on-primary shadow-sm">
                 <Package className="w-5 h-5" />
@@ -5879,7 +5888,8 @@ function AppContent() {
             </button>
           </div>
 
-          <nav className="flex-grow p-4 space-y-6 overflow-y-auto m3-scrollbar">
+          <div className="flex-1 min-h-0 flex flex-col overflow-y-auto m3-scrollbar [@media(min-height:680px)]:overflow-hidden">
+            <nav className="p-4 space-y-5 shrink-0 [@media(min-height:680px)]:shrink [@media(min-height:680px)]:flex-1 [@media(min-height:680px)]:min-h-0 [@media(min-height:680px)]:overflow-y-auto m3-scrollbar">
             {/* Operations Group */}
             <div className="space-y-1">
               <p className="px-4 text-xs font-bold text-m3-on-surface-variant/40 uppercase tracking-[0.2em] mb-2">
@@ -6124,100 +6134,159 @@ function AppContent() {
                 )}
               </div>
             )}
-          </nav>
+            </nav>
 
-          <div className="p-6 border-t border-m3-outline/10 bg-m3-surface-container shrink-0">
-            <div className="flex items-center gap-3 mb-6 px-2">
-              <div className="w-10 h-10 bg-m3-primary-container text-m3-on-primary-container flex items-center justify-center rounded-full shadow-sm font-bold text-xs">
-                {user.displayName?.charAt(0) || "U"}
+            <div className="mt-auto p-4 border-t border-m3-outline/10 bg-m3-surface-container shrink-0">
+              <div className="flex items-center gap-3 mb-3.5 px-1.5">
+                <div className="w-9 h-9 bg-m3-primary-container text-m3-on-primary-container flex items-center justify-center rounded-full shadow-sm font-bold text-xs shrink-0">
+                  {user.displayName?.charAt(0) || "U"}
+                </div>
+                <div className="overflow-hidden">
+                  <p className="text-sm font-bold text-m3-on-surface truncate">
+                    {user.displayName}
+                  </p>
+                  <p className="text-xs text-m3-on-surface-variant uppercase font-bold tracking-wider">
+                    {userProfile?.role}
+                  </p>
+                </div>
               </div>
-              <div className="overflow-hidden">
-                <p className="text-sm font-bold text-m3-on-surface truncate">
-                  {user.displayName}
-                </p>
-                <p className="text-xs text-m3-on-surface-variant uppercase font-bold tracking-wider">
-                  {userProfile?.role}
-                </p>
-              </div>
-            </div>
-            {/* Appearance Selector (Mobile & Desktop) */}
-            <div className="mb-3 rounded-2xl bg-white dark:bg-m3-surface-container-high border border-m3-outline/10 p-3 space-y-2 shadow-xs">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="text-[0.6875rem] font-bold text-m3-on-surface-variant">
-                  {t("theme_label")}
-                </span>
-                <span className="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
-                  {t(
-                    themeOptions.find((opt) => opt.id === themePreference)
-                      ?.labelKey || "theme_light",
-                  )}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-1 bg-m3-surface-container p-1 rounded-xl">
-                {themeOptions.map((opt) => {
-                  const Icon = opt.icon;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setThemePreference(opt.id)}
-                      aria-label={`${t("theme_label")}: ${t(opt.labelKey)}`}
-                      className={cn(
-                        "py-1.5 px-1 rounded-lg text-[0.6875rem] font-bold transition-all flex items-center justify-center gap-1",
-                        themePreference === opt.id
-                          ? "bg-m3-primary text-m3-on-primary shadow-sm"
-                          : "text-m3-on-surface-variant hover:text-m3-on-surface",
+              {/* Appearance Selector (Collapsible) */}
+              <div className="mb-2.5 rounded-2xl bg-white dark:bg-m3-surface-container-high border border-m3-outline/10 shadow-xs overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedSidebarSection((prev) =>
+                      prev === "theme" ? null : "theme",
+                    )
+                  }
+                  aria-expanded={expandedSidebarSection === "theme"}
+                  className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-m3-surface-variant/15 transition-colors"
+                >
+                  <span className="text-xs font-bold text-m3-on-surface-variant flex items-center gap-2">
+                    {(() => {
+                      const CurrentThemeIcon =
+                        themeOptions.find((opt) => opt.id === themePreference)
+                          ?.icon || Sun;
+                      return (
+                        <CurrentThemeIcon
+                          size={14}
+                          className="text-m3-primary shrink-0"
+                        />
+                      );
+                    })()}
+                    {t("theme_label")}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
+                      {t(
+                        themeOptions.find((opt) => opt.id === themePreference)
+                          ?.labelKey || "theme_light",
                       )}
-                    >
-                      <Icon size={12} />
-                      <span>{t(opt.labelKey)}</span>
-                    </button>
-                  );
-                })}
+                    </span>
+                    <ChevronDown
+                      size={14}
+                      className={cn(
+                        "text-m3-on-surface-variant transition-transform duration-200",
+                        expandedSidebarSection === "theme" && "rotate-180",
+                      )}
+                    />
+                  </span>
+                </button>
+                {expandedSidebarSection === "theme" && (
+                  <div className="px-3 pb-3 pt-0.5">
+                    <div className="grid grid-cols-3 gap-1 bg-m3-surface-container p-1 rounded-xl">
+                      {themeOptions.map((opt) => {
+                        const Icon = opt.icon;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setThemePreference(opt.id)}
+                            aria-label={`${t("theme_label")}: ${t(opt.labelKey)}`}
+                            className={cn(
+                              "py-1.5 px-1 rounded-lg text-[0.6875rem] font-bold transition-all flex items-center justify-center gap-1",
+                              themePreference === opt.id
+                                ? "bg-m3-primary text-m3-on-primary shadow-sm"
+                                : "text-m3-on-surface-variant hover:text-m3-on-surface",
+                            )}
+                          >
+                            <Icon size={12} />
+                            <span>{t(opt.labelKey)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
+              {/* Font Size Selector (Collapsible) */}
+              <div className="mb-2.5 rounded-2xl bg-white dark:bg-m3-surface-container-high border border-m3-outline/10 shadow-xs overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedSidebarSection((prev) =>
+                      prev === "fontSize" ? null : "fontSize",
+                    )
+                  }
+                  aria-expanded={expandedSidebarSection === "fontSize"}
+                  className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-m3-surface-variant/15 transition-colors"
+                >
+                  <span className="text-xs font-bold text-m3-on-surface-variant flex items-center gap-2">
+                    <span className="text-[0.6875rem] font-black leading-none text-m3-primary w-3.5 text-center shrink-0">
+                      Aa
+                    </span>
+                    {t("font_size_label")}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
+                      {currentFontSizePct}
+                    </span>
+                    <ChevronDown
+                      size={14}
+                      className={cn(
+                        "text-m3-on-surface-variant transition-transform duration-200",
+                        expandedSidebarSection === "fontSize" && "rotate-180",
+                      )}
+                    />
+                  </span>
+                </button>
+                {expandedSidebarSection === "fontSize" && (
+                  <div className="px-3 pb-3 pt-0.5">
+                    <div className="grid grid-cols-4 gap-1 bg-m3-surface-container p-1 rounded-xl">
+                      {fontSizeOptions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setFontSize(opt.id)}
+                          aria-label={`${t("font_size_label")}: ${t(opt.labelKey)}`}
+                          className={cn(
+                            "py-1.5 rounded-lg text-[0.6875rem] font-bold transition-all",
+                            fontSize === opt.id
+                              ? "bg-m3-primary text-m3-on-primary shadow-sm"
+                              : "text-m3-on-surface-variant hover:text-m3-on-surface",
+                          )}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <PushNotificationToggle
+                userId={user.uid}
+                variant="sidebar"
+                onNotify={setQuickActionResult}
+                t={t}
+              />
+              <button
+                onClick={logout}
+                className="w-full bg-red-100 text-red-700 py-2.5 rounded-2xl text-sm font-bold flex items-center justify-center gap-3 hover:bg-red-200 transition-all active:scale-[0.98]"
+              >
+                <LogOut size={18} />
+                {t("nav_logout")}
+              </button>
             </div>
-            {/* Font Size Selector (Mobile & Desktop) */}
-            <div className="mb-3 rounded-2xl bg-white border border-m3-outline/10 p-3 space-y-2 shadow-xs">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="text-[0.6875rem] font-bold text-m3-on-surface-variant">
-                  {t("font_size_label")}
-                </span>
-                <span className="text-[0.625rem] font-bold px-2 py-0.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container">
-                  {currentFontSizePct}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1 bg-m3-surface-container p-1 rounded-xl">
-                {fontSizeOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setFontSize(opt.id)}
-                    aria-label={`${t("font_size_label")}: ${t(opt.labelKey)}`}
-                    className={cn(
-                      "py-1.5 rounded-lg text-[0.6875rem] font-bold transition-all",
-                      fontSize === opt.id
-                        ? "bg-m3-primary text-m3-on-primary shadow-sm"
-                        : "text-m3-on-surface-variant hover:text-m3-on-surface",
-                    )}
-                  >
-                    {t(opt.labelKey)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <PushNotificationToggle
-              userId={user.uid}
-              variant="sidebar"
-              onNotify={setQuickActionResult}
-              t={t}
-            />
-            <button
-              onClick={logout}
-              className="w-full bg-red-100 text-red-700 py-3 rounded-2xl text-sm font-bold flex items-center justify-center gap-3 hover:bg-red-200 transition-all active:scale-[0.98]"
-            >
-              <LogOut size={18} />
-              {t("nav_logout")}
-            </button>
           </div>
         </div>
       </aside>
